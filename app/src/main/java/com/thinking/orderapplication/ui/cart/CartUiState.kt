@@ -1,0 +1,12 @@
+package com.thinking.orderapplication.ui.cart
+
+import com.thinking.orderapplication.domain.model.Cart
+
+data class CartUiState(
+    val isLoading: Boolean = true,
+    val cart: Cart? = null,
+    val errorMessage: String? = null,
+    val operationMessage: String? = null,
+    val updatingItemId: Long? = null,
+    val removingItemId: Long? = null,
+)

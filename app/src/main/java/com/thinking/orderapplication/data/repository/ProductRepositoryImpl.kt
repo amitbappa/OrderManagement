@@ -1,0 +1,65 @@
+package com.thinking.orderapplication.data.repository
+
+import com.google.gson.Gson
+import com.thinking.orderapplication.data.remote.api.ProductApi
+import com.thinking.orderapplication.data.remote.dto.ErrorResponseDto
+import com.thinking.orderapplication.data.remote.mapper.toDomain
+import com.thinking.orderapplication.domain.model.Product
+import com.thinking.orderapplication.domain.repository.ProductRepository
+import com.thinking.orderapplication.ui.common.ApiResult
+import retrofit2.Response
+import java.io.IOException
+import javax.inject.Inject
+
+class ProductRepositoryImpl @Inject constructor(
+    private val productApi: ProductApi,
+    private val gson: Gson,
+) : ProductRepository {
+    override suspend fun getProducts(): ApiResult<List<Product>> =
+        safeApiCall(
+            request = productApi::getProducts,
+            transform = { products -> products.map { it.toDomain() } },
+        )
+
+    override suspend fun getProduct(id: Long): ApiResult<Product> =
+        safeApiCall(
+            request = { productApi.getProduct(id) },
+            transform = { it.toDomain() },
+        )
+
+    private suspend fun <T, R> safeApiCall(
+        request: suspend () -> Response<T>,
+        transform: (T) -> R,
+    ): ApiResult<R> {
+        return try {
+            val response = request()
+            val body = response.body()
+            if (response.isSuccessful && body != null) {
+                ApiResult.Success(transform(body))
+            } else if (response.isSuccessful) {
+                ApiResult.Error("The server returned an empty response.", response.code())
+            } else {
+                ApiResult.Error(
+                    message = parseErrorMessage(response) ?: defaultMessage(response.code()),
+                    statusCode = response.code(),
+                )
+            }
+        } catch (_: IOException) {
+            ApiResult.Error("Unable to reach the server. Check your connection and try again.")
+        } catch (_: Exception) {
+            ApiResult.Error("Something went wrong. Please try again.")
+        }
+    }
+
+    private fun parseErrorMessage(response: Response<*>): String? {
+        val body = response.errorBody()?.string()?.takeIf(String::isNotBlank) ?: return null
+        return runCatching {
+            gson.fromJson(body, ErrorResponseDto::class.java).message?.takeIf(String::isNotBlank)
+        }.getOrNull()
+    }
+
+    private fun defaultMessage(statusCode: Int): String = when (statusCode) {
+        404 -> "Product not found."
+        else -> "The server could not complete the request."
+    }
+}

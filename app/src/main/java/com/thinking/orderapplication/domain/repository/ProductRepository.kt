@@ -1,0 +1,9 @@
+package com.thinking.orderapplication.domain.repository
+
+import com.thinking.orderapplication.domain.model.Product
+import com.thinking.orderapplication.ui.common.ApiResult
+
+interface ProductRepository {
+    suspend fun getProducts(): ApiResult<List<Product>>
+    suspend fun getProduct(id: Long): ApiResult<Product>
+}

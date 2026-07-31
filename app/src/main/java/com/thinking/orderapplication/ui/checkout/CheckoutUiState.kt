@@ -1,0 +1,17 @@
+package com.thinking.orderapplication.ui.checkout
+
+import com.thinking.orderapplication.domain.model.Cart
+import com.thinking.orderapplication.domain.model.Order
+import com.thinking.orderapplication.domain.model.Address
+
+data class CheckoutUiState(
+    val isLoading: Boolean = true,
+    val cart: Cart? = null,
+    val loadError: String? = null,
+    val isPlacingOrder: Boolean = false,
+    val submissionError: String? = null,
+    val createdOrder: Order? = null,
+    val addresses: List<Address> = emptyList(),
+    val selectedAddressId: Long? = null,
+    val addressError: String? = null,
+)

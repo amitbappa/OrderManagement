@@ -1,0 +1,219 @@
+package com.thinking.orderapplication.ui.navigation
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.thinking.orderapplication.ui.auth.login.LoginRoute
+import com.thinking.orderapplication.ui.auth.register.RegisterRoute
+import com.thinking.orderapplication.ui.cart.CartRoute
+import com.thinking.orderapplication.ui.checkout.CheckoutRoute
+import com.thinking.orderapplication.ui.checkout.CheckoutViewModel
+import com.thinking.orderapplication.ui.checkout.OrderConfirmationRoute
+import com.thinking.orderapplication.ui.order.details.OrderDetailsRoute
+import com.thinking.orderapplication.ui.order.history.OrderHistoryRoute
+import com.thinking.orderapplication.ui.product.details.ProductDetailsRoute
+import com.thinking.orderapplication.ui.product.list.ProductListRoute
+import com.thinking.orderapplication.ui.wishlist.WishlistRoute
+import com.thinking.orderapplication.ui.profile.ProfileRoute
+import com.thinking.orderapplication.ui.address.AddressManagementRoute
+import com.thinking.orderapplication.ui.address.AddressEditorRoute
+import com.thinking.orderapplication.ui.address.AddressEditorViewModel
+
+@Composable
+fun AppNavHost(
+    sessionViewModel: SessionViewModel = hiltViewModel(),
+) {
+    val sessionState by sessionViewModel.sessionState.collectAsStateWithLifecycle()
+    if (sessionState == SessionState.Loading) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        return
+    }
+
+    val navController = rememberNavController()
+    val authenticated = sessionState == SessionState.SignedIn
+
+    LaunchedEffect(authenticated) {
+        val destination = if (authenticated) AppRoute.PRODUCTS else AppRoute.LOGIN
+        navController.navigate(destination) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                inclusive = true
+            }
+            launchSingleTop = true
+        }
+    }
+
+    NavHost(
+        navController = navController,
+        startDestination = if (authenticated) AppRoute.PRODUCTS else AppRoute.LOGIN,
+    ) {
+        composable(AppRoute.LOGIN) {
+            LoginRoute(
+                onLoginSuccess = {
+                    navController.navigate(AppRoute.PRODUCTS) {
+                        popUpTo(AppRoute.LOGIN) { inclusive = true }
+                    }
+                },
+                onRegisterClick = { navController.navigate(AppRoute.REGISTER) },
+            )
+        }
+        composable(AppRoute.REGISTER) {
+            RegisterRoute(
+                onRegistrationSuccess = {
+                    navController.navigate(AppRoute.LOGIN) {
+                        popUpTo(AppRoute.REGISTER) { inclusive = true }
+                    }
+                },
+                onLoginClick = { navController.popBackStack() },
+            )
+        }
+        composable(AppRoute.PRODUCTS) {
+            ProductListRoute(
+                onProductClick = { productId ->
+                    navController.navigate(AppRoute.productDetails(productId))
+                },
+                onLogout = sessionViewModel::logout,
+                onCartClick = { navController.navigate(AppRoute.CART) },
+                onOrdersClick = { navController.navigate(AppRoute.ORDERS) },
+                onWishlistClick = { navController.navigate(AppRoute.WISHLIST) },
+                onProfileClick = { navController.navigate(AppRoute.PROFILE) },
+            )
+        }
+        composable(
+            route = AppRoute.PRODUCT_DETAILS,
+            arguments = listOf(
+                navArgument(AppRoute.PRODUCT_ID_ARGUMENT) {
+                    type = NavType.LongType
+                },
+            ),
+        ) {
+            ProductDetailsRoute(
+                onBack = navController::popBackStack,
+                onViewCart = { navController.navigate(AppRoute.CART) },
+                onOpenWishlist = { navController.navigate(AppRoute.WISHLIST) },
+            )
+        }
+        composable(AppRoute.CART) {
+            CartRoute(
+                onBackToProducts = {
+                    navController.navigate(AppRoute.PRODUCTS) {
+                        popUpTo(AppRoute.PRODUCTS) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                },
+                onCheckout = { navController.navigate(AppRoute.CHECKOUT) },
+            )
+        }
+        composable(AppRoute.CHECKOUT) {
+            CheckoutRoute(
+                onBack = navController::popBackStack,
+                onOrderCreated = {
+                    navController.navigate(AppRoute.ORDER_CONFIRMATION) {
+                        launchSingleTop = true
+                    }
+                },
+                onManageAddresses = { navController.navigate(AppRoute.ADDRESSES) },
+            )
+        }
+        composable(AppRoute.ORDER_CONFIRMATION) { backStackEntry ->
+            val checkoutEntry = remember(backStackEntry) {
+                navController.getBackStackEntry(AppRoute.CHECKOUT)
+            }
+            val checkoutViewModel: CheckoutViewModel = hiltViewModel(checkoutEntry)
+            OrderConfirmationRoute(
+                viewModel = checkoutViewModel,
+                onViewOrder = { orderId ->
+                    navController.navigate(AppRoute.orderDetails(orderId))
+                },
+                onContinueShopping = {
+                    navController.navigate(AppRoute.PRODUCTS) {
+                        popUpTo(AppRoute.CHECKOUT) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
+            )
+        }
+        composable(AppRoute.ORDERS) {
+            OrderHistoryRoute(
+                onBack = navController::popBackStack,
+                onOrderClick = { orderId ->
+                    navController.navigate(AppRoute.orderDetails(orderId))
+                },
+                onContinueShopping = {
+                    navController.navigate(AppRoute.PRODUCTS) {
+                        popUpTo(AppRoute.PRODUCTS) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                },
+            )
+        }
+        composable(
+            route = AppRoute.ORDER_DETAILS,
+            arguments = listOf(
+                navArgument(AppRoute.ORDER_ID_ARGUMENT) {
+                    type = NavType.LongType
+                },
+            ),
+        ) {
+            OrderDetailsRoute(onBack = navController::popBackStack)
+        }
+        composable(AppRoute.WISHLIST) {
+            WishlistRoute(
+                onBack = navController::popBackStack,
+                onContinueShopping = {
+                    navController.navigate(AppRoute.PRODUCTS) {
+                        popUpTo(AppRoute.PRODUCTS) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                },
+                onProductClick = { productId ->
+                    navController.navigate(AppRoute.productDetails(productId))
+                },
+                onViewCart = { navController.navigate(AppRoute.CART) },
+            )
+        }
+        composable(AppRoute.PROFILE) {
+            ProfileRoute(
+                onBack = navController::popBackStack,
+                onAddresses = { navController.navigate(AppRoute.ADDRESSES) },
+                onOrders = { navController.navigate(AppRoute.ORDERS) },
+                onWishlist = { navController.navigate(AppRoute.WISHLIST) },
+                onLogout = sessionViewModel::logout,
+            )
+        }
+        composable(AppRoute.ADDRESSES) {
+            AddressManagementRoute(
+                onBack = navController::popBackStack,
+                onAdd = { navController.navigate(AppRoute.addressEditor()) },
+                onEdit = { navController.navigate(AppRoute.addressEditor(it)) },
+            )
+        }
+        composable(
+            route = AppRoute.ADDRESS_EDITOR,
+            arguments = listOf(navArgument(AppRoute.ADDRESS_ID_ARGUMENT) {
+                type = NavType.LongType
+                defaultValue = AddressEditorViewModel.NEW_ADDRESS_ID
+            }),
+        ) {
+            AddressEditorRoute(
+                onBack = navController::popBackStack,
+                onSaved = { navController.popBackStack() },
+            )
+        }
+    }
+}
