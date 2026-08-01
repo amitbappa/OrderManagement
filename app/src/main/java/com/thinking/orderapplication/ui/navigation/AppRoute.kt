@@ -17,8 +17,10 @@ internal object AppRoute {
     const val ADDRESSES = "addresses"
     const val ADDRESS_ID_ARGUMENT = "addressId"
     const val ADDRESS_EDITOR = "address-editor?addressId={$ADDRESS_ID_ARGUMENT}"
+    const val PAYMENT = "test-payment/{$ORDER_ID_ARGUMENT}"
 
     fun productDetails(productId: Long): String = "$PRODUCTS/$productId"
     fun orderDetails(orderId: Long): String = "$ORDERS/$orderId"
     fun addressEditor(addressId: Long = -1): String = "address-editor?addressId=$addressId"
+    fun payment(orderId: Long): String = "test-payment/$orderId"
 }

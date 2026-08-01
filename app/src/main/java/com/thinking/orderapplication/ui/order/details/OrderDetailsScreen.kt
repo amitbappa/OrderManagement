@@ -32,10 +32,11 @@ import com.thinking.orderapplication.ui.order.formatOrderStatus
 @Composable
 fun OrderDetailsRoute(
     onBack: () -> Unit,
+    onResumePayment: (Long) -> Unit = {},
     viewModel: OrderDetailsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    OrderDetailsScreen(state, onBack, viewModel::loadOrder)
+    OrderDetailsScreen(state, onBack, viewModel::loadOrder, onResumePayment)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -44,6 +45,7 @@ fun OrderDetailsScreen(
     state: OrderDetailsUiState,
     onBack: () -> Unit,
     onRetry: () -> Unit,
+    onResumePayment: (Long) -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -65,6 +67,7 @@ fun OrderDetailsScreen(
             state.order != null -> OrderContent(
                 order = state.order,
                 modifier = Modifier.padding(padding),
+                onResumePayment = onResumePayment,
             )
             else -> Column(
                 modifier = Modifier
@@ -84,7 +87,7 @@ fun OrderDetailsScreen(
 }
 
 @Composable
-private fun OrderContent(order: Order, modifier: Modifier = Modifier) {
+private fun OrderContent(order: Order, modifier: Modifier = Modifier, onResumePayment: (Long) -> Unit = {}) {
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -119,5 +122,10 @@ private fun OrderContent(order: Order, modifier: Modifier = Modifier) {
             "Final total: ${order.totalAmount.toPlainString()}",
             style = MaterialTheme.typography.headlineSmall,
         )
+        if (com.thinking.orderapplication.BuildConfig.DEBUG && order.status == "CREATED") {
+            Button(onClick = { onResumePayment(order.id) }, modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) {
+                Text("Resume Test Payment")
+            }
+        }
     }
 }

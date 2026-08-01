@@ -28,13 +28,13 @@ import com.thinking.orderapplication.ui.common.ErrorContent
 @Composable
 fun CheckoutRoute(
     onBack: () -> Unit,
-    onOrderCreated: () -> Unit,
+    onOrderCreated: (Long) -> Unit,
     onManageAddresses: () -> Unit,
     viewModel: CheckoutViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(state.createdOrder?.id) {
-        if (state.createdOrder != null) onOrderCreated()
+        state.createdOrder?.let { onOrderCreated(it.id) }
     }
     CheckoutScreen(
         state = state,

@@ -32,10 +32,14 @@ import com.thinking.orderapplication.ui.profile.ProfileRoute
 import com.thinking.orderapplication.ui.address.AddressManagementRoute
 import com.thinking.orderapplication.ui.address.AddressEditorRoute
 import com.thinking.orderapplication.ui.address.AddressEditorViewModel
+import com.thinking.orderapplication.BuildConfig
+import com.thinking.orderapplication.ui.payment.PaymentRoute
+import com.thinking.orderapplication.ui.payment.PaymentRecoveryViewModel
 
 @Composable
 fun AppNavHost(
     sessionViewModel: SessionViewModel = hiltViewModel(),
+    paymentRecoveryViewModel: PaymentRecoveryViewModel = hiltViewModel(),
 ) {
     val sessionState by sessionViewModel.sessionState.collectAsStateWithLifecycle()
     if (sessionState == SessionState.Loading) {
@@ -47,6 +51,7 @@ fun AppNavHost(
 
     val navController = rememberNavController()
     val authenticated = sessionState == SessionState.SignedIn
+    val recoverOrderId by paymentRecoveryViewModel.orderId.collectAsStateWithLifecycle()
 
     LaunchedEffect(authenticated) {
         val destination = if (authenticated) AppRoute.PRODUCTS else AppRoute.LOGIN
@@ -55,6 +60,14 @@ fun AppNavHost(
                 inclusive = true
             }
             launchSingleTop = true
+        }
+    }
+
+    LaunchedEffect(authenticated, recoverOrderId) {
+        val orderId = recoverOrderId
+        if (authenticated && BuildConfig.DEBUG && orderId != null) {
+            navController.navigate(AppRoute.payment(orderId)) { launchSingleTop = true }
+            paymentRecoveryViewModel.consumed()
         }
     }
 
@@ -122,8 +135,8 @@ fun AppNavHost(
         composable(AppRoute.CHECKOUT) {
             CheckoutRoute(
                 onBack = navController::popBackStack,
-                onOrderCreated = {
-                    navController.navigate(AppRoute.ORDER_CONFIRMATION) {
+                onOrderCreated = { orderId ->
+                    navController.navigate(if (BuildConfig.DEBUG) AppRoute.payment(orderId) else AppRoute.ORDER_CONFIRMATION) {
                         launchSingleTop = true
                     }
                 },
@@ -170,7 +183,25 @@ fun AppNavHost(
                 },
             ),
         ) {
-            OrderDetailsRoute(onBack = navController::popBackStack)
+            OrderDetailsRoute(
+                onBack = navController::popBackStack,
+                onResumePayment = { if (BuildConfig.DEBUG) navController.navigate(AppRoute.payment(it)) },
+            )
+        }
+        if (BuildConfig.DEBUG) composable(
+            route = AppRoute.PAYMENT,
+            arguments = listOf(navArgument(AppRoute.ORDER_ID_ARGUMENT) { type = NavType.LongType }),
+        ) {
+            PaymentRoute(
+                onBack = navController::popBackStack,
+                onOrderDetails = { navController.navigate(AppRoute.orderDetails(it)) },
+                onSuccess = {
+                    navController.navigate(AppRoute.ORDER_CONFIRMATION) {
+                        popUpTo(AppRoute.PAYMENT) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
+            )
         }
         composable(AppRoute.WISHLIST) {
             WishlistRoute(
