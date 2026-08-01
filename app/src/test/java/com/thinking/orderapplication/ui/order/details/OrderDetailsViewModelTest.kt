@@ -5,6 +5,9 @@ import com.thinking.orderapplication.MainDispatcherRule
 import com.thinking.orderapplication.domain.model.Order
 import com.thinking.orderapplication.domain.model.OrderItem
 import com.thinking.orderapplication.domain.repository.OrderRepository
+import com.thinking.orderapplication.domain.repository.PaymentRepository
+import com.thinking.orderapplication.domain.model.OrderStatusHistoryEntry
+import com.thinking.orderapplication.domain.model.OrderStatus
 import com.thinking.orderapplication.ui.common.ApiResult
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -24,6 +27,7 @@ class OrderDetailsViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val repository: OrderRepository = mockk()
+    private val paymentRepository: PaymentRepository = mockk()
 
     @Test
     fun `details loading becomes success`() = runTest {
@@ -66,10 +70,16 @@ class OrderDetailsViewModelTest {
         coVerify(exactly = 2) { repository.getOrderDetails(7) }
     }
 
-    private fun createViewModel() = OrderDetailsViewModel(
-        SavedStateHandle(mapOf(OrderDetailsViewModel.ORDER_ID_KEY to 7L)),
-        repository,
-    )
+    private fun createViewModel(): OrderDetailsViewModel {
+        coEvery { repository.getOrderHistory(7) } returns ApiResult.Success(emptyList())
+        coEvery { repository.getTracking(7) } returns ApiResult.Error("Tracking unavailable", 404)
+        coEvery { paymentRepository.getForOrder(7) } returns ApiResult.Error("Payment not found", 404)
+        return OrderDetailsViewModel(
+            SavedStateHandle(mapOf(OrderDetailsViewModel.ORDER_ID_KEY to 7L)),
+            repository,
+            paymentRepository,
+        )
+    }
 
     private fun order() = Order(
         7,

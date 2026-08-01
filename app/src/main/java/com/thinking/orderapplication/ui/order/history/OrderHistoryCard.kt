@@ -27,6 +27,11 @@ fun OrderHistoryCard(
     ) {
         Column(Modifier.padding(16.dp)) {
             Text(order.orderNumber, style = MaterialTheme.typography.titleMedium)
+            order.storeName?.let { Text(it, modifier = Modifier.padding(top = 4.dp)) }
+            Text(
+                if (order.orderChannel == com.thinking.orderapplication.config.OrderChannel.FOOD) "Food order" else "Market order",
+                modifier = Modifier.padding(top = 4.dp),
+            )
             formatOrderDate(order.createdAt)?.let {
                 Text(it, modifier = Modifier.padding(top = 4.dp))
             }
@@ -36,7 +41,7 @@ fun OrderHistoryCard(
                 modifier = Modifier.padding(top = 8.dp),
             )
             Text(
-                text = "Total: ${order.totalAmount.toPlainString()}",
+                text = "Payable: ${order.payableAmount.toPlainString()}",
                 style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier.padding(top = 8.dp),
             )

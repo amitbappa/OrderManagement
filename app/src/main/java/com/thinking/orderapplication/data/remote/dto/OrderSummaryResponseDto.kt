@@ -8,4 +8,11 @@ data class OrderSummaryResponseDto(
     val status: String,
     val totalAmount: BigDecimal,
     val createdAt: String?,
+    val storeId: Long? = null,
+    val storeName: String? = null,
+    val storeType: String? = null,
+    val orderType: String? = null,
+    val orderChannel: String? = null,
+    val payableAmount: BigDecimal? = null,
+    val estimatedPreparationMinutes: Int? = null,
 )

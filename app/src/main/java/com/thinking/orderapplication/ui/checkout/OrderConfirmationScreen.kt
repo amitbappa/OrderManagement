@@ -32,7 +32,7 @@ fun OrderConfirmationRoute(
             .verticalScroll(rememberScrollState())
             .padding(24.dp),
     ) {
-        Text("Order confirmed", style = MaterialTheme.typography.headlineMedium)
+        Text("Order placed", style = MaterialTheme.typography.headlineMedium)
         Text(
             text = "Order number: ${order.orderNumber}",
             style = MaterialTheme.typography.titleLarge,
@@ -40,6 +40,11 @@ fun OrderConfirmationRoute(
         )
         Text("Order ID: ${order.id}", modifier = Modifier.padding(top = 8.dp))
         Text("Status: ${order.status}", modifier = Modifier.padding(top = 6.dp))
+        order.storeName?.let { Text("Store: $it", modifier = Modifier.padding(top = 6.dp)) }
+        Text(
+            if (order.orderChannel == com.thinking.orderapplication.config.OrderChannel.FOOD) "Food order" else "Market order",
+            modifier = Modifier.padding(top = 6.dp),
+        )
         order.createdAt?.let {
             Text("Created: $it", modifier = Modifier.padding(top = 6.dp))
         }
@@ -53,7 +58,7 @@ fun OrderConfirmationRoute(
         }
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
         Text(
-            text = "Final total: ${order.totalAmount.toPlainString()}",
+            text = "Payable amount: ${(order.priceBreakdown?.payableAmount ?: order.totalAmount).toPlainString()}",
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.primary,
         )

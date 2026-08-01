@@ -13,10 +13,11 @@ import retrofit2.http.Query
 
 interface CartApi {
     @GET("api/cart")
-    suspend fun getCart(): Response<CartResponseDto>
+    suspend fun getCart(@Query("channel") channel: String): Response<CartResponseDto>
 
     @POST("api/cart/items")
     suspend fun addToCart(
+        @Query("channel") channel: String,
         @Body request: AddToCartRequestDto,
     ): Response<CartResponseDto>
 
@@ -24,10 +25,15 @@ interface CartApi {
     suspend fun updateQuantity(
         @Path("cartItemId") cartItemId: Long,
         @Query("quantity") quantity: Int,
+        @Query("channel") channel: String,
     ): Response<CartResponseDto>
 
     @DELETE("api/cart/items/{cartItemId}")
     suspend fun removeItem(
         @Path("cartItemId") cartItemId: Long,
+        @Query("channel") channel: String,
     ): Response<CartResponseDto>
+
+    @DELETE("api/cart")
+    suspend fun clearCart(@Query("channel") channel: String): Response<Unit>
 }

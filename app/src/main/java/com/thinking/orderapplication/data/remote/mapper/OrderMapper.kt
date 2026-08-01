@@ -1,51 +1,88 @@
 package com.thinking.orderapplication.data.remote.mapper
 
-import com.thinking.orderapplication.data.remote.dto.OrderItemResponseDto
-import com.thinking.orderapplication.data.remote.dto.OrderDetailsResponseDto
-import com.thinking.orderapplication.data.remote.dto.OrderPageResponseDto
-import com.thinking.orderapplication.data.remote.dto.OrderResponseDto
-import com.thinking.orderapplication.data.remote.dto.OrderSummaryResponseDto
-import com.thinking.orderapplication.domain.model.Order
-import com.thinking.orderapplication.domain.model.OrderItem
-import com.thinking.orderapplication.domain.model.OrderPage
-import com.thinking.orderapplication.domain.model.OrderSummary
+import com.thinking.orderapplication.config.OrderChannel
+import com.thinking.orderapplication.data.remote.dto.*
+import com.thinking.orderapplication.domain.model.*
+import java.math.BigDecimal
+
+private inline fun <reified T : Enum<T>> enumOrUnknown(raw: String?, unknown: T): T =
+    enumValues<T>().firstOrNull { it.name == raw } ?: unknown
+
+private fun fields(
+    status: String,
+    totalAmount: BigDecimal,
+    itemTotal: BigDecimal?, optionTotal: BigDecimal?, deliveryFee: BigDecimal?,
+    handlingFee: BigDecimal?, tax: BigDecimal?, discount: BigDecimal?, payableAmount: BigDecimal?,
+) = OrderPriceBreakdown(
+    itemTotal ?: totalAmount,
+    optionTotal ?: BigDecimal.ZERO,
+    deliveryFee ?: BigDecimal.ZERO,
+    handlingFee ?: BigDecimal.ZERO,
+    tax ?: BigDecimal.ZERO,
+    discount ?: BigDecimal.ZERO,
+    payableAmount ?: totalAmount,
+)
 
 fun OrderResponseDto.toDomain(): Order = Order(
-    id = id,
-    orderNumber = orderNumber,
-    status = status,
-    totalAmount = totalAmount,
-    createdAt = createdAt,
-    items = items.map(OrderItemResponseDto::toDomain),
+    id, orderNumber, status, totalAmount, createdAt,
+    items.orEmpty().map(OrderItemResponseDto::toDomain),
+    enumOrUnknown(status, OrderStatus.UNKNOWN),
+    OrderChannel.fromBackendValue(orderChannel), orderChannel,
+    enumOrUnknown(orderType, OrderType.UNKNOWN), orderType,
+    storeId, storeName, enumOrUnknown(storeType, StoreType.UNKNOWN), storeType,
+    shippingAddress?.toDomain(),
+    fields(status, totalAmount, itemTotal, optionTotal, deliveryFee, handlingFee, tax, discount, payableAmount),
+    deliveryInstructions, estimatedPreparationMinutes,
 )
 
 private fun OrderItemResponseDto.toDomain(): OrderItem = OrderItem(
-    productName = productName,
-    quantity = quantity,
-    price = price,
+    productName, quantity, price, productId, variantId, variantName, imageUrl, quantityValue,
+    enumOrUnknown(unitType, UnitType.UNKNOWN), unitType,
+    unitPrice ?: price, optionTotal ?: BigDecimal.ZERO,
+    lineTotal ?: price.multiply(BigDecimal(quantity)),
+    selectedOptions.orEmpty().map { SelectedOptionSnapshot(it.optionId, it.groupName, it.optionName, it.additionalPrice) },
 )
 
 fun OrderDetailsResponseDto.toDomain(): Order = Order(
-    id = id,
-    orderNumber = orderNumber,
-    status = status,
-    totalAmount = totalAmount,
-    createdAt = createdAt,
-    items = items.map(OrderItemResponseDto::toDomain),
+    id, orderNumber, status, totalAmount, createdAt, items.map(OrderItemResponseDto::toDomain),
+    enumOrUnknown(status, OrderStatus.UNKNOWN), OrderChannel.fromBackendValue(orderChannel), orderChannel,
+    enumOrUnknown(orderType, OrderType.UNKNOWN), orderType,
+    storeId, storeName, enumOrUnknown(storeType, StoreType.UNKNOWN), storeType,
+    shippingAddress?.toDomain(),
+    fields(status, totalAmount, itemTotal, optionTotal, deliveryFee, handlingFee, tax, discount, payableAmount),
+    deliveryInstructions, estimatedPreparationMinutes,
 )
 
 fun OrderSummaryResponseDto.toDomain(): OrderSummary = OrderSummary(
-    id = id,
-    orderNumber = orderNumber,
-    status = status,
-    totalAmount = totalAmount,
-    createdAt = createdAt,
+    id, orderNumber, status, totalAmount, createdAt,
+    enumOrUnknown(status, OrderStatus.UNKNOWN), OrderChannel.fromBackendValue(orderChannel), orderChannel,
+    enumOrUnknown(orderType, OrderType.UNKNOWN), storeName, payableAmount ?: totalAmount,
 )
 
 fun OrderPageResponseDto.toDomain(): OrderPage = OrderPage(
-    orders = content.map(OrderSummaryResponseDto::toDomain),
-    page = number,
-    totalPages = totalPages,
-    totalElements = totalElements,
-    isLast = last,
+    content.map(OrderSummaryResponseDto::toDomain), number, totalPages, totalElements, last,
+)
+
+fun CheckoutPreviewResponseDto.toDomain(): CheckoutPreview = CheckoutPreview(
+    store?.name,
+    enumOrUnknown(store?.type, StoreType.UNKNOWN),
+    items.map { CartItem(it.id, it.productId, it.productName, it.price, it.quantity, it.total) },
+    address?.toDomain(), priceBreakdown.toDomain(), estimatedPreparationMinutes,
+    availablePaymentMethods,
+)
+
+private fun OrderAddressResponseDto.toDomain() = OrderAddressSnapshot(
+    fullName, phone, addressLine1, addressLine2, city, state, postalCode, country,
+)
+
+private fun OrderPriceBreakdownDto.toDomain() = OrderPriceBreakdown(
+    itemTotal, optionTotal, deliveryFee, handlingFee, tax, discount, payableAmount,
+)
+
+fun OrderStatusHistoryResponseDto.toDomain() = OrderStatusHistoryEntry(
+    enumOrUnknown(status, OrderStatus.UNKNOWN), status, createdAt,
+)
+
+fun ShipmentResponseDto.toDomain() = ShipmentTracking(
+    id, orderId, trackingNumber, carrier, shippedAt, deliveredAt,
 )

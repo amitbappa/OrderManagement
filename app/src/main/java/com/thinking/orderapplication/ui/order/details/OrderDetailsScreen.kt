@@ -36,7 +36,11 @@ fun OrderDetailsRoute(
     viewModel: OrderDetailsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    OrderDetailsScreen(state, onBack, viewModel::loadOrder, onResumePayment)
+    OrderDetailsScreen(
+        state, onBack, viewModel::loadOrder, onResumePayment,
+        onCancel = viewModel::cancelOrder,
+        onRefreshTracking = viewModel::refreshTracking,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -46,6 +50,8 @@ fun OrderDetailsScreen(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onResumePayment: (Long) -> Unit = {},
+    onCancel: () -> Unit = {},
+    onRefreshTracking: () -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -65,9 +71,11 @@ fun OrderDetailsScreen(
                 contentAlignment = Alignment.Center,
             ) { CircularProgressIndicator() }
             state.order != null -> OrderContent(
-                order = state.order,
+                state = state,
                 modifier = Modifier.padding(padding),
                 onResumePayment = onResumePayment,
+                onCancel = onCancel,
+                onRefreshTracking = onRefreshTracking,
             )
             else -> Column(
                 modifier = Modifier
@@ -87,7 +95,14 @@ fun OrderDetailsScreen(
 }
 
 @Composable
-private fun OrderContent(order: Order, modifier: Modifier = Modifier, onResumePayment: (Long) -> Unit = {}) {
+private fun OrderContent(
+    state: OrderDetailsUiState,
+    modifier: Modifier = Modifier,
+    onResumePayment: (Long) -> Unit = {},
+    onCancel: () -> Unit = {},
+    onRefreshTracking: () -> Unit = {},
+) {
+    val order = checkNotNull(state.order)
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -96,6 +111,7 @@ private fun OrderContent(order: Order, modifier: Modifier = Modifier, onResumePa
     ) {
         Text(order.orderNumber, style = MaterialTheme.typography.headlineSmall)
         Text("Order ID: ${order.id}", modifier = Modifier.padding(top = 8.dp))
+        order.storeName?.let { Text("Store: $it", modifier = Modifier.padding(top = 6.dp)) }
         Text(
             "Status: ${formatOrderStatus(order.status)}",
             color = MaterialTheme.colorScheme.primary,
@@ -115,13 +131,54 @@ private fun OrderContent(order: Order, modifier: Modifier = Modifier, onResumePa
                 Text(item.productName, style = MaterialTheme.typography.titleMedium)
                 Text("Quantity: ${item.quantity}")
                 Text("Unit price: ${item.price.toPlainString()}")
+                item.variantName?.let { Text("Variant: $it") }
+                Text("Line total: ${item.lineTotal.toPlainString()}")
             }
         }
         HorizontalDivider(Modifier.padding(vertical = 20.dp))
         Text(
-            "Final total: ${order.totalAmount.toPlainString()}",
+            "Payable amount: ${(order.priceBreakdown?.payableAmount ?: order.totalAmount).toPlainString()}",
             style = MaterialTheme.typography.headlineSmall,
         )
+        order.shippingAddress?.let { address ->
+            HorizontalDivider(Modifier.padding(vertical = 20.dp))
+            Text("Shipping address", style = MaterialTheme.typography.titleLarge)
+            Text(listOfNotNull(address.fullName, address.addressLine1, address.addressLine2, address.city, address.state, address.postalCode, address.country).joinToString(", "))
+            address.phone?.let { Text(it) }
+        }
+        if (order.mappedStatus == com.thinking.orderapplication.domain.model.OrderStatus.CREATED ||
+            order.mappedStatus == com.thinking.orderapplication.domain.model.OrderStatus.CONFIRMED) {
+            Button(
+                onClick = onCancel,
+                enabled = !state.isCancelling,
+                modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+            ) {
+                Text(if (state.isCancelling) "Cancelling…" else "Cancel order")
+            }
+        }
+        TextButton(onClick = onRefreshTracking, modifier = Modifier.fillMaxWidth()) {
+            Text("Refresh tracking")
+        }
+        state.tracking?.let { tracking ->
+            Text("Carrier: ${tracking.carrier ?: "Not available"}")
+            Text("Tracking number: ${tracking.trackingNumber ?: "Not available"}")
+            tracking.shippedAt?.let { Text("Shipped: $it") }
+            tracking.deliveredAt?.let { Text("Delivered: $it") }
+        } ?: state.trackingMessage?.let { Text(it) }
+        if (state.history.isNotEmpty()) {
+            HorizontalDivider(Modifier.padding(vertical = 20.dp))
+            Text("Status history", style = MaterialTheme.typography.titleLarge)
+            state.history.forEach { entry ->
+                Text("${entry.status.name}: ${entry.createdAt ?: "Time unavailable"}")
+            }
+        }
+        state.payment?.let { payment ->
+            HorizontalDivider(Modifier.padding(vertical = 20.dp))
+            Text("Payment", style = MaterialTheme.typography.titleLarge)
+            Text("Status: ${payment.status.name}")
+            Text("Amount: ${payment.amount.toPlainString()} ${payment.currency}")
+        }
+        state.operationMessage?.let { ErrorContent(it, Modifier.padding(top = 12.dp)) }
         if (com.thinking.orderapplication.BuildConfig.DEBUG && order.status == "CREATED") {
             Button(onClick = { onResumePayment(order.id) }, modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) {
                 Text("Resume Test Payment")

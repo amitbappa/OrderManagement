@@ -1,6 +1,31 @@
 package com.thinking.orderapplication.domain.model
 
+import com.thinking.orderapplication.config.OrderChannel
 import java.math.BigDecimal
+
+enum class OrderStatus { CREATED, CONFIRMED, SHIPPED, DELIVERED, CANCELLED, UNKNOWN }
+enum class OrderType { FOOD_ORDER, MARKET_ORDER, UNKNOWN }
+
+data class OrderAddressSnapshot(
+    val fullName: String?, val phone: String?, val addressLine1: String?,
+    val addressLine2: String?, val city: String?, val state: String?,
+    val postalCode: String?, val country: String?,
+)
+
+data class OrderPriceBreakdown(
+    val itemTotal: BigDecimal,
+    val optionTotal: BigDecimal,
+    val deliveryFee: BigDecimal,
+    val handlingFee: BigDecimal,
+    val tax: BigDecimal,
+    val discount: BigDecimal,
+    val payableAmount: BigDecimal,
+)
+
+data class SelectedOptionSnapshot(
+    val optionId: Long?, val groupName: String?, val optionName: String?,
+    val additionalPrice: BigDecimal?,
+)
 
 data class Order(
     val id: Long,
@@ -9,12 +34,36 @@ data class Order(
     val totalAmount: BigDecimal,
     val createdAt: String?,
     val items: List<OrderItem>,
+    val mappedStatus: OrderStatus = OrderStatus.UNKNOWN,
+    val orderChannel: OrderChannel = OrderChannel.UNKNOWN,
+    val rawOrderChannel: String? = null,
+    val orderType: OrderType = OrderType.UNKNOWN,
+    val rawOrderType: String? = null,
+    val storeId: Long? = null,
+    val storeName: String? = null,
+    val storeType: StoreType = StoreType.UNKNOWN,
+    val rawStoreType: String? = null,
+    val shippingAddress: OrderAddressSnapshot? = null,
+    val priceBreakdown: OrderPriceBreakdown? = null,
+    val deliveryInstructions: String? = null,
+    val estimatedPreparationMinutes: Int? = null,
 )
 
 data class OrderItem(
     val productName: String,
     val quantity: Int,
     val price: BigDecimal,
+    val productId: Long? = null,
+    val variantId: Long? = null,
+    val variantName: String? = null,
+    val imageUrl: String? = null,
+    val quantityValue: BigDecimal? = null,
+    val unitType: UnitType = UnitType.UNKNOWN,
+    val rawUnitType: String? = null,
+    val unitPrice: BigDecimal = price,
+    val optionTotal: BigDecimal = BigDecimal.ZERO,
+    val lineTotal: BigDecimal = price.multiply(BigDecimal(quantity)),
+    val selectedOptions: List<SelectedOptionSnapshot> = emptyList(),
 )
 
 data class OrderSummary(
@@ -23,6 +72,12 @@ data class OrderSummary(
     val status: String,
     val totalAmount: BigDecimal,
     val createdAt: String?,
+    val mappedStatus: OrderStatus = OrderStatus.UNKNOWN,
+    val orderChannel: OrderChannel = OrderChannel.UNKNOWN,
+    val rawOrderChannel: String? = null,
+    val orderType: OrderType = OrderType.UNKNOWN,
+    val storeName: String? = null,
+    val payableAmount: BigDecimal = totalAmount,
 )
 
 data class OrderPage(
@@ -31,4 +86,29 @@ data class OrderPage(
     val totalPages: Int,
     val totalElements: Long,
     val isLast: Boolean,
+)
+
+data class CheckoutPreview(
+    val storeName: String?,
+    val storeType: StoreType,
+    val items: List<CartItem>,
+    val address: OrderAddressSnapshot?,
+    val priceBreakdown: OrderPriceBreakdown,
+    val estimatedPreparationMinutes: Int?,
+    val availablePaymentMethods: List<String>,
+)
+
+data class OrderStatusHistoryEntry(
+    val status: OrderStatus,
+    val rawStatus: String?,
+    val createdAt: String?,
+)
+
+data class ShipmentTracking(
+    val id: Long,
+    val orderId: Long,
+    val trackingNumber: String?,
+    val carrier: String?,
+    val shippedAt: String?,
+    val deliveredAt: String?,
 )

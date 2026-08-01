@@ -14,6 +14,7 @@ import org.junit.Test
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.math.BigDecimal
+import com.thinking.orderapplication.config.LegacyMarketAppConfiguration
 
 class CartRepositoryImplTest {
     private lateinit var server: MockWebServer
@@ -29,7 +30,7 @@ class CartRepositoryImplTest {
             .addConverterFactory(GsonConverterFactory.create(gson))
             .build()
             .create(CartApi::class.java)
-        repository = CartRepositoryImpl(api, gson)
+        repository = CartRepositoryImpl(api, gson, LegacyMarketAppConfiguration)
     }
 
     @After

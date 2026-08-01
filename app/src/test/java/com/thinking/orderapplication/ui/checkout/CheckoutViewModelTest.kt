@@ -26,6 +26,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.math.BigDecimal
+import com.thinking.orderapplication.domain.model.CheckoutPreview
+import com.thinking.orderapplication.domain.model.OrderPriceBreakdown
+import com.thinking.orderapplication.domain.model.StoreType
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CheckoutViewModelTest {
@@ -144,8 +147,15 @@ class CheckoutViewModelTest {
     private fun createViewModel(): CheckoutViewModel {
         every { addressRepository.addresses } returns addressFlow
         coEvery { addressRepository.getAddresses() } returns ApiResult.Success(listOf(address()))
+        coEvery { orderRepository.preview(any(), any()) } returns ApiResult.Success(preview())
         return CheckoutViewModel(cartRepository, orderRepository, addressRepository)
     }
+
+    private fun preview() = CheckoutPreview(
+        "Store", StoreType.MARKET, emptyList(), null,
+        OrderPriceBreakdown(BigDecimal("40.00"), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal("40.00")),
+        20, listOf("SANDBOX"),
+    )
 
     private fun address() = Address(3, "Amit", "9999999999", "Street", null, "Pune", "MH", "411001", "India", "HOME", true, null, null)
 

@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.thinking.orderapplication.domain.repository.OrderRepository
+import com.thinking.orderapplication.domain.repository.PaymentRepository
 import com.thinking.orderapplication.ui.common.ApiResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +18,7 @@ import javax.inject.Inject
 class OrderDetailsViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val orderRepository: OrderRepository,
+    private val paymentRepository: PaymentRepository,
 ) : ViewModel() {
     private val orderId: Long = checkNotNull(savedStateHandle[ORDER_ID_KEY])
     private val _uiState = MutableStateFlow(OrderDetailsUiState())
@@ -34,7 +36,7 @@ class OrderDetailsViewModel @Inject constructor(
             when (val result = orderRepository.getOrderDetails(orderId)) {
                 is ApiResult.Success -> _uiState.update {
                     it.copy(isLoading = false, order = result.data)
-                }
+                }.also { loadRelatedData() }
                 is ApiResult.Error -> _uiState.update {
                     it.copy(
                         isLoading = false,
@@ -46,6 +48,49 @@ class OrderDetailsViewModel @Inject constructor(
             }
         }
     }
+
+    private fun loadRelatedData() {
+        viewModelScope.launch {
+            when (val result = orderRepository.getOrderHistory(orderId)) {
+                is ApiResult.Success -> _uiState.update { it.copy(history = result.data) }
+                is ApiResult.Error -> Unit
+            }
+            when (val result = orderRepository.getTracking(orderId)) {
+                is ApiResult.Success -> _uiState.update { it.copy(tracking = result.data, trackingMessage = null) }
+                is ApiResult.Error -> _uiState.update {
+                    it.copy(tracking = null, trackingMessage = "Tracking is unavailable for this order.")
+                }
+            }
+            when (val result = paymentRepository.getForOrder(orderId)) {
+                is ApiResult.Success -> _uiState.update { it.copy(payment = result.data) }
+                is ApiResult.Error -> if (result.statusCode != 404) {
+                    _uiState.update { it.copy(operationMessage = result.message) }
+                }
+            }
+        }
+    }
+
+    fun cancelOrder() {
+        val order = _uiState.value.order ?: return
+        if (_uiState.value.isCancelling || order.mappedStatus !in setOf(
+                com.thinking.orderapplication.domain.model.OrderStatus.CREATED,
+                com.thinking.orderapplication.domain.model.OrderStatus.CONFIRMED,
+            )) return
+        _uiState.update { it.copy(isCancelling = true, operationMessage = null) }
+        viewModelScope.launch {
+            when (val result = orderRepository.cancelOrder(orderId)) {
+                is ApiResult.Success -> {
+                    _uiState.update { it.copy(isCancelling = false, order = result.data, operationMessage = "Order cancelled.") }
+                    loadRelatedData()
+                }
+                is ApiResult.Error -> _uiState.update {
+                    it.copy(isCancelling = false, operationMessage = result.message)
+                }
+            }
+        }
+    }
+
+    fun refreshTracking() = loadRelatedData()
 
     companion object {
         const val ORDER_ID_KEY = "orderId"

@@ -29,4 +29,7 @@ data class AddressResponseDto(
     val updatedAt: String?,
 )
 
-data class CheckoutRequestDto(val addressId: Long)
+data class CheckoutRequestDto(
+    val addressId: Long,
+    val deliveryInstructions: String? = null,
+)

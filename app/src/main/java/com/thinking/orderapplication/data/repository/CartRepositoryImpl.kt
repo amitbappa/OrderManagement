@@ -1,6 +1,7 @@
 package com.thinking.orderapplication.data.repository
 
 import com.google.gson.Gson
+import com.thinking.orderapplication.config.AppConfiguration
 import com.thinking.orderapplication.data.remote.api.CartApi
 import com.thinking.orderapplication.data.remote.dto.AddToCartRequestDto
 import com.thinking.orderapplication.data.remote.dto.CartResponseDto
@@ -16,16 +17,19 @@ import javax.inject.Inject
 class CartRepositoryImpl @Inject constructor(
     private val cartApi: CartApi,
     private val gson: Gson,
+    private val appConfiguration: AppConfiguration,
 ) : CartRepository {
+    private val channel get() = appConfiguration.orderChannel.backendValue
     suspend fun addToCart(productId: Long, quantity: Int): ApiResult<Cart> =
         addToCart(productId, quantity, null)
 
     override suspend fun getCart(): ApiResult<Cart> =
-        execute(cartApi::getCart)
+        execute { cartApi.getCart(channel) }
 
     override suspend fun addToCart(productId: Long, quantity: Int, variantId: Long?): ApiResult<Cart> =
         execute {
             cartApi.addToCart(
+                channel,
                 AddToCartRequestDto(
                     productId = productId,
                     quantity = quantity,
@@ -37,12 +41,12 @@ class CartRepositoryImpl @Inject constructor(
 
     override suspend fun updateQuantity(cartItemId: Long, quantity: Int): ApiResult<Cart> =
         execute {
-            cartApi.updateQuantity(cartItemId, quantity)
+            cartApi.updateQuantity(cartItemId, quantity, channel)
         }
 
     override suspend fun removeItem(cartItemId: Long): ApiResult<Cart> =
         execute {
-            cartApi.removeItem(cartItemId)
+            cartApi.removeItem(cartItemId, channel)
         }
 
     private suspend fun execute(

@@ -46,7 +46,7 @@ class CheckoutViewModel @Inject constructor(
                         ?: result.data.firstOrNull { it.isDefault }?.id
                         ?: result.data.firstOrNull()?.id
                     state.copy(addresses = result.data, selectedAddressId = selected, addressError = null)
-                }
+                }.also { loadPreview() }
                 is ApiResult.Error -> _uiState.update { it.copy(addressError = result.message) }
             }
         }
@@ -55,6 +55,29 @@ class CheckoutViewModel @Inject constructor(
     fun selectAddress(addressId: Long) {
         if (!_uiState.value.isPlacingOrder && _uiState.value.addresses.any { it.id == addressId }) {
             _uiState.update { it.copy(selectedAddressId = addressId, submissionError = null) }
+            loadPreview()
+        }
+    }
+
+    fun updateDeliveryInstructions(value: String) {
+        if (!_uiState.value.isPlacingOrder && value.length <= 1000) {
+            _uiState.update { it.copy(deliveryInstructions = value, submissionError = null) }
+        }
+    }
+
+    fun loadPreview() {
+        val addressId = _uiState.value.selectedAddressId ?: return
+        if (_uiState.value.cart?.items.isNullOrEmpty()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isPreviewLoading = true, previewError = null) }
+            when (val result = orderRepository.preview(addressId, _uiState.value.deliveryInstructions)) {
+                is ApiResult.Success -> _uiState.update {
+                    it.copy(isPreviewLoading = false, preview = result.data, previewError = null)
+                }
+                is ApiResult.Error -> _uiState.update {
+                    it.copy(isPreviewLoading = false, preview = null, previewError = result.message)
+                }
+            }
         }
     }
 
@@ -65,7 +88,7 @@ class CheckoutViewModel @Inject constructor(
             when (val result = cartRepository.getCart()) {
                 is ApiResult.Success -> _uiState.update {
                     it.copy(isLoading = false, cart = result.data)
-                }
+                }.also { loadPreview() }
                 is ApiResult.Error -> _uiState.update {
                     it.copy(isLoading = false, cart = null, loadError = result.message)
                 }
@@ -93,7 +116,10 @@ class CheckoutViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            when (val result = orderRepository.checkout(addressId)) {
+            when (val result = orderRepository.checkout(
+                addressId,
+                state.deliveryInstructions.trim().takeIf(String::isNotEmpty),
+            )) {
                 is ApiResult.Success -> {
                     val refreshedCart = when (val cartResult = cartRepository.getCart()) {
                         is ApiResult.Success -> cartResult.data

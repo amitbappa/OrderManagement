@@ -14,6 +14,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +44,8 @@ fun CheckoutRoute(
         onPlaceOrder = viewModel::placeOrder,
         onSelectAddress = viewModel::selectAddress,
         onManageAddresses = onManageAddresses,
+        onDeliveryInstructionsChange = viewModel::updateDeliveryInstructions,
+        onRefreshPreview = viewModel::loadPreview,
     )
 }
 
@@ -55,6 +58,8 @@ fun CheckoutScreen(
     onPlaceOrder: () -> Unit,
     onSelectAddress: (Long) -> Unit,
     onManageAddresses: () -> Unit,
+    onDeliveryInstructionsChange: (String) -> Unit,
+    onRefreshPreview: () -> Unit,
 ) {
     Scaffold(
         topBar = {
@@ -98,7 +103,21 @@ fun CheckoutScreen(
                     .verticalScroll(rememberScrollState())
                     .padding(24.dp),
             ) {
-                OrderSummarySection(state.cart)
+                state.preview?.let { preview ->
+                    preview.storeName?.let { Text(it, style = androidx.compose.material3.MaterialTheme.typography.titleLarge) }
+                    val price = preview.priceBreakdown
+                    Text("Items: ${price.itemTotal.toPlainString()}", modifier = Modifier.padding(top = 8.dp))
+                    if (price.deliveryFee.signum() != 0) Text("Delivery: ${price.deliveryFee.toPlainString()}")
+                    if (price.handlingFee.signum() != 0) Text("Handling: ${price.handlingFee.toPlainString()}")
+                    if (price.tax.signum() != 0) Text("Tax: ${price.tax.toPlainString()}")
+                    if (price.discount.signum() != 0) Text("Discount: ${price.discount.toPlainString()}")
+                    Text("Payable: ${price.payableAmount.toPlainString()}", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
+                } ?: OrderSummarySection(state.cart)
+                if (state.isPreviewLoading) CircularProgressIndicator(Modifier.padding(top = 12.dp))
+                state.previewError?.let {
+                    ErrorContent(it, Modifier.padding(top = 12.dp))
+                    TextButton(onClick = onRefreshPreview) { Text("Refresh summary") }
+                }
                 Text("Shipping address", modifier = Modifier.padding(top = 20.dp))
                 state.addressError?.let { ErrorContent(it) }
                 if (state.addresses.isEmpty()) {
@@ -109,6 +128,14 @@ fun CheckoutScreen(
                     }
                 }
                 Button(onClick = onManageAddresses, enabled = !state.isPlacingOrder, modifier = Modifier.fillMaxWidth()) { Text("Manage addresses") }
+                OutlinedTextField(
+                    value = state.deliveryInstructions,
+                    onValueChange = onDeliveryInstructionsChange,
+                    label = { Text("Delivery instructions (optional)") },
+                    supportingText = { Text("${state.deliveryInstructions.length}/1000") },
+                    enabled = !state.isPlacingOrder,
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                )
                 state.submissionError?.let {
                     ErrorContent(it, Modifier.padding(top = 16.dp))
                 }

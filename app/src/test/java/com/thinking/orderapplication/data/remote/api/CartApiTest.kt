@@ -34,20 +34,20 @@ class CartApiTest {
     @Test
     fun `get cart uses exact endpoint`() = kotlinx.coroutines.test.runTest {
         server.enqueue(cartResponse())
-        api.getCart()
+        api.getCart("MARKET")
         val request = server.takeRequest()
         assertEquals("GET", request.method)
-        assertEquals("/api/cart", request.path)
+        assertEquals("/api/cart?channel=MARKET", request.path)
     }
 
     @Test
     fun `add item uses exact body contract`() = kotlinx.coroutines.test.runTest {
         server.enqueue(cartResponse())
-        api.addToCart(AddToCartRequestDto(productId = 10, quantity = 2))
+        api.addToCart("MARKET", AddToCartRequestDto(productId = 10, quantity = 2))
         val request = server.takeRequest()
         val json = JsonParser.parseString(request.body.readUtf8()).asJsonObject
         assertEquals("POST", request.method)
-        assertEquals("/api/cart/items", request.path)
+        assertEquals("/api/cart/items?channel=MARKET", request.path)
         assertEquals(setOf("productId", "quantity"), json.keySet())
         assertEquals(10L, json["productId"].asLong)
         assertEquals(2, json["quantity"].asInt)
@@ -56,7 +56,7 @@ class CartApiTest {
     @Test
     fun `add variant item sends backend variant contract`() = kotlinx.coroutines.test.runTest {
         server.enqueue(cartResponse())
-        api.addToCart(AddToCartRequestDto(10, 2, variantId = 24, selectedOptionIds = emptyList()))
+        api.addToCart("FOOD", AddToCartRequestDto(10, 2, variantId = 24, selectedOptionIds = emptyList()))
         val json = JsonParser.parseString(server.takeRequest().body.readUtf8()).asJsonObject
 
         assertEquals(24L, json["variantId"].asLong)
@@ -67,19 +67,19 @@ class CartApiTest {
     fun `update item uses cart item ID and quantity query parameter`() =
         kotlinx.coroutines.test.runTest {
             server.enqueue(cartResponse())
-            api.updateQuantity(cartItemId = 4, quantity = 3)
+            api.updateQuantity(cartItemId = 4, quantity = 3, channel = "FOOD")
             val request = server.takeRequest()
             assertEquals("PUT", request.method)
-            assertEquals("/api/cart/items/4?quantity=3", request.path)
+            assertEquals("/api/cart/items/4?quantity=3&channel=FOOD", request.path)
         }
 
     @Test
     fun `remove item uses cart item ID`() = kotlinx.coroutines.test.runTest {
         server.enqueue(cartResponse())
-        api.removeItem(cartItemId = 4)
+        api.removeItem(cartItemId = 4, channel = "MARKET")
         val request = server.takeRequest()
         assertEquals("DELETE", request.method)
-        assertEquals("/api/cart/items/4", request.path)
+        assertEquals("/api/cart/items/4?channel=MARKET", request.path)
     }
 
     private fun cartResponse() = MockResponse()

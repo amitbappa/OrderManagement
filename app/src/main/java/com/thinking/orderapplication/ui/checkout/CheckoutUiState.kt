@@ -3,6 +3,7 @@ package com.thinking.orderapplication.ui.checkout
 import com.thinking.orderapplication.domain.model.Cart
 import com.thinking.orderapplication.domain.model.Order
 import com.thinking.orderapplication.domain.model.Address
+import com.thinking.orderapplication.domain.model.CheckoutPreview
 
 data class CheckoutUiState(
     val isLoading: Boolean = true,
@@ -14,4 +15,8 @@ data class CheckoutUiState(
     val addresses: List<Address> = emptyList(),
     val selectedAddressId: Long? = null,
     val addressError: String? = null,
+    val deliveryInstructions: String = "",
+    val preview: CheckoutPreview? = null,
+    val isPreviewLoading: Boolean = false,
+    val previewError: String? = null,
 )

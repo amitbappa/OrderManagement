@@ -14,6 +14,7 @@ import org.junit.Test
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.math.BigDecimal
+import com.thinking.orderapplication.config.LegacyMarketAppConfiguration
 
 class OrderRepositoryImplTest {
     private lateinit var server: MockWebServer
@@ -29,7 +30,7 @@ class OrderRepositoryImplTest {
             .addConverterFactory(GsonConverterFactory.create(gson))
             .build()
             .create(OrderApi::class.java)
-        repository = OrderRepositoryImpl(api, gson)
+        repository = OrderRepositoryImpl(api, gson, LegacyMarketAppConfiguration)
     }
 
     @After
@@ -42,6 +43,7 @@ class OrderRepositoryImplTest {
             val result = repository.checkout(3) as ApiResult.Success
             assertEquals("ORD-123", result.data.orderNumber)
             assertEquals(BigDecimal("40.00"), result.data.totalAmount)
+            assertEquals("/api/cart/checkout?channel=MARKET", server.takeRequest().path)
         }
 
     @Test
@@ -101,6 +103,22 @@ class OrderRepositoryImplTest {
         assertEquals(1, result.data.page)
         assertEquals(41L, result.data.totalElements)
         assertEquals(false, result.data.isLast)
+        assertEquals(true, server.takeRequest().path!!.contains("channel=MARKET"))
+    }
+
+    @Test
+    fun `explicit response from another channel is rejected`() = kotlinx.coroutines.test.runTest {
+        server.enqueue(jsonResponse(OrderApiTest.ORDER_JSON.replace("MARKET", "FOOD")))
+        val result = repository.checkout(3)
+        assertEquals(404, (result as ApiResult.Error).statusCode)
+        assertEquals("This order is not available in this application.", result.message)
+    }
+
+    @Test
+    fun `tracking 404 is deliberately generic`() = kotlinx.coroutines.test.runTest {
+        server.enqueue(MockResponse().setResponseCode(404))
+        val result = repository.getTracking(999) as ApiResult.Error
+        assertEquals("Tracking is unavailable for this order.", result.message)
     }
 
     @Test

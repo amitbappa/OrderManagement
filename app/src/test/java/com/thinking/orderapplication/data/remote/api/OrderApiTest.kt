@@ -38,11 +38,11 @@ class OrderApiTest {
                     .setBody(ORDER_JSON),
             )
 
-            val response = api.checkout(CheckoutRequestDto(3))
+            val response = api.checkout("FOOD", CheckoutRequestDto(3))
             val request = server.takeRequest()
 
             assertEquals("POST", request.method)
-            assertEquals("/api/cart/checkout", request.path)
+            assertEquals("/api/cart/checkout?channel=FOOD", request.path)
             assertEquals("{\"addressId\":3}", request.body.readUtf8())
             assertEquals("ORD-123", response.body()?.orderNumber)
         }
@@ -52,12 +52,12 @@ class OrderApiTest {
         kotlinx.coroutines.test.runTest {
             server.enqueue(jsonResponse(ORDER_PAGE_JSON))
 
-            val response = api.getMyOrders(1, 20, "createdAt,desc")
+            val response = api.getMyOrders(1, 20, "createdAt,desc", "MARKET")
             val request = server.takeRequest()
 
             assertEquals("GET", request.method)
             assertEquals(
-                "/api/orders/my?page=1&size=20&sort=createdAt%2Cdesc",
+                "/api/orders/my?page=1&size=20&sort=createdAt%2Cdesc&channel=MARKET",
                 request.path,
             )
             assertEquals(7L, response.body()?.content?.single()?.id)
@@ -67,12 +67,40 @@ class OrderApiTest {
     fun `details uses order ID path`() = kotlinx.coroutines.test.runTest {
         server.enqueue(jsonResponse(ORDER_JSON))
 
-        val response = api.getOrderDetails(7)
+        val response = api.getOrderDetails(7, "FOOD")
         val request = server.takeRequest()
 
         assertEquals("GET", request.method)
-        assertEquals("/api/orders/7", request.path)
+        assertEquals("/api/orders/7?channel=FOOD", request.path)
         assertEquals("Keyboard", response.body()?.items?.single()?.productName)
+    }
+
+    @Test
+    fun `preview sends only safe body fields and channel query`() = kotlinx.coroutines.test.runTest {
+        server.enqueue(jsonResponse(PREVIEW_JSON))
+        api.preview("FOOD", CheckoutRequestDto(3, "Call on arrival"))
+        val request = server.takeRequest()
+        assertEquals("/api/checkout/preview?channel=FOOD", request.path)
+        assertEquals("POST", request.method)
+        assertEquals(
+            "{\"addressId\":3,\"deliveryInstructions\":\"Call on arrival\"}",
+            request.body.readUtf8(),
+        )
+    }
+
+    @Test
+    fun `history tracking and cancellation use order ID and channel`() = kotlinx.coroutines.test.runTest {
+        server.enqueue(jsonResponse("[]"))
+        api.getOrderHistory(7, "FOOD")
+        assertEquals("/api/orders/7/history?channel=FOOD", server.takeRequest().path)
+        server.enqueue(jsonResponse("""{"id":1,"orderId":7}"""))
+        api.getTracking(7, "MARKET")
+        assertEquals("/api/orders/7/tracking?channel=MARKET", server.takeRequest().path)
+        server.enqueue(jsonResponse(ORDER_JSON))
+        api.cancelOrder(7, "MARKET")
+        val cancel = server.takeRequest()
+        assertEquals("PUT", cancel.method)
+        assertEquals("/api/orders/7/cancel?channel=MARKET", cancel.path)
     }
 
     private fun jsonResponse(body: String) = MockResponse()
@@ -87,6 +115,9 @@ class OrderApiTest {
               "status": "CREATED",
               "totalAmount": 40.00,
               "createdAt": "2026-07-30T20:30:00",
+              "orderChannel": "MARKET",
+              "orderType": "MARKET_ORDER",
+              "storeName": "Market Store",
               "items": [{
                 "productName": "Keyboard",
                 "quantity": 2,
@@ -103,12 +134,22 @@ class OrderApiTest {
                 "status": "CREATED",
                 "totalAmount": 40.00,
                 "createdAt": "2026-07-30T20:30:00"
+                ,"orderChannel": "MARKET",
+                "orderType": "MARKET_ORDER",
+                "storeName": "Market Store"
               }],
               "number": 1,
               "totalPages": 3,
               "totalElements": 41,
               "last": false
             }
+        """
+
+        const val PREVIEW_JSON = """
+            {"store":{"id":1,"name":"Restaurant","type":"RESTAURANT","acceptingOrders":true},
+             "items":[],"address":{"fullName":"Amit"},
+             "priceBreakdown":{"itemTotal":100,"optionTotal":0,"deliveryFee":10,"handlingFee":0,"tax":0,"discount":0,"payableAmount":110},
+             "estimatedPreparationMinutes":20,"availablePaymentMethods":["SANDBOX"]}
         """
     }
 }
