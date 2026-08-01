@@ -33,7 +33,12 @@ class ProductDetailsViewModel @Inject constructor(
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             when (val result = productRepository.getProduct(productId)) {
                 is ApiResult.Success -> _uiState.update {
-                    it.copy(isLoading = false, product = result.data)
+                    it.copy(
+                        isLoading = false,
+                        product = result.data,
+                        selectedVariantId = result.data.initialVariant()?.id,
+                        quantity = 1,
+                    )
                 }
 
                 is ApiResult.Error -> _uiState.update {
@@ -49,7 +54,7 @@ class ProductDetailsViewModel @Inject constructor(
 
     fun increaseQuantity() {
         val state = _uiState.value
-        val stock = state.product?.stock ?: return
+        val stock = selectedStock(state) ?: return
         if (!state.isAddingToCart && state.quantity < stock) {
             _uiState.update {
                 it.copy(
@@ -85,21 +90,43 @@ class ProductDetailsViewModel @Inject constructor(
                     addToCartError = null,
                 )
             }
-            when (val result = cartRepository.addToCart(product.id, state.quantity)) {
+            when (val result = cartRepository.addToCart(product.id, state.quantity, state.selectedVariantId)) {
                 is ApiResult.Success -> _uiState.update {
                     it.copy(
                         isAddingToCart = false,
                         addToCartMessage = "Added to cart.",
+                        showCartForConflict = false,
                     )
                 }
                 is ApiResult.Error -> _uiState.update {
                     it.copy(
                         isAddingToCart = false,
                         addToCartError = result.message,
+                        showCartForConflict = result.statusCode == 409,
                     )
                 }
             }
         }
+    }
+
+    fun selectVariant(variantId: Long) {
+        val product = _uiState.value.product ?: return
+        val variant = product.orderableVariants.firstOrNull { it.id == variantId } ?: return
+        if (_uiState.value.isAddingToCart) return
+        _uiState.update {
+            it.copy(
+                selectedVariantId = variant.id,
+                quantity = it.quantity.coerceAtMost(variant.stock.coerceAtLeast(1)),
+                addToCartMessage = null,
+                addToCartError = null,
+                showCartForConflict = false,
+            )
+        }
+    }
+
+    private fun selectedStock(state: ProductDetailsUiState): Int? {
+        val product = state.product ?: return null
+        return product.variants.firstOrNull { it.id == state.selectedVariantId }?.stock ?: product.stock
     }
 
     companion object {

@@ -17,12 +17,22 @@ class CartRepositoryImpl @Inject constructor(
     private val cartApi: CartApi,
     private val gson: Gson,
 ) : CartRepository {
+    suspend fun addToCart(productId: Long, quantity: Int): ApiResult<Cart> =
+        addToCart(productId, quantity, null)
+
     override suspend fun getCart(): ApiResult<Cart> =
         execute(cartApi::getCart)
 
-    override suspend fun addToCart(productId: Long, quantity: Int): ApiResult<Cart> =
+    override suspend fun addToCart(productId: Long, quantity: Int, variantId: Long?): ApiResult<Cart> =
         execute {
-            cartApi.addToCart(AddToCartRequestDto(productId, quantity))
+            cartApi.addToCart(
+                AddToCartRequestDto(
+                    productId = productId,
+                    quantity = quantity,
+                    variantId = variantId,
+                    selectedOptionIds = if (variantId == null) null else emptyList(),
+                ),
+            )
         }
 
     override suspend fun updateQuantity(cartItemId: Long, quantity: Int): ApiResult<Cart> =
@@ -70,7 +80,7 @@ class CartRepositoryImpl @Inject constructor(
         400 -> "The cart operation is invalid."
         401, 403 -> "Your session has expired. Please log in again."
         404 -> "The cart item or product was not found."
-        409 -> "The requested quantity is not available."
+        409 -> "This item conflicts with the current cart. Review your cart before trying again."
         else -> "The server could not complete the request."
     }
 }

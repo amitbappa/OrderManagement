@@ -4,6 +4,9 @@ internal object AppRoute {
     const val LOGIN = "login"
     const val REGISTER = "register"
     const val PRODUCTS = "products"
+    const val STORES = "stores"
+    const val STORE_ID_ARGUMENT = "storeId"
+    const val STORE_CATALOG = "$STORES/{$STORE_ID_ARGUMENT}"
     const val PRODUCT_ID_ARGUMENT = "productId"
     const val PRODUCT_DETAILS = "$PRODUCTS/{$PRODUCT_ID_ARGUMENT}"
     const val CART = "cart"
@@ -20,6 +23,7 @@ internal object AppRoute {
     const val PAYMENT = "test-payment/{$ORDER_ID_ARGUMENT}"
 
     fun productDetails(productId: Long): String = "$PRODUCTS/$productId"
+    fun storeCatalog(storeId: Long): String = "$STORES/$storeId"
     fun orderDetails(orderId: Long): String = "$ORDERS/$orderId"
     fun addressEditor(addressId: Long = -1): String = "address-editor?addressId=$addressId"
     fun payment(orderId: Long): String = "test-payment/$orderId"

@@ -6,12 +6,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -27,6 +31,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.thinking.orderapplication.domain.model.Product
+import com.thinking.orderapplication.domain.model.ProductVariant
+import com.thinking.orderapplication.domain.model.displayLabel
+import com.thinking.orderapplication.ui.common.CatalogImage
 import com.thinking.orderapplication.ui.common.ErrorContent
 import com.thinking.orderapplication.ui.review.ReviewsSectionRoute
 import com.thinking.orderapplication.ui.wishlist.WishlistButtonRoute
@@ -46,6 +53,7 @@ fun ProductDetailsRoute(
         onDecreaseQuantity = viewModel::decreaseQuantity,
         onIncreaseQuantity = viewModel::increaseQuantity,
         onAddToCart = viewModel::addToCart,
+        onSelectVariant = viewModel::selectVariant,
         onViewCart = onViewCart,
         onOpenWishlist = onOpenWishlist,
     )
@@ -60,6 +68,7 @@ fun ProductDetailsScreen(
     onDecreaseQuantity: () -> Unit,
     onIncreaseQuantity: () -> Unit,
     onAddToCart: () -> Unit,
+    onSelectVariant: (Long) -> Unit,
     onViewCart: () -> Unit,
     onOpenWishlist: () -> Unit,
     modifier: Modifier = Modifier,
@@ -97,9 +106,12 @@ fun ProductDetailsScreen(
                 isAddingToCart = state.isAddingToCart,
                 addToCartMessage = state.addToCartMessage,
                 addToCartError = state.addToCartError,
+                selectedVariantId = state.selectedVariantId,
+                showCartForConflict = state.showCartForConflict,
                 onDecreaseQuantity = onDecreaseQuantity,
                 onIncreaseQuantity = onIncreaseQuantity,
                 onAddToCart = onAddToCart,
+                onSelectVariant = onSelectVariant,
                 onViewCart = onViewCart,
                 onOpenWishlist = onOpenWishlist,
                 modifier = Modifier.padding(innerPadding),
@@ -115,26 +127,42 @@ private fun ProductContent(
     isAddingToCart: Boolean,
     addToCartMessage: String?,
     addToCartError: String?,
+    selectedVariantId: Long?,
+    showCartForConflict: Boolean,
     onDecreaseQuantity: () -> Unit,
     onIncreaseQuantity: () -> Unit,
     onAddToCart: () -> Unit,
+    onSelectVariant: (Long) -> Unit,
     onViewCart: () -> Unit,
     onOpenWishlist: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val selectedVariant = product.variants.firstOrNull { it.id == selectedVariantId }
+    val displayedPrice = selectedVariant?.price ?: product.price
+    val displayedStock = selectedVariant?.stock ?: product.stock
+    val canOrder = product.active && product.available && if (product.variants.isEmpty()) {
+        product.isInStock
+    } else {
+        selectedVariant?.canOrder == true
+    }
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(24.dp),
     ) {
+        CatalogImage(
+            imageUrl = product.imageUrl,
+            contentDescription = product.name,
+            modifier = Modifier.fillMaxWidth().height(220.dp),
+        )
         Text(
             text = product.name,
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
         )
         Text(
-            text = "Price: ${product.price.toPlainString()}",
+            text = "Price: ${displayedPrice.toPlainString()}",
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(top = 16.dp),
@@ -151,16 +179,28 @@ private fun ProductContent(
         HorizontalDivider(Modifier.padding(vertical = 20.dp))
         ProductAttribute(
             label = "Stock quantity",
-            value = product.stock.toString(),
+            value = displayedStock.toString(),
         )
         ProductAttribute(
             label = "Availability",
-            value = if (product.isInStock) "In stock" else "Out of stock",
+            value = if (canOrder) "Available" else "Unavailable",
         )
         ProductAttribute(
             label = "Status",
             value = if (product.active) "Active" else "Inactive",
         )
+        product.storeName?.let { ProductAttribute("Store", it) }
+        product.categoryName?.let { ProductAttribute("Category", it) }
+        product.rawProductType?.let { ProductAttribute("Product type", product.productType.displayLabel) }
+        if (product.orderableVariants.isNotEmpty()) {
+            HorizontalDivider(Modifier.padding(vertical = 20.dp))
+            Text("Choose variant", style = MaterialTheme.typography.titleMedium)
+            VariantSelector(
+                variants = product.orderableVariants,
+                selectedVariantId = selectedVariantId,
+                onSelectVariant = onSelectVariant,
+            )
+        }
         HorizontalDivider(Modifier.padding(vertical = 20.dp))
         Text("Quantity", style = MaterialTheme.typography.titleMedium)
         Row(
@@ -180,7 +220,7 @@ private fun ProductContent(
             )
             Button(
                 onClick = onIncreaseQuantity,
-                enabled = !isAddingToCart && quantity < product.stock,
+                enabled = !isAddingToCart && quantity < displayedStock,
             ) {
                 Text("+")
             }
@@ -197,10 +237,11 @@ private fun ProductContent(
         }
         addToCartError?.let { message ->
             ErrorContent(message, Modifier.padding(top = 12.dp))
+            if (showCartForConflict) TextButton(onClick = onViewCart) { Text("Review cart") }
         }
         Button(
             onClick = onAddToCart,
-            enabled = product.active && product.isInStock && !isAddingToCart,
+            enabled = canOrder && !isAddingToCart,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 16.dp),
@@ -213,6 +254,26 @@ private fun ProductContent(
         }
         WishlistButtonRoute(onOpenWishlist = onOpenWishlist)
         ReviewsSectionRoute()
+    }
+}
+
+@Composable
+private fun VariantSelector(
+    variants: List<ProductVariant>,
+    selectedVariantId: Long?,
+    onSelectVariant: (Long) -> Unit,
+) {
+    LazyRow(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(variants, key = ProductVariant::id) { variant ->
+            FilterChip(
+                selected = variant.id == selectedVariantId,
+                onClick = { onSelectVariant(variant.id) },
+                label = { Text(variant.displayLabel) },
+            )
+        }
     }
 }
 

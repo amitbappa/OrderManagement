@@ -35,6 +35,8 @@ import com.thinking.orderapplication.ui.address.AddressEditorViewModel
 import com.thinking.orderapplication.BuildConfig
 import com.thinking.orderapplication.ui.payment.PaymentRoute
 import com.thinking.orderapplication.ui.payment.PaymentRecoveryViewModel
+import com.thinking.orderapplication.ui.store.list.StoreListRoute
+import com.thinking.orderapplication.ui.store.catalog.StoreCatalogRoute
 
 @Composable
 fun AppNavHost(
@@ -54,7 +56,7 @@ fun AppNavHost(
     val recoverOrderId by paymentRecoveryViewModel.orderId.collectAsStateWithLifecycle()
 
     LaunchedEffect(authenticated) {
-        val destination = if (authenticated) AppRoute.PRODUCTS else AppRoute.LOGIN
+        val destination = if (authenticated) AppRoute.STORES else AppRoute.LOGIN
         navController.navigate(destination) {
             popUpTo(navController.graph.findStartDestination().id) {
                 inclusive = true
@@ -73,12 +75,12 @@ fun AppNavHost(
 
     NavHost(
         navController = navController,
-        startDestination = if (authenticated) AppRoute.PRODUCTS else AppRoute.LOGIN,
+        startDestination = if (authenticated) AppRoute.STORES else AppRoute.LOGIN,
     ) {
         composable(AppRoute.LOGIN) {
             LoginRoute(
                 onLoginSuccess = {
-                    navController.navigate(AppRoute.PRODUCTS) {
+                    navController.navigate(AppRoute.STORES) {
                         popUpTo(AppRoute.LOGIN) { inclusive = true }
                     }
                 },
@@ -93,6 +95,25 @@ fun AppNavHost(
                     }
                 },
                 onLoginClick = { navController.popBackStack() },
+            )
+        }
+        composable(AppRoute.STORES) {
+            StoreListRoute(
+                onStoreClick = { navController.navigate(AppRoute.storeCatalog(it)) },
+                onLegacyProducts = { navController.navigate(AppRoute.PRODUCTS) },
+                onCartClick = { navController.navigate(AppRoute.CART) },
+                onProfileClick = { navController.navigate(AppRoute.PROFILE) },
+                onLogout = sessionViewModel::logout,
+            )
+        }
+        composable(
+            route = AppRoute.STORE_CATALOG,
+            arguments = listOf(navArgument(AppRoute.STORE_ID_ARGUMENT) { type = NavType.LongType }),
+        ) {
+            StoreCatalogRoute(
+                onBack = navController::popBackStack,
+                onProductClick = { navController.navigate(AppRoute.productDetails(it)) },
+                onCartClick = { navController.navigate(AppRoute.CART) },
             )
         }
         composable(AppRoute.PRODUCTS) {
@@ -124,8 +145,8 @@ fun AppNavHost(
         composable(AppRoute.CART) {
             CartRoute(
                 onBackToProducts = {
-                    navController.navigate(AppRoute.PRODUCTS) {
-                        popUpTo(AppRoute.PRODUCTS) { inclusive = false }
+                    navController.navigate(AppRoute.STORES) {
+                        popUpTo(AppRoute.STORES) { inclusive = false }
                         launchSingleTop = true
                     }
                 },
@@ -154,7 +175,7 @@ fun AppNavHost(
                     navController.navigate(AppRoute.orderDetails(orderId))
                 },
                 onContinueShopping = {
-                    navController.navigate(AppRoute.PRODUCTS) {
+                    navController.navigate(AppRoute.STORES) {
                         popUpTo(AppRoute.CHECKOUT) { inclusive = true }
                         launchSingleTop = true
                     }
@@ -168,8 +189,8 @@ fun AppNavHost(
                     navController.navigate(AppRoute.orderDetails(orderId))
                 },
                 onContinueShopping = {
-                    navController.navigate(AppRoute.PRODUCTS) {
-                        popUpTo(AppRoute.PRODUCTS) { inclusive = false }
+                    navController.navigate(AppRoute.STORES) {
+                        popUpTo(AppRoute.STORES) { inclusive = false }
                         launchSingleTop = true
                     }
                 },
@@ -207,8 +228,8 @@ fun AppNavHost(
             WishlistRoute(
                 onBack = navController::popBackStack,
                 onContinueShopping = {
-                    navController.navigate(AppRoute.PRODUCTS) {
-                        popUpTo(AppRoute.PRODUCTS) { inclusive = false }
+                    navController.navigate(AppRoute.STORES) {
+                        popUpTo(AppRoute.STORES) { inclusive = false }
                         launchSingleTop = true
                     }
                 },

@@ -10,4 +10,6 @@ data class ProductDetailsUiState(
     val isAddingToCart: Boolean = false,
     val addToCartMessage: String? = null,
     val addToCartError: String? = null,
+    val selectedVariantId: Long? = null,
+    val showCartForConflict: Boolean = false,
 )

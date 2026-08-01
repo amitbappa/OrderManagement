@@ -3,6 +3,8 @@ package com.thinking.orderapplication.ui.product.details
 import androidx.lifecycle.SavedStateHandle
 import com.thinking.orderapplication.MainDispatcherRule
 import com.thinking.orderapplication.domain.model.Product
+import com.thinking.orderapplication.domain.model.ProductVariant
+import com.thinking.orderapplication.domain.model.UnitType
 import com.thinking.orderapplication.domain.repository.ProductRepository
 import com.thinking.orderapplication.domain.repository.CartRepository
 import com.thinking.orderapplication.ui.common.ApiResult
@@ -83,7 +85,7 @@ class ProductDetailsViewModelTest {
     @Test
     fun `add to cart uses selected product and quantity`() = runTest {
         coEvery { repository.getProduct(10) } returns ApiResult.Success(product())
-        coEvery { cartRepository.addToCart(10, 2) } returns ApiResult.Success(
+        coEvery { cartRepository.addToCart(10, 2, null) } returns ApiResult.Success(
             com.thinking.orderapplication.domain.model.Cart(
                 id = 2,
                 items = emptyList(),
@@ -99,13 +101,13 @@ class ProductDetailsViewModelTest {
 
         assertEquals("Added to cart.", viewModel.uiState.value.addToCartMessage)
         assertFalse(viewModel.uiState.value.isAddingToCart)
-        coVerify(exactly = 1) { cartRepository.addToCart(10, 2) }
+        coVerify(exactly = 1) { cartRepository.addToCart(10, 2, null) }
     }
 
     @Test
     fun `add to cart backend error is shown`() = runTest {
         coEvery { repository.getProduct(10) } returns ApiResult.Success(product())
-        coEvery { cartRepository.addToCart(10, 1) } returns
+        coEvery { cartRepository.addToCart(10, 1, null) } returns
             ApiResult.Error("Not enough stock for Keyboard", 409)
         val viewModel = createViewModel()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
@@ -118,6 +120,45 @@ class ProductDetailsViewModelTest {
             viewModel.uiState.value.addToCartError,
         )
         assertFalse(viewModel.uiState.value.isAddingToCart)
+    }
+
+    @Test
+    fun `default variant is selected and manual selection controls cart request`() = runTest {
+        val product = product().copy(
+            defaultVariantId = 20,
+            variants = listOf(variant(20, "Small", "5.00", 4, true), variant(21, "Large", "8.00", 2, false)),
+        )
+        coEvery { repository.getProduct(10) } returns ApiResult.Success(product)
+        coEvery { cartRepository.addToCart(10, 1, 21) } returns ApiResult.Success(
+            com.thinking.orderapplication.domain.model.Cart(1, emptyList(), BigDecimal.ZERO),
+        )
+        val viewModel = createViewModel()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(20L, viewModel.uiState.value.selectedVariantId)
+
+        viewModel.selectVariant(21)
+        viewModel.addToCart()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(21L, viewModel.uiState.value.selectedVariantId)
+        coVerify(exactly = 1) { cartRepository.addToCart(10, 1, 21) }
+    }
+
+    @Test
+    fun `selected variant stock limits quantity and mixed store conflict offers cart`() = runTest {
+        coEvery { repository.getProduct(10) } returns ApiResult.Success(
+            product().copy(defaultVariantId = 20, variants = listOf(variant(20, "Pack", "5.00", 1, true))),
+        )
+        coEvery { cartRepository.addToCart(10, 1, 20) } returns ApiResult.Error("Cart contains products from another store", 409)
+        val viewModel = createViewModel()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        viewModel.increaseQuantity()
+        assertEquals(1, viewModel.uiState.value.quantity)
+
+        viewModel.addToCart()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.showCartForConflict)
+        assertEquals("Cart contains products from another store", viewModel.uiState.value.addToCartError)
     }
 
     private fun createViewModel() = ProductDetailsViewModel(
@@ -137,5 +178,10 @@ class ProductDetailsViewModelTest {
         createdAt = "2026-07-30T20:30:00",
         updatedAt = "2026-07-30T20:30:00",
         active = true,
+    )
+
+    private fun variant(id: Long, name: String, price: String, stock: Int, isDefault: Boolean) = ProductVariant(
+        id, 10, name, "SKU-$id", BigDecimal.ONE, UnitType.PIECE, "PIECE", BigDecimal(price),
+        stock, isDefault, true, true, null, null,
     )
 }

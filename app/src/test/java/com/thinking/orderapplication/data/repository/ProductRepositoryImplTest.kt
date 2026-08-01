@@ -107,6 +107,17 @@ class ProductRepositoryImplTest {
         assertEquals("Something went wrong", result.message)
     }
 
+    @Test
+    fun `store catalog maps page content and metadata`() = kotlinx.coroutines.test.runTest {
+        server.enqueue(jsonResponse("""{"content":[$PRODUCT_JSON],"number":0,"size":20,"totalElements":1,"totalPages":1,"first":true,"last":true,"empty":false}"""))
+
+        val result = repository.getStoreProducts(1, 2) as ApiResult.Success
+
+        assertEquals("Keyboard", result.data.products.single().name)
+        assertEquals(1L, result.data.totalElements)
+        assertTrue(result.data.last)
+    }
+
     private fun jsonResponse(body: String): MockResponse = MockResponse()
         .setHeader("Content-Type", "application/json")
         .setBody(body)

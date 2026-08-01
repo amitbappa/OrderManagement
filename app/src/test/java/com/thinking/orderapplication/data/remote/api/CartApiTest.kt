@@ -7,6 +7,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import retrofit2.Retrofit
@@ -50,6 +51,16 @@ class CartApiTest {
         assertEquals(setOf("productId", "quantity"), json.keySet())
         assertEquals(10L, json["productId"].asLong)
         assertEquals(2, json["quantity"].asInt)
+    }
+
+    @Test
+    fun `add variant item sends backend variant contract`() = kotlinx.coroutines.test.runTest {
+        server.enqueue(cartResponse())
+        api.addToCart(AddToCartRequestDto(10, 2, variantId = 24, selectedOptionIds = emptyList()))
+        val json = JsonParser.parseString(server.takeRequest().body.readUtf8()).asJsonObject
+
+        assertEquals(24L, json["variantId"].asLong)
+        assertTrue(json["selectedOptionIds"].asJsonArray.isEmpty)
     }
 
     @Test

@@ -12,6 +12,7 @@ import com.thinking.orderapplication.data.remote.api.WishlistApi
 import com.thinking.orderapplication.data.remote.api.ProfileApi
 import com.thinking.orderapplication.data.remote.api.AddressApi
 import com.thinking.orderapplication.data.remote.api.PaymentApi
+import com.thinking.orderapplication.data.remote.api.StoreApi
 import com.thinking.orderapplication.data.remote.interceptor.AuthInterceptor
 import dagger.Module
 import dagger.Provides
@@ -56,6 +57,10 @@ object NetworkModule {
     @Singleton
     fun provideProductApi(retrofit: Retrofit): ProductApi =
         retrofit.create(ProductApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideStoreApi(retrofit: Retrofit): StoreApi = retrofit.create(StoreApi::class.java)
 
     @Provides
     @Singleton

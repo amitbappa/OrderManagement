@@ -5,6 +5,7 @@ import com.thinking.orderapplication.data.remote.api.ProductApi
 import com.thinking.orderapplication.data.remote.dto.ErrorResponseDto
 import com.thinking.orderapplication.data.remote.mapper.toDomain
 import com.thinking.orderapplication.domain.model.Product
+import com.thinking.orderapplication.domain.model.ProductPage
 import com.thinking.orderapplication.domain.repository.ProductRepository
 import com.thinking.orderapplication.ui.common.ApiResult
 import retrofit2.Response
@@ -26,6 +27,16 @@ class ProductRepositoryImpl @Inject constructor(
             request = { productApi.getProduct(id) },
             transform = { it.toDomain() },
         )
+
+    override suspend fun getStoreProducts(
+        storeId: Long,
+        categoryId: Long?,
+        page: Int,
+        size: Int,
+    ): ApiResult<ProductPage> = safeApiCall(
+        request = { productApi.getStoreProducts(storeId, categoryId, page, size) },
+        transform = { it.toDomain() },
+    )
 
     private suspend fun <T, R> safeApiCall(
         request: suspend () -> Response<T>,

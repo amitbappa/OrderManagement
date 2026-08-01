@@ -11,7 +11,24 @@ data class Product(
     val createdAt: String?,
     val updatedAt: String?,
     val active: Boolean,
+    val storeId: Long? = null,
+    val storeName: String? = null,
+    val categoryId: Long? = null,
+    val categoryName: String? = null,
+    val productType: ProductType = ProductType.UNKNOWN,
+    val rawProductType: String? = null,
+    val imageUrl: String? = null,
+    val available: Boolean = active,
+    val customizable: Boolean = false,
+    val defaultVariantId: Long? = null,
+    val variants: List<ProductVariant> = emptyList(),
 ) {
     val isInStock: Boolean
         get() = stock > 0
+
+    val orderableVariants: List<ProductVariant>
+        get() = variants.filter { it.active && it.available }
+
+    fun initialVariant(): ProductVariant? = orderableVariants.firstOrNull { it.id == defaultVariantId }
+        ?: orderableVariants.firstOrNull()
 }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -16,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.thinking.orderapplication.domain.model.Product
+import com.thinking.orderapplication.ui.common.CatalogImage
 
 @Composable
 fun ProductCard(
@@ -28,6 +30,11 @@ fun ProductCard(
             .fillMaxWidth()
             .clickable(onClick = onClick),
     ) {
+        CatalogImage(
+            imageUrl = product.imageUrl,
+            contentDescription = product.name,
+            modifier = Modifier.fillMaxWidth().height(150.dp),
+        )
         Column(Modifier.padding(16.dp)) {
             Text(
                 text = product.name,
@@ -51,12 +58,17 @@ fun ProductCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Price: ${product.price.toPlainString()}",
+                    text = "Price: ${(product.initialVariant()?.price ?: product.price).toPlainString()}",
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Text(
-                    text = if (product.isInStock) {
-                        "In stock: ${product.stock}"
+                    text = if (product.available && if (product.variants.isEmpty()) {
+                            product.isInStock
+                        } else {
+                            product.initialVariant()?.canOrder == true
+                        }
+                    ) {
+                        "In stock: ${product.initialVariant()?.stock ?: product.stock}"
                     } else {
                         "Out of stock"
                     },
@@ -68,6 +80,10 @@ fun ProductCard(
                     style = MaterialTheme.typography.labelLarge,
                 )
             }
+            product.initialVariant()?.let { variant ->
+                Text(variant.displayLabel, style = MaterialTheme.typography.labelMedium)
+            }
+            product.categoryName?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
         }
     }
 }
