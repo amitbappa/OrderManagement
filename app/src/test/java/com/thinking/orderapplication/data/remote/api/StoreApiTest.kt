@@ -24,8 +24,8 @@ class StoreApiTest {
     @Test fun `store and category endpoints use stable IDs`() = kotlinx.coroutines.test.runTest {
         server.enqueue(json("[$STORE]"))
         server.enqueue(json("[]"))
-        assertEquals("Market", api.getStores().body()?.single()?.name)
-        assertEquals("/api/stores", server.takeRequest().path)
+        assertEquals("Market", api.getStores("MARKET").body()?.single()?.name)
+        assertEquals("/api/stores?channel=MARKET", server.takeRequest().path)
         api.getCategories(7)
         assertEquals("/api/stores/7/categories", server.takeRequest().path)
     }

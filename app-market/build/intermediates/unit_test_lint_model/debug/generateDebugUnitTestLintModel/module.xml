@@ -1,0 +1,20 @@
+<lint-module
+    format="1"
+    dir="/home/amit/StudioProjects/thinking/OrderApplication/app-market"
+    name=":app-market"
+    type="APP"
+    maven="OrderApplication:app-market:unspecified"
+    agpVersion="9.3.0-alpha04"
+    buildFolder="build"
+    bootClassPath="/home/amit/Android/Sdk/platforms/android-37.1/android.jar:/home/amit/Android/Sdk/build-tools/36.0.0/core-lambda-stubs.jar"
+    javaSourceLevel="11"
+    compileTarget="android-37.1"
+    neverShrinking="true"
+    highlightGradualR8Api="false">
+  <lintOptions
+      abortOnError="true"
+      absolutePaths="true"
+      checkReleaseBuilds="true"
+      explainIssues="true"/>
+  <variant name="debug"/>
+</lint-module>

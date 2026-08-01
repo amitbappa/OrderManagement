@@ -1,0 +1,19 @@
+{
+    "logs": [
+        {
+            "outputFile": "com.thinking.orderapplication.app-food-mergeDebugResources-1:/values-v30/values-v30.xml",
+            "map": [
+                {
+                    "source": "/tmp/order-application-gradle/caches/9.5.0-milestone-7/transforms/d8f8ece8d62ff6e1c2e57c10f0abd8c9/transformed/material3/res/values-v30/values-v30.xml",
+                    "from": {
+                        "startLines": "2",
+                        "startColumns": "4",
+                        "startOffsets": "55",
+                        "endColumns": "72",
+                        "endOffsets": "123"
+                    }
+                }
+            ]
+        }
+    ]
+}

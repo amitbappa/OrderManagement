@@ -1,5 +1,6 @@
 package com.thinking.orderapplication.domain.model
 
+import com.thinking.orderapplication.config.OrderChannel
 import java.math.BigDecimal
 
 enum class StoreType { MARKET, RESTAURANT, GROCERY, MEAT_SHOP, FISH_MARKET, UNKNOWN }
@@ -22,6 +23,8 @@ data class Store(
     val estimatedPreparationMinutes: Int,
     val createdAt: String?,
     val updatedAt: String?,
+    val orderChannel: OrderChannel = OrderChannel.UNKNOWN,
+    val rawOrderChannel: String? = null,
 )
 
 data class Category(
@@ -35,6 +38,8 @@ data class Category(
     val active: Boolean,
     val createdAt: String?,
     val updatedAt: String?,
+    val orderChannel: OrderChannel = OrderChannel.UNKNOWN,
+    val rawOrderChannel: String? = null,
 )
 
 data class ProductVariant(

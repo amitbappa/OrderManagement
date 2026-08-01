@@ -44,8 +44,16 @@ class StoreRepositoryImplTest {
         assertEquals("Store not found", result.message)
     }
 
+    @Test fun `repository does not expose a Store from another channel`() = kotlinx.coroutines.test.runTest {
+        server.enqueue(json(200, "[$STORE]".replace("MARKET", "FOOD")))
+
+        val result = repository.getStores() as ApiResult.Success
+
+        assertEquals(emptyList<com.thinking.orderapplication.domain.model.Store>(), result.data)
+    }
+
     private fun json(status: Int, body: String) = MockResponse().setResponseCode(status).setHeader("Content-Type", "application/json").setBody(body)
     private companion object {
-        const val STORE = """{"id":1,"code":"M","name":"Market","type":"MARKET","description":null,"imageUrl":null,"active":true,"acceptingOrders":true,"minimumOrderAmount":0,"deliveryFee":0,"handlingFee":0,"estimatedPreparationMinutes":10,"createdAt":null,"updatedAt":null}"""
+        const val STORE = """{"id":1,"code":"M","name":"Market","type":"MARKET","orderChannel":"MARKET","description":null,"imageUrl":null,"active":true,"acceptingOrders":true,"minimumOrderAmount":0,"deliveryFee":0,"handlingFee":0,"estimatedPreparationMinutes":10,"createdAt":null,"updatedAt":null}"""
     }
 }

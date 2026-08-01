@@ -9,7 +9,7 @@ import retrofit2.http.Query
 
 interface ProductApi {
     @GET("api/products")
-    suspend fun getProducts(): Response<List<ProductResponseDto>>
+    suspend fun getProducts(@Query("channel") channel: String): Response<List<ProductResponseDto>>
 
     @GET("api/products/{id}")
     suspend fun getProduct(

@@ -11,15 +11,21 @@ import com.thinking.orderapplication.ui.common.ApiResult
 import retrofit2.Response
 import java.io.IOException
 import javax.inject.Inject
+import com.thinking.orderapplication.config.AppConfiguration
+import com.thinking.orderapplication.config.LegacyMarketAppConfiguration
 
 class ProductRepositoryImpl @Inject constructor(
     private val productApi: ProductApi,
     private val gson: Gson,
+    private val appConfiguration: AppConfiguration = LegacyMarketAppConfiguration,
 ) : ProductRepository {
     override suspend fun getProducts(): ApiResult<List<Product>> =
         safeApiCall(
-            request = productApi::getProducts,
-            transform = { products -> products.map { it.toDomain() } },
+            request = { productApi.getProducts(appConfiguration.orderChannel.backendValue) },
+            transform = { products ->
+                products.map { it.toDomain() }
+                    .filter { it.orderChannel == appConfiguration.orderChannel }
+            },
         )
 
     override suspend fun getProduct(id: Long): ApiResult<Product> =

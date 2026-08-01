@@ -1,0 +1,169 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="com.thinking.marketorder"
+4    android:versionCode="1"
+5    android:versionName="1.0" >
+6
+7    <uses-sdk
+7-->INJECTED
+8        android:minSdkVersion="27"
+8-->INJECTED
+9        android:targetSdkVersion="36" />
+9-->INJECTED
+10
+11    <uses-permission android:name="android.permission.INTERNET" />
+11-->/home/amit/StudioProjects/thinking/OrderApplication/app-market/src/main/AndroidManifest.xml:3:5-67
+11-->/home/amit/StudioProjects/thinking/OrderApplication/app-market/src/main/AndroidManifest.xml:3:22-64
+12
+13    <permission
+13-->[androidx.core:core:1.19.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/334efd027d27b0fd692d4ff86ce87585/transformed/core-1.19.0/AndroidManifest.xml:22:5-24:47
+14        android:name="com.thinking.marketorder.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+14-->[androidx.core:core:1.19.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/334efd027d27b0fd692d4ff86ce87585/transformed/core-1.19.0/AndroidManifest.xml:23:9-81
+15        android:protectionLevel="signature" />
+15-->[androidx.core:core:1.19.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/334efd027d27b0fd692d4ff86ce87585/transformed/core-1.19.0/AndroidManifest.xml:24:9-44
+16
+17    <uses-permission android:name="com.thinking.marketorder.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
+17-->[androidx.core:core:1.19.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/334efd027d27b0fd692d4ff86ce87585/transformed/core-1.19.0/AndroidManifest.xml:26:5-97
+17-->[androidx.core:core:1.19.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/334efd027d27b0fd692d4ff86ce87585/transformed/core-1.19.0/AndroidManifest.xml:26:22-94
+18
+19    <application
+19-->/home/amit/StudioProjects/thinking/OrderApplication/app-market/src/main/AndroidManifest.xml:4:5-24:19
+20        android:name="com.thinking.marketorder.MarketOrderApplication"
+20-->/home/amit/StudioProjects/thinking/OrderApplication/app-market/src/main/AndroidManifest.xml:5:9-71
+21        android:allowBackup="true"
+21-->/home/amit/StudioProjects/thinking/OrderApplication/app-market/src/main/AndroidManifest.xml:6:9-35
+22        android:appComponentFactory="androidx.core.app.CoreComponentFactory"
+22-->[androidx.core:core:1.19.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/334efd027d27b0fd692d4ff86ce87585/transformed/core-1.19.0/AndroidManifest.xml:28:18-86
+23        android:debuggable="true"
+24        android:extractNativeLibs="false"
+24-->INJECTED
+25        android:icon="@drawable/ic_market_launcher"
+25-->/home/amit/StudioProjects/thinking/OrderApplication/app-market/src/main/AndroidManifest.xml:7:9-52
+26        android:label="Market Order"
+26-->/home/amit/StudioProjects/thinking/OrderApplication/app-market/src/main/AndroidManifest.xml:8:9-37
+27        android:roundIcon="@drawable/ic_market_launcher"
+27-->/home/amit/StudioProjects/thinking/OrderApplication/app-market/src/main/AndroidManifest.xml:9:9-57
+28        android:supportsRtl="true"
+28-->/home/amit/StudioProjects/thinking/OrderApplication/app-market/src/main/AndroidManifest.xml:10:9-35
+29        android:testOnly="true"
+30        android:theme="@style/Theme.MarketOrder"
+30-->/home/amit/StudioProjects/thinking/OrderApplication/app-market/src/main/AndroidManifest.xml:11:9-49
+31        android:usesCleartextTraffic="true" >
+31-->/home/amit/StudioProjects/thinking/OrderApplication/app-market/src/main/AndroidManifest.xml:12:9-44
+32        <activity
+32-->/home/amit/StudioProjects/thinking/OrderApplication/app-market/src/main/AndroidManifest.xml:13:9-23:20
+33            android:name="com.thinking.marketorder.MarketMainActivity"
+33-->/home/amit/StudioProjects/thinking/OrderApplication/app-market/src/main/AndroidManifest.xml:14:13-71
+34            android:exported="true"
+34-->/home/amit/StudioProjects/thinking/OrderApplication/app-market/src/main/AndroidManifest.xml:15:13-36
+35            android:label="Market Order"
+35-->/home/amit/StudioProjects/thinking/OrderApplication/app-market/src/main/AndroidManifest.xml:16:13-41
+36            android:theme="@style/Theme.MarketOrder"
+36-->/home/amit/StudioProjects/thinking/OrderApplication/app-market/src/main/AndroidManifest.xml:17:13-53
+37            android:windowSoftInputMode="adjustResize" >
+37-->/home/amit/StudioProjects/thinking/OrderApplication/app-market/src/main/AndroidManifest.xml:18:13-55
+38            <intent-filter>
+38-->/home/amit/StudioProjects/thinking/OrderApplication/app-market/src/main/AndroidManifest.xml:19:13-22:29
+39                <action android:name="android.intent.action.MAIN" />
+39-->/home/amit/StudioProjects/thinking/OrderApplication/app-market/src/main/AndroidManifest.xml:20:17-69
+39-->/home/amit/StudioProjects/thinking/OrderApplication/app-market/src/main/AndroidManifest.xml:20:25-66
+40
+41                <category android:name="android.intent.category.LAUNCHER" />
+41-->/home/amit/StudioProjects/thinking/OrderApplication/app-market/src/main/AndroidManifest.xml:21:17-77
+41-->/home/amit/StudioProjects/thinking/OrderApplication/app-market/src/main/AndroidManifest.xml:21:27-74
+42            </intent-filter>
+43        </activity>
+44        <activity
+44-->[androidx.compose.ui:ui-tooling-android:1.11.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/dc004bf4c0cb0bba70870a9f2bd54c1b/transformed/ui-tooling/AndroidManifest.xml:23:9-25:39
+45            android:name="androidx.compose.ui.tooling.PreviewActivity"
+45-->[androidx.compose.ui:ui-tooling-android:1.11.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/dc004bf4c0cb0bba70870a9f2bd54c1b/transformed/ui-tooling/AndroidManifest.xml:24:13-71
+46            android:exported="true" />
+46-->[androidx.compose.ui:ui-tooling-android:1.11.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/dc004bf4c0cb0bba70870a9f2bd54c1b/transformed/ui-tooling/AndroidManifest.xml:25:13-36
+47
+48        <provider
+48-->[androidx.emoji2:emoji2:1.4.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/8e9340f61371bd466649399e5b8be556/transformed/emoji2-1.4.0/AndroidManifest.xml:24:9-32:20
+49            android:name="androidx.startup.InitializationProvider"
+49-->[androidx.emoji2:emoji2:1.4.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/8e9340f61371bd466649399e5b8be556/transformed/emoji2-1.4.0/AndroidManifest.xml:25:13-67
+50            android:authorities="com.thinking.marketorder.androidx-startup"
+50-->[androidx.emoji2:emoji2:1.4.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/8e9340f61371bd466649399e5b8be556/transformed/emoji2-1.4.0/AndroidManifest.xml:26:13-68
+51            android:exported="false" >
+51-->[androidx.emoji2:emoji2:1.4.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/8e9340f61371bd466649399e5b8be556/transformed/emoji2-1.4.0/AndroidManifest.xml:27:13-37
+52            <meta-data
+52-->[androidx.emoji2:emoji2:1.4.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/8e9340f61371bd466649399e5b8be556/transformed/emoji2-1.4.0/AndroidManifest.xml:29:13-31:52
+53                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+53-->[androidx.emoji2:emoji2:1.4.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/8e9340f61371bd466649399e5b8be556/transformed/emoji2-1.4.0/AndroidManifest.xml:30:17-75
+54                android:value="androidx.startup" />
+54-->[androidx.emoji2:emoji2:1.4.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/8e9340f61371bd466649399e5b8be556/transformed/emoji2-1.4.0/AndroidManifest.xml:31:17-49
+55            <meta-data
+55-->[androidx.lifecycle:lifecycle-process:2.11.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/da5aa49c6d49536a9420e1c448423fc7/transformed/lifecycle-process-2.11.0/AndroidManifest.xml:29:13-31:52
+56                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
+56-->[androidx.lifecycle:lifecycle-process:2.11.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/da5aa49c6d49536a9420e1c448423fc7/transformed/lifecycle-process-2.11.0/AndroidManifest.xml:30:17-78
+57                android:value="androidx.startup" />
+57-->[androidx.lifecycle:lifecycle-process:2.11.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/da5aa49c6d49536a9420e1c448423fc7/transformed/lifecycle-process-2.11.0/AndroidManifest.xml:31:17-49
+58            <meta-data
+58-->[com.squareup.okhttp3:okhttp-android:5.1.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/70669b46667193fe572b580f89007bf8/transformed/okhttp-release/AndroidManifest.xml:16:13-18:52
+59                android:name="okhttp3.internal.platform.PlatformInitializer"
+59-->[com.squareup.okhttp3:okhttp-android:5.1.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/70669b46667193fe572b580f89007bf8/transformed/okhttp-release/AndroidManifest.xml:17:17-77
+60                android:value="androidx.startup" />
+60-->[com.squareup.okhttp3:okhttp-android:5.1.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/70669b46667193fe572b580f89007bf8/transformed/okhttp-release/AndroidManifest.xml:18:17-49
+61            <meta-data
+61-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/42a8b3eb2c089a935ecb412be163dbe9/transformed/profileinstaller-1.4.0/AndroidManifest.xml:29:13-31:52
+62                android:name="androidx.profileinstaller.ProfileInstallerInitializer"
+62-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/42a8b3eb2c089a935ecb412be163dbe9/transformed/profileinstaller-1.4.0/AndroidManifest.xml:30:17-85
+63                android:value="androidx.startup" />
+63-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/42a8b3eb2c089a935ecb412be163dbe9/transformed/profileinstaller-1.4.0/AndroidManifest.xml:31:17-49
+64        </provider>
+65
+66        <uses-library
+66-->[androidx.window:window:1.5.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/25499adea3bd8e100b6f35e791a2bc3c/transformed/window-1.5.0/AndroidManifest.xml:23:9-25:40
+67            android:name="androidx.window.extensions"
+67-->[androidx.window:window:1.5.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/25499adea3bd8e100b6f35e791a2bc3c/transformed/window-1.5.0/AndroidManifest.xml:24:13-54
+68            android:required="false" />
+68-->[androidx.window:window:1.5.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/25499adea3bd8e100b6f35e791a2bc3c/transformed/window-1.5.0/AndroidManifest.xml:25:13-37
+69        <uses-library
+69-->[androidx.window:window:1.5.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/25499adea3bd8e100b6f35e791a2bc3c/transformed/window-1.5.0/AndroidManifest.xml:26:9-28:40
+70            android:name="androidx.window.sidecar"
+70-->[androidx.window:window:1.5.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/25499adea3bd8e100b6f35e791a2bc3c/transformed/window-1.5.0/AndroidManifest.xml:27:13-51
+71            android:required="false" />
+71-->[androidx.window:window:1.5.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/25499adea3bd8e100b6f35e791a2bc3c/transformed/window-1.5.0/AndroidManifest.xml:28:13-37
+72
+73        <receiver
+73-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/42a8b3eb2c089a935ecb412be163dbe9/transformed/profileinstaller-1.4.0/AndroidManifest.xml:34:9-52:20
+74            android:name="androidx.profileinstaller.ProfileInstallReceiver"
+74-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/42a8b3eb2c089a935ecb412be163dbe9/transformed/profileinstaller-1.4.0/AndroidManifest.xml:35:13-76
+75            android:directBootAware="false"
+75-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/42a8b3eb2c089a935ecb412be163dbe9/transformed/profileinstaller-1.4.0/AndroidManifest.xml:36:13-44
+76            android:enabled="true"
+76-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/42a8b3eb2c089a935ecb412be163dbe9/transformed/profileinstaller-1.4.0/AndroidManifest.xml:37:13-35
+77            android:exported="true"
+77-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/42a8b3eb2c089a935ecb412be163dbe9/transformed/profileinstaller-1.4.0/AndroidManifest.xml:38:13-36
+78            android:permission="android.permission.DUMP" >
+78-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/42a8b3eb2c089a935ecb412be163dbe9/transformed/profileinstaller-1.4.0/AndroidManifest.xml:39:13-57
+79            <intent-filter>
+79-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/42a8b3eb2c089a935ecb412be163dbe9/transformed/profileinstaller-1.4.0/AndroidManifest.xml:40:13-42:29
+80                <action android:name="androidx.profileinstaller.action.INSTALL_PROFILE" />
+80-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/42a8b3eb2c089a935ecb412be163dbe9/transformed/profileinstaller-1.4.0/AndroidManifest.xml:41:17-91
+80-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/42a8b3eb2c089a935ecb412be163dbe9/transformed/profileinstaller-1.4.0/AndroidManifest.xml:41:25-88
+81            </intent-filter>
+82            <intent-filter>
+82-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/42a8b3eb2c089a935ecb412be163dbe9/transformed/profileinstaller-1.4.0/AndroidManifest.xml:43:13-45:29
+83                <action android:name="androidx.profileinstaller.action.SKIP_FILE" />
+83-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/42a8b3eb2c089a935ecb412be163dbe9/transformed/profileinstaller-1.4.0/AndroidManifest.xml:44:17-85
+83-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/42a8b3eb2c089a935ecb412be163dbe9/transformed/profileinstaller-1.4.0/AndroidManifest.xml:44:25-82
+84            </intent-filter>
+85            <intent-filter>
+85-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/42a8b3eb2c089a935ecb412be163dbe9/transformed/profileinstaller-1.4.0/AndroidManifest.xml:46:13-48:29
+86                <action android:name="androidx.profileinstaller.action.SAVE_PROFILE" />
+86-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/42a8b3eb2c089a935ecb412be163dbe9/transformed/profileinstaller-1.4.0/AndroidManifest.xml:47:17-88
+86-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/42a8b3eb2c089a935ecb412be163dbe9/transformed/profileinstaller-1.4.0/AndroidManifest.xml:47:25-85
+87            </intent-filter>
+88            <intent-filter>
+88-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/42a8b3eb2c089a935ecb412be163dbe9/transformed/profileinstaller-1.4.0/AndroidManifest.xml:49:13-51:29
+89                <action android:name="androidx.profileinstaller.action.BENCHMARK_OPERATION" />
+89-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/42a8b3eb2c089a935ecb412be163dbe9/transformed/profileinstaller-1.4.0/AndroidManifest.xml:50:17-95
+89-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/amit/.gradle/caches/9.5.0-milestone-7/transforms/42a8b3eb2c089a935ecb412be163dbe9/transformed/profileinstaller-1.4.0/AndroidManifest.xml:50:25-92
+90            </intent-filter>
+91        </receiver>
+92    </application>
+93
+94</manifest>

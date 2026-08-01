@@ -13,6 +13,7 @@ data class ProductResponseDto(
     val active: Boolean,
     val storeId: Long? = null,
     val storeName: String? = null,
+    val orderChannel: String? = null,
     val categoryId: Long? = null,
     val categoryName: String? = null,
     val productType: String? = null,

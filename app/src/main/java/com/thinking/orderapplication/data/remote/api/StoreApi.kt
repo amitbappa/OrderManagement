@@ -5,10 +5,11 @@ import com.thinking.orderapplication.data.remote.dto.StoreResponseDto
 import retrofit2.Response
 import retrofit2.http.GET
 import retrofit2.http.Path
+import retrofit2.http.Query
 
 interface StoreApi {
     @GET("api/stores")
-    suspend fun getStores(): Response<List<StoreResponseDto>>
+    suspend fun getStores(@Query("channel") channel: String): Response<List<StoreResponseDto>>
 
     @GET("api/stores/{storeId}")
     suspend fun getStore(@Path("storeId") storeId: Long): Response<StoreResponseDto>

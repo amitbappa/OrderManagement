@@ -146,6 +146,7 @@ class ProductRepositoryImplTest {
               "createdAt": "2026-07-30T20:30:00",
               "updatedAt": "2026-07-30T20:30:00",
               "active": true
+              ,"orderChannel": "MARKET"
             }
         """.trimIndent()
     }

@@ -11,18 +11,44 @@ import com.thinking.orderapplication.domain.model.ProductVariant
 import com.thinking.orderapplication.domain.model.Store
 import com.thinking.orderapplication.domain.model.StoreType
 import com.thinking.orderapplication.domain.model.UnitType
+import com.thinking.orderapplication.config.OrderChannel
 
 private inline fun <reified T : Enum<T>> enumOrUnknown(raw: String, unknown: T): T =
     enumValues<T>().firstOrNull { it.name == raw } ?: unknown
 
 fun StoreResponseDto.toDomain(): Store = Store(
-    id, code, name, enumOrUnknown(type, StoreType.UNKNOWN), type, description, imageUrl,
-    active, acceptingOrders, minimumOrderAmount, deliveryFee, handlingFee,
-    estimatedPreparationMinutes, createdAt, updatedAt,
+    id = id,
+    code = code,
+    name = name,
+    type = enumOrUnknown(type, StoreType.UNKNOWN),
+    rawType = type,
+    description = description,
+    imageUrl = imageUrl,
+    active = active,
+    acceptingOrders = acceptingOrders,
+    minimumOrderAmount = minimumOrderAmount,
+    deliveryFee = deliveryFee,
+    handlingFee = handlingFee,
+    estimatedPreparationMinutes = estimatedPreparationMinutes,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    orderChannel = OrderChannel.fromBackendValue(orderChannel),
+    rawOrderChannel = orderChannel,
 )
 
 fun CategoryResponseDto.toDomain(): Category = Category(
-    id, storeId, storeName, name, description, imageUrl, displayOrder, active, createdAt, updatedAt,
+    id = id,
+    storeId = storeId,
+    storeName = storeName,
+    name = name,
+    description = description,
+    imageUrl = imageUrl,
+    displayOrder = displayOrder,
+    active = active,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    orderChannel = OrderChannel.fromBackendValue(orderChannel),
+    rawOrderChannel = orderChannel,
 )
 
 fun ProductVariantResponseDto.toDomain(): ProductVariant = ProductVariant(

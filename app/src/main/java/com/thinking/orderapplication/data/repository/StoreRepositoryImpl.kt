@@ -11,12 +11,19 @@ import com.thinking.orderapplication.ui.common.ApiResult
 import retrofit2.Response
 import java.io.IOException
 import javax.inject.Inject
+import com.thinking.orderapplication.config.AppConfiguration
+import com.thinking.orderapplication.config.LegacyMarketAppConfiguration
 
 class StoreRepositoryImpl @Inject constructor(
     private val api: StoreApi,
     private val gson: Gson,
+    private val appConfiguration: AppConfiguration = LegacyMarketAppConfiguration,
 ) : StoreRepository {
-    override suspend fun getStores() = execute(api::getStores) { it.map { dto -> dto.toDomain() } }
+    override suspend fun getStores() = execute(
+        { api.getStores(appConfiguration.orderChannel.backendValue) },
+    ) { stores ->
+        stores.map { it.toDomain() }.filter { it.orderChannel == appConfiguration.orderChannel }
+    }
     override suspend fun getStore(storeId: Long) = execute({ api.getStore(storeId) }) { it.toDomain() }
     override suspend fun getCategories(storeId: Long) =
         execute({ api.getCategories(storeId) }) { it.map { dto -> dto.toDomain() } }

@@ -17,6 +17,7 @@ data class StoreResponseDto(
     val estimatedPreparationMinutes: Int,
     val createdAt: String?,
     val updatedAt: String?,
+    val orderChannel: String? = null,
 )
 
 data class CategoryResponseDto(
@@ -30,4 +31,5 @@ data class CategoryResponseDto(
     val active: Boolean,
     val createdAt: String?,
     val updatedAt: String?,
+    val orderChannel: String? = null,
 )

@@ -36,11 +36,11 @@ class ProductApiTest {
         kotlinx.coroutines.test.runTest {
             server.enqueue(jsonResponse("[$PRODUCT_JSON]"))
 
-            val response = api.getProducts()
+            val response = api.getProducts("MARKET")
             val request = server.takeRequest()
 
             assertEquals("GET", request.method)
-            assertEquals("/api/products", request.path)
+            assertEquals("/api/products?channel=MARKET", request.path)
             assertEquals(1, response.body()?.size)
             assertEquals("Keyboard", response.body()?.single()?.name)
         }
@@ -88,6 +88,7 @@ class ProductApiTest {
               "createdAt": "2026-07-30T20:30:00",
               "updatedAt": "2026-07-30T20:30:00",
               "active": true
+              ,"orderChannel": "MARKET"
             }
         """.trimIndent()
     }

@@ -1,5 +1,6 @@
 package com.thinking.orderapplication.domain.model
 
+import com.thinking.orderapplication.config.OrderChannel
 import java.math.BigDecimal
 
 data class Product(
@@ -13,6 +14,8 @@ data class Product(
     val active: Boolean,
     val storeId: Long? = null,
     val storeName: String? = null,
+    val orderChannel: OrderChannel = OrderChannel.UNKNOWN,
+    val rawOrderChannel: String? = null,
     val categoryId: Long? = null,
     val categoryName: String? = null,
     val productType: ProductType = ProductType.UNKNOWN,

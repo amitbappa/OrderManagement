@@ -2,6 +2,7 @@ package com.thinking.orderapplication.data.remote.mapper
 
 import com.thinking.orderapplication.data.remote.dto.ProductResponseDto
 import com.thinking.orderapplication.domain.model.Product
+import com.thinking.orderapplication.config.OrderChannel
 
 fun ProductResponseDto.toDomain(): Product = Product(
     id = id,
@@ -14,6 +15,8 @@ fun ProductResponseDto.toDomain(): Product = Product(
     active = active,
     storeId = storeId,
     storeName = storeName,
+    orderChannel = OrderChannel.fromBackendValue(orderChannel),
+    rawOrderChannel = orderChannel,
     categoryId = categoryId,
     categoryName = categoryName,
     productType = productType.toProductType(),

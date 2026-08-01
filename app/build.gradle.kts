@@ -22,6 +22,8 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "API_BASE_URL", "\"http://192.168.1.134:8080/\"")
+        buildConfigField("String", "ORDER_CHANNEL", "\"MARKET\"")
+        buildConfigField("String", "APPLICATION_NAME", "\"Order Application\"")
     }
 
     buildTypes {
@@ -44,6 +46,7 @@ android {
         // Test sources are still compiled and all unit tests run as part of `build`.
         checkTestSources = false
     }
+    sourceSets.getByName("main").kotlin.srcDir("src/legacy/java")
 }
 
 dependencies {
