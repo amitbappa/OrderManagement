@@ -1,0 +1,18 @@
+package com.thinking.orderapplication.data.remote.api
+
+import com.thinking.orderapplication.data.remote.dto.CategoryResponseDto
+import com.thinking.orderapplication.data.remote.dto.StoreResponseDto
+import retrofit2.Response
+import retrofit2.http.GET
+import retrofit2.http.Path
+
+interface StoreApi {
+    @GET("api/stores")
+    suspend fun getStores(): Response<List<StoreResponseDto>>
+
+    @GET("api/stores/{storeId}")
+    suspend fun getStore(@Path("storeId") storeId: Long): Response<StoreResponseDto>
+
+    @GET("api/stores/{storeId}/categories")
+    suspend fun getCategories(@Path("storeId") storeId: Long): Response<List<CategoryResponseDto>>
+}
