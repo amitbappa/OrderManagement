@@ -16,10 +16,11 @@ import coil.compose.SubcomposeAsyncImageContent
 @Composable
 fun CatalogImage(
     imageUrl: String?,
+    baseUrl: String,
     contentDescription: String,
     modifier: Modifier = Modifier,
 ) {
-    val resolved = resolveImageUrl(imageUrl)
+    val resolved = resolveImageUrl(imageUrl, baseUrl)
     if (resolved == null) {
         ImageFallback(modifier)
         return

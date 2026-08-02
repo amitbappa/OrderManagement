@@ -13,23 +13,30 @@ import javax.inject.Singleton
 
 private val Context.authDataStore by preferencesDataStore(name = "auth")
 
+interface TokenStorage {
+    val token: Flow<String?>
+    suspend fun currentToken(): String?
+    suspend fun saveToken(token: String)
+    suspend fun clearToken()
+}
+
 @Singleton
 class TokenManager @Inject constructor(
     @param:ApplicationContext private val context: Context,
-) {
-    val token: Flow<String?> = context.authDataStore.data.map { preferences ->
+) : TokenStorage {
+    override val token: Flow<String?> = context.authDataStore.data.map { preferences ->
         preferences[TOKEN_KEY]
     }
 
-    suspend fun currentToken(): String? = token.first()
+    override suspend fun currentToken(): String? = token.first()
 
-    suspend fun saveToken(token: String) {
+    override suspend fun saveToken(token: String) {
         context.authDataStore.edit { preferences ->
             preferences[TOKEN_KEY] = token
         }
     }
 
-    suspend fun clearToken() {
+    override suspend fun clearToken() {
         context.authDataStore.edit { preferences ->
             preferences.remove(TOKEN_KEY)
         }

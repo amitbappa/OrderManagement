@@ -26,3 +26,7 @@ rootProject.name = "OrderApplication"
 include(":app")
 include(":app-food")
 include(":app-market")
+include(":core-model")
+include(":core-auth")
+include(":core-network")
+include(":core-ui")

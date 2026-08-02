@@ -1,13 +1,13 @@
 package com.thinking.orderapplication.data.remote.interceptor
 
-import com.thinking.orderapplication.data.local.TokenManager
+import com.thinking.orderapplication.data.local.TokenStorage
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
 import okhttp3.Response
 import javax.inject.Inject
 
 class AuthInterceptor @Inject constructor(
-    private val tokenManager: TokenManager,
+    private val tokenManager: TokenStorage,
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()

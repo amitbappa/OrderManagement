@@ -153,6 +153,7 @@ private fun ProductContent(
     ) {
         CatalogImage(
             imageUrl = product.imageUrl,
+            baseUrl = com.thinking.orderapplication.BuildConfig.API_BASE_URL,
             contentDescription = product.name,
             modifier = Modifier.fillMaxWidth().height(220.dp),
         )
