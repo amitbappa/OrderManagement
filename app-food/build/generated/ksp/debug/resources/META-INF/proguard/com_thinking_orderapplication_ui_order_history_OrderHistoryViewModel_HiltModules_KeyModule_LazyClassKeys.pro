@@ -1,1 +1,0 @@
--keep,allowobfuscation,allowshrinking class com.thinking.orderapplication.ui.order.history.OrderHistoryViewModel

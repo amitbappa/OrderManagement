@@ -1,9 +1,0 @@
-com.thinking.orderapplication.app-food-pngs-0 /home/amit/StudioProjects/thinking/OrderApplication/app-food/build/generated/res/pngs/debug
-com.thinking.orderapplication.app-food-updated_navigation_xml-1 /home/amit/StudioProjects/thinking/OrderApplication/app-food/build/generated/updated_navigation_xml/debug
-com.thinking.orderapplication.app-food-packageDebugResources-2 /home/amit/StudioProjects/thinking/OrderApplication/app-food/build/intermediates/incremental/debug/packageDebugResources/merged.dir
-com.thinking.orderapplication.app-food-packageDebugResources-3 /home/amit/StudioProjects/thinking/OrderApplication/app-food/build/intermediates/incremental/debug/packageDebugResources/stripped.dir
-com.thinking.orderapplication.app-food-debug-4 /home/amit/StudioProjects/thinking/OrderApplication/app-food/build/intermediates/merged_res/debug/mergeDebugResources
-com.thinking.orderapplication.app-food-debug-5 /home/amit/StudioProjects/thinking/OrderApplication/app-food/src/debug/res
-com.thinking.orderapplication.app-food-main-6 /home/amit/StudioProjects/thinking/OrderApplication/app-food/src/main/res
-com.thinking.orderapplication.app-food-main-7 /home/amit/StudioProjects/thinking/OrderApplication/app/src/main/res
-gradleHome-0 /tmp/order-application-gradle
