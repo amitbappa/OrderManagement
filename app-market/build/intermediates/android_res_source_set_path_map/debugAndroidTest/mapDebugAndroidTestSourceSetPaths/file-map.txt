@@ -1,5 +1,0 @@
-com.thinking.orderapplication.test.app-market-updated_navigation_xml-0 /home/amit/StudioProjects/thinking/OrderApplication/app-market/build/generated/updated_navigation_xml/debugAndroidTest
-com.thinking.orderapplication.test.app-market-packageDebugAndroidTestResources-1 /home/amit/StudioProjects/thinking/OrderApplication/app-market/build/intermediates/incremental/debugAndroidTest/packageDebugAndroidTestResources/merged.dir
-com.thinking.orderapplication.test.app-market-packageDebugAndroidTestResources-2 /home/amit/StudioProjects/thinking/OrderApplication/app-market/build/intermediates/incremental/debugAndroidTest/packageDebugAndroidTestResources/stripped.dir
-com.thinking.orderapplication.test.app-market-debugAndroidTest-3 /home/amit/StudioProjects/thinking/OrderApplication/app-market/build/intermediates/merged_res/debugAndroidTest/mergeDebugAndroidTestResources
-gradleHome-0 /home/amit/.gradle

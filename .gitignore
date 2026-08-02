@@ -19,3 +19,30 @@ local.properties
 local.properties
 *.apk
 *.aab
+# Gradle and Android generated files
+.gradle/
+**/build/
+
+# Local machine configuration
+local.properties
+
+# Android build outputs
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Native build outputs
+.externalNativeBuild/
+.cxx/
+
+# IDE-local files
+.idea/caches/
+.idea/workspace.xml
+.idea/tasks.xml
+.idea/deploymentTargetDropDown.xml
+*.iml
+
+# Miscellaneous
+captures/
+.DS_Store
