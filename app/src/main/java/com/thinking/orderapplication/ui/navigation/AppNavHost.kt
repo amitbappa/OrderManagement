@@ -35,6 +35,7 @@ import com.thinking.orderapplication.ui.address.AddressEditorViewModel
 import com.thinking.orderapplication.BuildConfig
 import com.thinking.orderapplication.ui.payment.PaymentRoute
 import com.thinking.orderapplication.ui.payment.PaymentRecoveryViewModel
+import com.thinking.orderapplication.ui.payment.isSandboxPaymentFlowAvailable
 import com.thinking.orderapplication.ui.store.list.StoreListRoute
 import com.thinking.orderapplication.ui.store.catalog.StoreCatalogRoute
 
@@ -67,7 +68,7 @@ fun AppNavHost(
 
     LaunchedEffect(authenticated, recoverOrderId) {
         val orderId = recoverOrderId
-        if (authenticated && BuildConfig.DEBUG && orderId != null) {
+        if (authenticated && isSandboxPaymentFlowAvailable(BuildConfig.DEBUG) && orderId != null) {
             navController.navigate(AppRoute.payment(orderId)) { launchSingleTop = true }
             paymentRecoveryViewModel.consumed()
         }
@@ -157,7 +158,7 @@ fun AppNavHost(
             CheckoutRoute(
                 onBack = navController::popBackStack,
                 onOrderCreated = { orderId ->
-                    navController.navigate(if (BuildConfig.DEBUG) AppRoute.payment(orderId) else AppRoute.ORDER_CONFIRMATION) {
+                    navController.navigate(if (isSandboxPaymentFlowAvailable(BuildConfig.DEBUG)) AppRoute.payment(orderId) else AppRoute.ORDER_CONFIRMATION) {
                         launchSingleTop = true
                     }
                 },
@@ -206,10 +207,10 @@ fun AppNavHost(
         ) {
             OrderDetailsRoute(
                 onBack = navController::popBackStack,
-                onResumePayment = { if (BuildConfig.DEBUG) navController.navigate(AppRoute.payment(it)) },
+                onResumePayment = { if (isSandboxPaymentFlowAvailable(BuildConfig.DEBUG)) navController.navigate(AppRoute.payment(it)) },
             )
         }
-        if (BuildConfig.DEBUG) composable(
+        if (isSandboxPaymentFlowAvailable(BuildConfig.DEBUG)) composable(
             route = AppRoute.PAYMENT,
             arguments = listOf(navArgument(AppRoute.ORDER_ID_ARGUMENT) { type = NavType.LongType }),
         ) {

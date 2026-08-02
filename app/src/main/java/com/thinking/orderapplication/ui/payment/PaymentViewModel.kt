@@ -46,10 +46,11 @@ class PaymentViewModel @Inject constructor(
 
     fun process() {
         val p = _state.value.payment ?: return
+        val scenario = _state.value.selectedScenario ?: return
         if (_state.value.isProcessing || p.status != PaymentStatus.PENDING) return
         _state.update { it.copy(isProcessing = true, errorMessage = null) }
         viewModelScope.launch {
-            when (val result = payments.process(p.id, _state.value.selectedScenario)) {
+            when (val result = payments.process(p.id, scenario)) {
                 is ApiResult.Success -> refreshAuthoritative()
                 is ApiResult.Error -> _state.update { it.copy(isProcessing = false, errorMessage = result.message) }
             }

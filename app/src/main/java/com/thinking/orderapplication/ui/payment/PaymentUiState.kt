@@ -8,7 +8,7 @@ data class PaymentUiState(
     val isProcessing: Boolean = false,
     val isRefreshing: Boolean = false,
     val payment: Payment? = null,
-    val selectedScenario: SandboxPaymentScenario = SandboxPaymentScenario.SANDBOX_SUCCESS,
+    val selectedScenario: SandboxPaymentScenario? = null,
     val errorMessage: String? = null,
     val orderConfirmed: Boolean = false,
 )
