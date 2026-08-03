@@ -2,6 +2,7 @@ package com.thinking.orderapplication.data.repository
 
 import com.google.gson.Gson
 import com.thinking.orderapplication.data.remote.api.WishlistApi
+import com.thinking.orderapplication.config.AppConfiguration
 import com.thinking.orderapplication.data.remote.dto.ErrorResponseDto
 import com.thinking.orderapplication.data.remote.dto.WishlistResponseDto
 import com.thinking.orderapplication.data.remote.mapper.toDomain
@@ -18,12 +19,13 @@ import javax.inject.Inject
 class WishlistRepositoryImpl @Inject constructor(
     private val api: WishlistApi,
     private val gson: Gson,
+    private val appConfiguration: AppConfiguration,
 ) : WishlistRepository {
     private val _wishlist = MutableStateFlow<Wishlist?>(null)
     override val wishlist: StateFlow<Wishlist?> = _wishlist.asStateFlow()
 
     override suspend fun getWishlist(): ApiResult<Wishlist> =
-        execute(api::getWishlist)
+        execute { api.getWishlist(appConfiguration.orderChannel.backendValue) }
 
     override suspend fun addProduct(productId: Long): ApiResult<Wishlist> =
         execute { api.addProduct(productId) }
@@ -39,7 +41,11 @@ class WishlistRepositoryImpl @Inject constructor(
             val body = response.body()
             when {
                 response.isSuccessful && body != null -> {
-                    val wishlist = body.toDomain()
+                    val mapped = body.toDomain()
+                    val items = mapped.items.filter {
+                        it.orderChannel == appConfiguration.orderChannel
+                    }
+                    val wishlist = mapped.copy(items = items, totalItems = items.size)
                     _wishlist.value = wishlist
                     ApiResult.Success(wishlist)
                 }

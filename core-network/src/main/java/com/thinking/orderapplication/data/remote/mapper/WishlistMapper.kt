@@ -4,6 +4,7 @@ import com.thinking.orderapplication.data.remote.dto.WishlistItemResponseDto
 import com.thinking.orderapplication.data.remote.dto.WishlistResponseDto
 import com.thinking.orderapplication.domain.model.Wishlist
 import com.thinking.orderapplication.domain.model.WishlistItem
+import com.thinking.orderapplication.config.OrderChannel
 
 fun WishlistResponseDto.toDomain(): Wishlist = Wishlist(
     id = wishlistId,
@@ -22,4 +23,6 @@ private fun WishlistItemResponseDto.toDomain(): WishlistItem = WishlistItem(
     active = active,
     inStock = inStock,
     addedAt = addedAt,
+    orderChannel = OrderChannel.fromBackendValue(orderChannel),
+    rawOrderChannel = orderChannel,
 )

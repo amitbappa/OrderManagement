@@ -21,7 +21,7 @@ android {
         versionName = "1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "API_BASE_URL", "\"http://192.168.1.134:8080/\"")
+        buildConfigField("String", "API_BASE_URL", "\"http://192.168.1.186:8080/\"")
         buildConfigField("String", "ORDER_CHANNEL", "\"MARKET\"")
         buildConfigField("String", "APPLICATION_NAME", "\"Order Application\"")
     }

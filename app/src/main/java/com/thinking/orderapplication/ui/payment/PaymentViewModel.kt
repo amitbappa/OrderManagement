@@ -20,6 +20,7 @@ class PaymentViewModel @Inject constructor(
     private val orderId: Long = checkNotNull(savedStateHandle[ORDER_ID_KEY])
     private val _state = MutableStateFlow(PaymentUiState())
     val state: StateFlow<PaymentUiState> = _state.asStateFlow()
+    private var orderValidated = false
 
     init { loadOrInitialize() }
 
@@ -29,6 +30,7 @@ class PaymentViewModel @Inject constructor(
         if (_state.value.isInitializing || _state.value.isRefreshing) return
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true, isRefreshing = true, errorMessage = null) }
+            if (!validateOrder()) return@launch
             when (val existing = payments.getForOrder(orderId)) {
                 is ApiResult.Success -> accept(existing.data)
                 is ApiResult.Error -> if (existing.statusCode == 404) initialize() else _state.update { it.copy(isLoading = false, isRefreshing = false, errorMessage = existing.message) }
@@ -47,7 +49,7 @@ class PaymentViewModel @Inject constructor(
     fun process() {
         val p = _state.value.payment ?: return
         val scenario = _state.value.selectedScenario ?: return
-        if (_state.value.isProcessing || p.status != PaymentStatus.PENDING) return
+        if (!orderValidated || _state.value.isProcessing || p.status != PaymentStatus.PENDING) return
         _state.update { it.copy(isProcessing = true, errorMessage = null) }
         viewModelScope.launch {
             when (val result = payments.process(p.id, scenario)) {
@@ -74,7 +76,7 @@ class PaymentViewModel @Inject constructor(
 
     fun retry() {
         val p = _state.value.payment ?: return
-        if (_state.value.isProcessing || p.status != PaymentStatus.FAILED) return
+        if (!orderValidated || _state.value.isProcessing || p.status != PaymentStatus.FAILED) return
         _state.update { it.copy(isProcessing = true, errorMessage = null) }
         viewModelScope.launch {
             when (val result = payments.retry(p.id)) {
@@ -87,6 +89,31 @@ class PaymentViewModel @Inject constructor(
     private suspend fun accept(payment: Payment, confirmed: Boolean = false) {
         if (payment.status == PaymentStatus.SUCCESS && confirmed) store.clear() else store.save(payment.id, payment.orderId)
         _state.update { it.copy(isLoading = false, isInitializing = false, isProcessing = false, isRefreshing = false, payment = payment, orderConfirmed = confirmed, errorMessage = null) }
+    }
+
+    private suspend fun validateOrder(): Boolean {
+        if (orderValidated) return true
+        return when (val result = orders.getOrderDetails(orderId)) {
+            is ApiResult.Success -> {
+                orderValidated = true
+                true
+            }
+            is ApiResult.Error -> {
+                _state.update {
+                    it.copy(
+                        isLoading = false,
+                        isInitializing = false,
+                        isProcessing = false,
+                        isRefreshing = false,
+                        payment = null,
+                        errorMessage = if (result.statusCode == 404) {
+                            "This order is not available in this application."
+                        } else result.message,
+                    )
+                }
+                false
+            }
+        }
     }
 
     companion object { const val ORDER_ID_KEY = "orderId" }

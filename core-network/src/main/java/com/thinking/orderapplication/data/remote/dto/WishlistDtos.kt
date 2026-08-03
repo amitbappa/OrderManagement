@@ -19,4 +19,5 @@ data class WishlistItemResponseDto(
     val active: Boolean,
     val inStock: Boolean,
     val addedAt: String?,
+    val orderChannel: String? = null,
 )

@@ -12,8 +12,14 @@ interface StoreApi {
     suspend fun getStores(@Query("channel") channel: String): Response<List<StoreResponseDto>>
 
     @GET("api/stores/{storeId}")
-    suspend fun getStore(@Path("storeId") storeId: Long): Response<StoreResponseDto>
+    suspend fun getStore(
+        @Path("storeId") storeId: Long,
+        @Query("channel") channel: String,
+    ): Response<StoreResponseDto>
 
     @GET("api/stores/{storeId}/categories")
-    suspend fun getCategories(@Path("storeId") storeId: Long): Response<List<CategoryResponseDto>>
+    suspend fun getCategories(
+        @Path("storeId") storeId: Long,
+        @Query("channel") channel: String,
+    ): Response<List<CategoryResponseDto>>
 }

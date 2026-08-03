@@ -6,6 +6,12 @@ import com.thinking.orderapplication.data.remote.api.StoreApi
 import com.thinking.orderapplication.data.repository.StoreRepositoryImpl
 import com.thinking.orderapplication.data.repository.OrderRepositoryImpl
 import com.thinking.orderapplication.data.remote.api.OrderApi
+import com.thinking.orderapplication.data.remote.api.WishlistApi
+import com.thinking.orderapplication.data.remote.api.ProductApi
+import com.thinking.orderapplication.data.remote.api.CartApi
+import com.thinking.orderapplication.data.repository.WishlistRepositoryImpl
+import com.thinking.orderapplication.data.repository.ProductRepositoryImpl
+import com.thinking.orderapplication.data.repository.CartRepositoryImpl
 import com.thinking.orderapplication.di.AppConfigurationModule
 import com.thinking.orderapplication.ui.common.ApiResult
 import okhttp3.mockwebserver.MockResponse
@@ -48,11 +54,42 @@ class FoodChannelConfigurationTest {
         assertEquals(true, server.takeRequest().path!!.contains("channel=FOOD"))
     }
 
+    @Test fun `food Wishlist Cart and detail isolation use fixed FOOD`() = kotlinx.coroutines.test.runTest {
+        val configuration = AppConfigurationModule.provideAppConfiguration()
+        val gson = Gson()
+        val wishlist = WishlistRepositoryImpl(service(WishlistApi::class.java), gson, configuration)
+        server.enqueue(json("""{"wishlistId":1,"userId":2,"items":[{"wishlistItemId":4,"productId":5,"productName":"Market item","description":null,"price":10,"stock":1,"active":true,"inStock":true,"addedAt":null,"orderChannel":"MARKET"}],"totalItems":1}"""))
+        assertEquals(emptyList<Any>(), (wishlist.getWishlist() as ApiResult.Success).data.items)
+        assertEquals("/api/wishlist?channel=FOOD", server.takeRequest().path)
+
+        val cart = CartRepositoryImpl(service(CartApi::class.java), gson, configuration)
+        server.enqueue(json("""{"cartId":null,"items":[],"totalAmount":0}"""))
+        cart.getCart()
+        assertEquals("/api/cart?channel=FOOD", server.takeRequest().path)
+
+        val products = ProductRepositoryImpl(service(ProductApi::class.java), gson, configuration)
+        server.enqueue(json(product("MARKET")))
+        assertEquals(404, (products.getProduct(5) as ApiResult.Error).statusCode)
+        assertEquals("/api/products/5?channel=FOOD", server.takeRequest().path)
+
+        val stores = StoreRepositoryImpl(api(), gson, configuration)
+        server.enqueue(storeDetail("MARKET", "GROCERY"))
+        assertEquals(404, (stores.getStore(1) as ApiResult.Error).statusCode)
+        assertEquals("/api/stores/1?channel=FOOD", server.takeRequest().path)
+    }
+
     private fun api() = Retrofit.Builder().baseUrl(server.url("/"))
         .addConverterFactory(GsonConverterFactory.create()).build().create(StoreApi::class.java)
 
     private fun orderApi() = Retrofit.Builder().baseUrl(server.url("/"))
         .addConverterFactory(GsonConverterFactory.create()).build().create(OrderApi::class.java)
+
+    private fun <T> service(type: Class<T>): T = Retrofit.Builder().baseUrl(server.url("/"))
+        .addConverterFactory(GsonConverterFactory.create()).build().create(type)
+
+    private fun json(body: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(body)
+    private fun product(channel: String) = """{"id":5,"name":"Item","description":null,"price":10,"stock":1,"createdAt":null,"updatedAt":null,"active":true,"orderChannel":"$channel"}"""
+    private fun storeDetail(channel: String, type: String) = json("""{"id":1,"code":"S","name":"Store","type":"$type","orderChannel":"$channel","description":null,"imageUrl":null,"active":true,"acceptingOrders":true,"minimumOrderAmount":0,"deliveryFee":0,"handlingFee":0,"estimatedPreparationMinutes":10,"createdAt":null,"updatedAt":null}""")
 
     private fun orderResponse(channel: String, type: String) = MockResponse()
         .setHeader("Content-Type", "application/json")

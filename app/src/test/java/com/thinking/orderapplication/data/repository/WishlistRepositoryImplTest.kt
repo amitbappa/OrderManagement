@@ -3,6 +3,9 @@ package com.thinking.orderapplication.data.repository
 import com.google.gson.Gson
 import com.thinking.orderapplication.data.remote.api.WishlistApi
 import com.thinking.orderapplication.data.remote.api.WishlistApiTest
+import com.thinking.orderapplication.config.LegacyMarketAppConfiguration
+import com.thinking.orderapplication.config.FixedAppConfiguration
+import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.ui.common.ApiResult
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
@@ -32,6 +35,7 @@ class WishlistRepositoryImplTest {
                 .build()
                 .create(WishlistApi::class.java),
             gson,
+            LegacyMarketAppConfiguration,
         )
     }
 
@@ -95,6 +99,34 @@ class WishlistRepositoryImplTest {
         val error = repository.getWishlist() as ApiResult.Error
         assertEquals("Something went wrong. Please try again.", error.message)
         assertNull(repository.wishlist.value)
+    }
+
+    @Test
+    fun `market excludes food and unresolved wishlist products`() = runTest {
+        server.enqueue(jsonResponse(WishlistApiTest.WISHLIST_JSON.replace("MARKET", "FOOD")))
+
+        val wrongChannel = repository.getWishlist() as ApiResult.Success
+
+        assertEquals(emptyList<Any>(), wrongChannel.data.items)
+        assertEquals("/api/wishlist?channel=MARKET", server.takeRequest().path)
+    }
+
+    @Test
+    fun `food requests food and excludes market wishlist products`() = runTest {
+        val gson = Gson()
+        val foodRepository = WishlistRepositoryImpl(
+            Retrofit.Builder().baseUrl(server.url("/"))
+                .addConverterFactory(GsonConverterFactory.create(gson)).build()
+                .create(WishlistApi::class.java),
+            gson,
+            FixedAppConfiguration(OrderChannel.FOOD, applicationName = "Food Order"),
+        )
+        server.enqueue(jsonResponse(WishlistApiTest.WISHLIST_JSON))
+
+        val result = foodRepository.getWishlist() as ApiResult.Success
+
+        assertEquals(emptyList<Any>(), result.data.items)
+        assertEquals("/api/wishlist?channel=FOOD", server.takeRequest().path)
     }
 
     private fun jsonResponse(body: String) = MockResponse()

@@ -3,6 +3,8 @@ package com.thinking.orderapplication.data.repository
 import com.google.gson.Gson
 import com.thinking.orderapplication.data.remote.api.StoreApi
 import com.thinking.orderapplication.domain.model.StoreType
+import com.thinking.orderapplication.config.FixedAppConfiguration
+import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.ui.common.ApiResult
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -33,7 +35,7 @@ class StoreRepositoryImplTest {
     }
 
     @Test fun `category list uses backend response`() = kotlinx.coroutines.test.runTest {
-        server.enqueue(json(200, """[{"id":4,"storeId":1,"storeName":"Market","name":"Fruit","description":null,"imageUrl":null,"displayOrder":1,"active":true,"createdAt":null,"updatedAt":null}]"""))
+        server.enqueue(json(200, """[{"id":4,"storeId":1,"storeName":"Market","orderChannel":"MARKET","name":"Fruit","description":null,"imageUrl":null,"displayOrder":1,"active":true,"createdAt":null,"updatedAt":null}]"""))
         val result = repository.getCategories(1) as ApiResult.Success
         assertEquals("Fruit", result.data.single().name)
     }
@@ -51,6 +53,33 @@ class StoreRepositoryImplTest {
 
         assertEquals(emptyList<com.thinking.orderapplication.domain.model.Store>(), result.data)
     }
+
+    @Test fun `market accepts all market Store types and rejects Restaurant`() = kotlinx.coroutines.test.runTest {
+        for (type in listOf("MARKET", "GROCERY", "MEAT_SHOP", "FISH_MARKET")) {
+            server.enqueue(json(200, STORE.replace("\"type\":\"MARKET\"", "\"type\":\"$type\"")))
+            assertEquals(type, (repository.getStore(1) as ApiResult.Success).data.type.name)
+        }
+        server.enqueue(json(200, STORE.replace("MARKET", "RESTAURANT")))
+        assertEquals(404, (repository.getStore(1) as ApiResult.Error).statusCode)
+    }
+
+    @Test fun `food accepts Restaurant and rejects every market Store type`() = kotlinx.coroutines.test.runTest {
+        val food = StoreRepositoryImpl(api(), Gson(), FixedAppConfiguration(OrderChannel.FOOD, applicationName = "Food"))
+        server.enqueue(json(200, STORE.replace("MARKET", "RESTAURANT")))
+        assertEquals(StoreType.RESTAURANT, (food.getStore(1) as ApiResult.Success).data.type)
+        for (type in listOf("MARKET", "GROCERY", "MEAT_SHOP", "FISH_MARKET")) {
+            server.enqueue(json(200, STORE.replace("\"type\":\"MARKET\"", "\"type\":\"$type\"")))
+            assertEquals(404, (food.getStore(1) as ApiResult.Error).statusCode)
+        }
+    }
+
+    @Test fun `unresolved category ownership is rejected`() = kotlinx.coroutines.test.runTest {
+        server.enqueue(json(200, """[{"id":4,"storeId":1,"storeName":"Market","name":"Fruit","description":null,"imageUrl":null,"displayOrder":1,"active":true,"createdAt":null,"updatedAt":null}]"""))
+        assertEquals(404, (repository.getCategories(1) as ApiResult.Error).statusCode)
+    }
+
+    private fun api() = Retrofit.Builder().baseUrl(server.url("/"))
+        .addConverterFactory(GsonConverterFactory.create()).build().create(StoreApi::class.java)
 
     private fun json(status: Int, body: String) = MockResponse().setResponseCode(status).setHeader("Content-Type", "application/json").setBody(body)
     private companion object {

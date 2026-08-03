@@ -1,5 +1,6 @@
 package com.thinking.orderapplication.domain.model
 
+import com.thinking.orderapplication.config.OrderChannel
 import java.math.BigDecimal
 
 data class Wishlist(
@@ -21,4 +22,6 @@ data class WishlistItem(
     val active: Boolean,
     val inStock: Boolean,
     val addedAt: String?,
+    val orderChannel: OrderChannel = OrderChannel.UNKNOWN,
+    val rawOrderChannel: String? = null,
 )

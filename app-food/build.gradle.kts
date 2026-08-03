@@ -16,7 +16,7 @@ android {
         versionCode = 1
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "API_BASE_URL", "\"http://192.168.1.135:8080/\"")
+        buildConfigField("String", "API_BASE_URL", "\"http://192.168.1.186:8080/\"")
         buildConfigField("String", "ORDER_CHANNEL", "\"FOOD\"")
         buildConfigField("String", "APPLICATION_NAME", "\"Food Order\"")
     }
@@ -62,5 +62,6 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.mockwebserver)
+    testImplementation(libs.mockk)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

@@ -13,6 +13,8 @@ import java.io.IOException
 import javax.inject.Inject
 import com.thinking.orderapplication.config.AppConfiguration
 import com.thinking.orderapplication.config.LegacyMarketAppConfiguration
+import com.thinking.orderapplication.config.OrderChannel
+import com.thinking.orderapplication.domain.model.StoreType
 
 class StoreRepositoryImpl @Inject constructor(
     private val api: StoreApi,
@@ -24,9 +26,19 @@ class StoreRepositoryImpl @Inject constructor(
     ) { stores ->
         stores.map { it.toDomain() }.filter { it.orderChannel == appConfiguration.orderChannel }
     }
-    override suspend fun getStore(storeId: Long) = execute({ api.getStore(storeId) }) { it.toDomain() }
+    override suspend fun getStore(storeId: Long) = execute(
+        { api.getStore(storeId, appConfiguration.orderChannel.backendValue) },
+    ) { dto ->
+        dto.toDomain().also { store ->
+            if (store.type.authoritativeChannel() != appConfiguration.orderChannel) throw ChannelMismatchException()
+        }
+    }
     override suspend fun getCategories(storeId: Long) =
-        execute({ api.getCategories(storeId) }) { it.map { dto -> dto.toDomain() } }
+        execute({ api.getCategories(storeId, appConfiguration.orderChannel.backendValue) }) { categories ->
+            categories.map { it.toDomain() }.also { mapped ->
+                if (mapped.any { it.orderChannel != appConfiguration.orderChannel }) throw ChannelMismatchException()
+            }
+        }
 
     private suspend fun <T, R> execute(
         request: suspend () -> Response<T>,
@@ -39,6 +51,8 @@ class StoreRepositoryImpl @Inject constructor(
             response.isSuccessful -> ApiResult.Error("The server returned an empty response.", response.code())
             else -> ApiResult.Error(parseError(response) ?: defaultMessage(response.code()), response.code())
         }
+    } catch (_: ChannelMismatchException) {
+        ApiResult.Error("Store or category not found.", 404)
     } catch (_: IOException) {
         ApiResult.Error("Unable to reach the server. Check your connection and try again.")
     } catch (_: Exception) {
@@ -59,4 +73,12 @@ class StoreRepositoryImpl @Inject constructor(
         in 500..599 -> "The catalog service is temporarily unavailable."
         else -> "The server could not complete the request."
     }
+
+    private fun StoreType.authoritativeChannel(): OrderChannel = when (this) {
+        StoreType.RESTAURANT -> OrderChannel.FOOD
+        StoreType.MARKET, StoreType.GROCERY, StoreType.MEAT_SHOP, StoreType.FISH_MARKET -> OrderChannel.MARKET
+        StoreType.UNKNOWN -> OrderChannel.UNKNOWN
+    }
+
+    private class ChannelMismatchException : RuntimeException()
 }

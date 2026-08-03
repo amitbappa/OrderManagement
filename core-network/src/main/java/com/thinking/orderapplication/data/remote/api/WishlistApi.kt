@@ -6,10 +6,11 @@ import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.Path
+import retrofit2.http.Query
 
 interface WishlistApi {
     @GET("api/wishlist")
-    suspend fun getWishlist(): Response<WishlistResponseDto>
+    suspend fun getWishlist(@Query("channel") channel: String): Response<WishlistResponseDto>
 
     @POST("api/wishlist/products/{productId}")
     suspend fun addProduct(

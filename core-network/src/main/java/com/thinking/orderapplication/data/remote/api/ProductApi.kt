@@ -14,11 +14,13 @@ interface ProductApi {
     @GET("api/products/{id}")
     suspend fun getProduct(
         @Path("id") id: Long,
+        @Query("channel") channel: String,
     ): Response<ProductResponseDto>
 
     @GET("api/stores/{storeId}/products")
     suspend fun getStoreProducts(
         @Path("storeId") storeId: Long,
+        @Query("channel") channel: String,
         @Query("categoryId") categoryId: Long? = null,
         @Query("page") page: Int = 0,
         @Query("size") size: Int = 20,
