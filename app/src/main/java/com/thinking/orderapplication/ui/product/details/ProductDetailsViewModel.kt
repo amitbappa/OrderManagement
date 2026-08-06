@@ -5,7 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.thinking.orderapplication.domain.repository.ProductRepository
 import com.thinking.orderapplication.domain.repository.CartRepository
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -82,6 +82,18 @@ class ProductDetailsViewModel @Inject constructor(
         val state = _uiState.value
         val product = state.product ?: return
         if (state.isAddingToCart || state.quantity < 1) return
+        if (product.variants.isNotEmpty()) {
+            val selected = product.variants.firstOrNull { it.id == state.selectedVariantId }
+            if (selected?.canOrder != true) {
+                _uiState.update {
+                    it.copy(
+                        addToCartMessage = null,
+                        addToCartError = "This variant is unavailable.",
+                    )
+                }
+                return
+            }
+        }
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
@@ -111,7 +123,7 @@ class ProductDetailsViewModel @Inject constructor(
 
     fun selectVariant(variantId: Long) {
         val product = _uiState.value.product ?: return
-        val variant = product.orderableVariants.firstOrNull { it.id == variantId } ?: return
+        val variant = product.selectableVariants.firstOrNull { it.id == variantId } ?: return
         if (_uiState.value.isAddingToCart) return
         _uiState.update {
             it.copy(

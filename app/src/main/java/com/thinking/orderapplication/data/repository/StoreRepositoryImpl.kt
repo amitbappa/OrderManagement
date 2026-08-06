@@ -7,7 +7,7 @@ import com.thinking.orderapplication.data.remote.mapper.toDomain
 import com.thinking.orderapplication.domain.model.Category
 import com.thinking.orderapplication.domain.model.Store
 import com.thinking.orderapplication.domain.repository.StoreRepository
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 import retrofit2.Response
 import java.io.IOException
 import javax.inject.Inject

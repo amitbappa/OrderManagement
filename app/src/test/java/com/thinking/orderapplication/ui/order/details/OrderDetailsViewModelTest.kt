@@ -8,7 +8,7 @@ import com.thinking.orderapplication.domain.repository.OrderRepository
 import com.thinking.orderapplication.domain.repository.PaymentRepository
 import com.thinking.orderapplication.domain.model.OrderStatusHistoryEntry
 import com.thinking.orderapplication.domain.model.OrderStatus
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk

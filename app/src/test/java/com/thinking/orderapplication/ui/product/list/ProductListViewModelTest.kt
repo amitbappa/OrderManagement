@@ -3,7 +3,7 @@ package com.thinking.orderapplication.ui.product.list
 import com.thinking.orderapplication.MainDispatcherRule
 import com.thinking.orderapplication.domain.model.Product
 import com.thinking.orderapplication.domain.repository.ProductRepository
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk

@@ -1,7 +1,7 @@
 package com.thinking.orderapplication.domain.repository
 
 import com.thinking.orderapplication.domain.model.Wishlist
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 import kotlinx.coroutines.flow.StateFlow
 
 interface WishlistRepository {

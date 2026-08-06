@@ -2,10 +2,9 @@ package com.thinking.orderapplication.ui.address
 
 import androidx.lifecycle.SavedStateHandle
 import com.thinking.orderapplication.MainDispatcherRule
-import com.thinking.orderapplication.data.remote.dto.AddressRequestDto
+import com.thinking.orderapplication.domain.common.ApiResult
 import com.thinking.orderapplication.domain.model.Address
 import com.thinking.orderapplication.domain.repository.AddressRepository
-import com.thinking.orderapplication.ui.common.ApiResult
 import io.mockk.*
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi

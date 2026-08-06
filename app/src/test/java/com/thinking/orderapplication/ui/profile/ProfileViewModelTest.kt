@@ -3,7 +3,7 @@ package com.thinking.orderapplication.ui.profile
 import com.thinking.orderapplication.MainDispatcherRule
 import com.thinking.orderapplication.domain.model.UserProfile
 import com.thinking.orderapplication.domain.repository.ProfileRepository
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 import io.mockk.*
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow

@@ -6,7 +6,7 @@ import com.thinking.orderapplication.domain.model.Wishlist
 import com.thinking.orderapplication.domain.model.WishlistItem
 import com.thinking.orderapplication.domain.repository.CartRepository
 import com.thinking.orderapplication.domain.repository.WishlistRepository
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every

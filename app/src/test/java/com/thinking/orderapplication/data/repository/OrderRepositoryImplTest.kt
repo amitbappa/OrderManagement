@@ -3,7 +3,7 @@ package com.thinking.orderapplication.data.repository
 import com.google.gson.Gson
 import com.thinking.orderapplication.data.remote.api.OrderApi
 import com.thinking.orderapplication.data.remote.api.OrderApiTest
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.SocketPolicy

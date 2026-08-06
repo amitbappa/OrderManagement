@@ -2,7 +2,7 @@ package com.thinking.orderapplication.domain.repository
 
 import com.thinking.orderapplication.domain.model.Category
 import com.thinking.orderapplication.domain.model.Store
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 
 interface StoreRepository {
     suspend fun getStores(): ApiResult<List<Store>>

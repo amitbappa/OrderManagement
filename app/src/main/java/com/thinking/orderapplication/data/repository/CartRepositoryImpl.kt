@@ -9,7 +9,7 @@ import com.thinking.orderapplication.data.remote.dto.ErrorResponseDto
 import com.thinking.orderapplication.data.remote.mapper.toDomain
 import com.thinking.orderapplication.domain.model.Cart
 import com.thinking.orderapplication.domain.repository.CartRepository
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 import retrofit2.Response
 import java.io.IOException
 import javax.inject.Inject
@@ -48,6 +48,22 @@ class CartRepositoryImpl @Inject constructor(
         execute {
             cartApi.removeItem(cartItemId, channel)
         }
+
+    override suspend fun clearCart(): ApiResult<Cart> = try {
+        val response = cartApi.clearCart(channel)
+        if (response.isSuccessful) {
+            getCart()
+        } else {
+            ApiResult.Error(
+                parseError(response) ?: defaultMessage(response.code()),
+                response.code(),
+            )
+        }
+    } catch (_: IOException) {
+        ApiResult.Error("Unable to reach the server. Check your connection and try again.")
+    } catch (_: Exception) {
+        ApiResult.Error("Something went wrong. Please try again.")
+    }
 
     private suspend fun execute(
         request: suspend () -> Response<CartResponseDto>,

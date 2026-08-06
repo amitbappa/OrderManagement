@@ -11,7 +11,7 @@ import com.thinking.orderapplication.domain.repository.AddressRepository
 import com.thinking.orderapplication.domain.model.Address
 import kotlinx.coroutines.flow.MutableStateFlow
 import io.mockk.every
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -141,6 +141,7 @@ class CheckoutViewModelTest {
 
         assertEquals(cart(), viewModel.uiState.value.cart)
         assertEquals("Unable to reach the server.", viewModel.uiState.value.submissionError)
+        assertNull(viewModel.uiState.value.createdOrder)
         coVerify(exactly = 1) { cartRepository.getCart() }
     }
 

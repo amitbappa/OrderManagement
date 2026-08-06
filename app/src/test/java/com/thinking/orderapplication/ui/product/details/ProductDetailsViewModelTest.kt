@@ -7,7 +7,7 @@ import com.thinking.orderapplication.domain.model.ProductVariant
 import com.thinking.orderapplication.domain.model.UnitType
 import com.thinking.orderapplication.domain.repository.ProductRepository
 import com.thinking.orderapplication.domain.repository.CartRepository
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -161,6 +161,57 @@ class ProductDetailsViewModelTest {
         assertEquals("Cart contains products from another store", viewModel.uiState.value.addToCartError)
     }
 
+    @Test
+    fun `active unavailable variant can be viewed but never reaches Cart`() = runTest {
+        val pizza = product().copy(
+            defaultVariantId = 20,
+            variants = listOf(
+                variant(20, "Medium", "249.00", 50, true),
+                variant(21, "Large", "349.00", 35, false),
+                variant(22, "Extra Large", "449.00", 0, false, available = false),
+            ),
+        )
+        coEvery { repository.getProduct(10) } returns ApiResult.Success(pizza)
+        val viewModel = createViewModel()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.selectVariant(22)
+
+        assertEquals(22L, viewModel.uiState.value.selectedVariantId)
+        val presentation = pizza.variantPresentation(viewModel.uiState.value.selectedVariantId)
+        assertEquals(BigDecimal("449.00"), presentation.price)
+        assertEquals(0, presentation.stock)
+        assertFalse(presentation.canOrder)
+
+        viewModel.addToCart()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("This variant is unavailable.", viewModel.uiState.value.addToCartError)
+        coVerify(exactly = 0) { cartRepository.addToCart(any(), any(), any()) }
+    }
+
+    @Test
+    fun `inactive variant is hidden and all unavailable variants have safe empty selection`() = runTest {
+        val unavailable = product().copy(
+            defaultVariantId = 20,
+            variants = listOf(
+                variant(20, "Unavailable", "30.00", 0, true, available = false),
+                variant(21, "Retired", "40.00", 0, false, active = false, available = false),
+            ),
+        )
+        coEvery { repository.getProduct(10) } returns ApiResult.Success(unavailable)
+        val viewModel = createViewModel()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(listOf(20L), unavailable.selectableVariants.map { it.id })
+        assertTrue(unavailable.orderableVariants.isEmpty())
+        assertNull(viewModel.uiState.value.selectedVariantId)
+        viewModel.selectVariant(21)
+        assertNull(viewModel.uiState.value.selectedVariantId)
+        viewModel.addToCart()
+        coVerify(exactly = 0) { cartRepository.addToCart(any(), any(), any()) }
+    }
+
     private fun createViewModel() = ProductDetailsViewModel(
         savedStateHandle = SavedStateHandle(
             mapOf(ProductDetailsViewModel.PRODUCT_ID_KEY to 10L),
@@ -180,8 +231,16 @@ class ProductDetailsViewModelTest {
         active = true,
     )
 
-    private fun variant(id: Long, name: String, price: String, stock: Int, isDefault: Boolean) = ProductVariant(
+    private fun variant(
+        id: Long,
+        name: String,
+        price: String,
+        stock: Int,
+        isDefault: Boolean,
+        active: Boolean = true,
+        available: Boolean = true,
+    ) = ProductVariant(
         id, 10, name, "SKU-$id", BigDecimal.ONE, UnitType.PIECE, "PIECE", BigDecimal(price),
-        stock, isDefault, true, true, null, null,
+        stock, isDefault, active, available, null, null,
     )
 }

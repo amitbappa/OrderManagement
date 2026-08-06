@@ -8,7 +8,7 @@ import com.thinking.orderapplication.data.remote.dto.UpdateProfileRequestDto
 import com.thinking.orderapplication.data.remote.mapper.toDomain
 import com.thinking.orderapplication.domain.model.UserProfile
 import com.thinking.orderapplication.domain.repository.ProfileRepository
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

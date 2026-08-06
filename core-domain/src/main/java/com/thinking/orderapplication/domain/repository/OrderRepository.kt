@@ -5,7 +5,7 @@ import com.thinking.orderapplication.domain.model.OrderPage
 import com.thinking.orderapplication.domain.model.CheckoutPreview
 import com.thinking.orderapplication.domain.model.OrderStatusHistoryEntry
 import com.thinking.orderapplication.domain.model.ShipmentTracking
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 
 interface OrderRepository {
     suspend fun preview(addressId: Long, deliveryInstructions: String? = null): ApiResult<CheckoutPreview>

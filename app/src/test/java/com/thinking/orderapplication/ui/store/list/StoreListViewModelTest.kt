@@ -4,7 +4,7 @@ import com.thinking.orderapplication.MainDispatcherRule
 import com.thinking.orderapplication.domain.model.Store
 import com.thinking.orderapplication.domain.model.StoreType
 import com.thinking.orderapplication.domain.repository.StoreRepository
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi

@@ -3,10 +3,10 @@ package com.thinking.orderapplication.ui.address
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.thinking.orderapplication.data.remote.dto.AddressRequestDto
+import com.thinking.orderapplication.domain.common.ApiResult
 import com.thinking.orderapplication.domain.model.Address
+import com.thinking.orderapplication.domain.model.AddressInput
 import com.thinking.orderapplication.domain.repository.AddressRepository
-import com.thinking.orderapplication.ui.common.ApiResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,7 +47,7 @@ class AddressEditorViewModel @Inject constructor(
         if (s.isSaving) return
         val error = validate(s)
         if (error != null) { _uiState.update { it.copy(validationError = error) }; return }
-        val request = AddressRequestDto(s.fullName, s.phone, s.addressLine1, s.addressLine2.takeIf(String::isNotBlank), s.city, s.state, s.postalCode, s.country, s.type, s.defaultAddress)
+        val request = AddressInput(s.fullName, s.phone, s.addressLine1, s.addressLine2.takeIf(String::isNotBlank), s.city, s.state, s.postalCode, s.country, s.type, s.defaultAddress)
         _uiState.update { it.copy(isSaving = true, errorMessage = null) }
         viewModelScope.launch {
             val result = s.addressId?.let { repository.updateAddress(it, request) } ?: repository.createAddress(request)

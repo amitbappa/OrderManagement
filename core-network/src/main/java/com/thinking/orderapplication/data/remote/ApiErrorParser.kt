@@ -2,7 +2,7 @@ package com.thinking.orderapplication.data.remote
 
 import com.google.gson.Gson
 import com.thinking.orderapplication.data.remote.dto.ErrorResponseDto
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 import retrofit2.Response
 
 class ApiErrorParser(private val gson: Gson) {

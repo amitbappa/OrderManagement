@@ -2,12 +2,12 @@ package com.thinking.orderapplication.ui.review
 
 import androidx.lifecycle.SavedStateHandle
 import com.thinking.orderapplication.MainDispatcherRule
-import com.thinking.orderapplication.data.remote.dto.UserProfileResponseDto
+import com.thinking.orderapplication.domain.common.ApiResult
 import com.thinking.orderapplication.domain.model.ProductReviewSummary
 import com.thinking.orderapplication.domain.model.Review
+import com.thinking.orderapplication.domain.model.UserProfile
 import com.thinking.orderapplication.domain.repository.AuthRepository
 import com.thinking.orderapplication.domain.repository.ReviewRepository
-import com.thinking.orderapplication.ui.common.ApiResult
 import com.thinking.orderapplication.ui.product.details.ProductDetailsViewModel
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -187,13 +187,14 @@ class ReviewsViewModelTest {
         authRepository,
     )
 
-    private fun profile() = UserProfileResponseDto(
-        2,
-        "Amit",
-        "9999999999",
-        "amit@example.com",
-        "USER",
-        "2026-07-30T13:30:00",
+    private fun profile() = UserProfile(
+        id = 2,
+        name = "Amit",
+        phone = "9999999999",
+        email = "amit@example.com",
+        role = "USER",
+        createdAt = "2026-07-30T13:30:00",
+        updatedAt = null,
     )
 
     private fun summary(reviews: List<Review> = listOf(review())) =

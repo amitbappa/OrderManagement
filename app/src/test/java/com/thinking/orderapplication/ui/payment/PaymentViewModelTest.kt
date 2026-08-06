@@ -4,7 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.thinking.orderapplication.data.local.PaymentSessionStore
 import com.thinking.orderapplication.domain.model.*
 import com.thinking.orderapplication.domain.repository.*
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 import io.mockk.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.*

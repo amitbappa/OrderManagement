@@ -9,7 +9,7 @@ import com.thinking.orderapplication.data.remote.dto.ErrorResponseDto
 import com.thinking.orderapplication.data.remote.mapper.toDomain
 import com.thinking.orderapplication.domain.model.*
 import com.thinking.orderapplication.domain.repository.OrderRepository
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 import java.io.IOException
 import javax.inject.Inject
 

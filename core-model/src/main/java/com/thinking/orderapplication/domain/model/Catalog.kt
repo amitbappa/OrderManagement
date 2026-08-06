@@ -63,6 +63,14 @@ data class ProductVariant(
     val displayLabel: String
         get() = name.takeIf { it.isNotBlank() && !it.equals("Default", true) }
             ?: "${quantityValue.stripTrailingZeros().toPlainString()} ${unitType.shortLabel}"
+
+    val selectionLabel: String
+        get() = buildString {
+            append(displayLabel)
+            append(" — ₹")
+            append(price.stripTrailingZeros().toPlainString())
+            if (!canOrder) append(" — Out of stock")
+        }
 }
 
 val StoreType.displayLabel: String get() = when (this) {

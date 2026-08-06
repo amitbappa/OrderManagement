@@ -6,7 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.thinking.orderapplication.domain.model.Review
 import com.thinking.orderapplication.domain.repository.AuthRepository
 import com.thinking.orderapplication.domain.repository.ReviewRepository
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 import com.thinking.orderapplication.ui.product.details.ProductDetailsViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow

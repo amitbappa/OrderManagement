@@ -3,7 +3,7 @@ package com.thinking.orderapplication.data.repository
 import com.google.gson.Gson
 import com.thinking.orderapplication.data.remote.api.ReviewApi
 import com.thinking.orderapplication.data.remote.api.ReviewApiTest
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer

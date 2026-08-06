@@ -2,7 +2,7 @@ package com.thinking.orderapplication.data.repository
 
 import com.google.gson.Gson
 import com.thinking.orderapplication.data.remote.api.ProductApi
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 import com.thinking.orderapplication.config.FixedAppConfiguration
 import com.thinking.orderapplication.config.OrderChannel
 import okhttp3.mockwebserver.MockResponse

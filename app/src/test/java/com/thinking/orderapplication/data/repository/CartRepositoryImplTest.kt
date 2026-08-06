@@ -2,7 +2,7 @@ package com.thinking.orderapplication.data.repository
 
 import com.google.gson.Gson
 import com.thinking.orderapplication.data.remote.api.CartApi
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.SocketPolicy
@@ -124,6 +124,34 @@ class CartRepositoryImplTest {
             server.enqueue(errorResponse(404, "Cart item not found"))
             val result = repository.removeItem(99) as ApiResult.Error
             assertEquals("Cart item not found", result.message)
+        }
+
+    @Test
+    fun `clear Cart sends configured channel then reloads authoritative empty Cart`() =
+        kotlinx.coroutines.test.runTest {
+            server.enqueue(MockResponse().setResponseCode(204))
+            server.enqueue(jsonResponse("""{"cartId":2,"items":[],"totalAmount":0}"""))
+
+            val result = repository.clearCart() as ApiResult.Success
+
+            assertTrue(result.data.items.isEmpty())
+            val clearRequest = server.takeRequest()
+            val reloadRequest = server.takeRequest()
+            assertEquals("DELETE", clearRequest.method)
+            assertEquals("/api/cart?channel=MARKET", clearRequest.path)
+            assertEquals("GET", reloadRequest.method)
+            assertEquals("/api/cart?channel=MARKET", reloadRequest.path)
+        }
+
+    @Test
+    fun `clear Cart error preserves backend message without reload`() =
+        kotlinx.coroutines.test.runTest {
+            server.enqueue(errorResponse(500, "Cart could not be cleared"))
+
+            val result = repository.clearCart() as ApiResult.Error
+
+            assertEquals("Cart could not be cleared", result.message)
+            assertEquals(1, server.requestCount)
         }
 
     private fun jsonResponse(body: String) = MockResponse()

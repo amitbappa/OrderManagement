@@ -2,8 +2,8 @@ package com.thinking.orderapplication.data.repository
 
 import com.google.gson.Gson
 import com.thinking.orderapplication.data.remote.api.*
-import com.thinking.orderapplication.data.remote.dto.AddressRequestDto
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
+import com.thinking.orderapplication.domain.model.AddressInput
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.*
 import org.junit.*
@@ -42,7 +42,7 @@ class ProfileAddressRepositoryTest {
         server.enqueue(json("{\"id\":\"bad\"}")); assertEquals("Something went wrong. Please try again.", (addresses.getAddress(3) as ApiResult.Error).message)
     }
 
-    private fun request() = AddressRequestDto("Amit", "9999999999", "Street", null, "Pune", "MH", "411001", "India", "HOME", true)
+    private fun request() = AddressInput("Amit", "9999999999", "Street", null, "Pune", "MH", "411001", "India", "HOME", true)
     private fun json(body: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(body)
     private fun error(code: Int, message: String) = MockResponse().setResponseCode(code).setHeader("Content-Type", "application/json").setBody("""{"message":"$message","status":$code,"timestamp":"2026-07-31T10:00:00"}""")
 }

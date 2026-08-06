@@ -6,7 +6,7 @@ import com.thinking.orderapplication.data.remote.api.WishlistApiTest
 import com.thinking.orderapplication.config.LegacyMarketAppConfiguration
 import com.thinking.orderapplication.config.FixedAppConfiguration
 import com.thinking.orderapplication.config.OrderChannel
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer

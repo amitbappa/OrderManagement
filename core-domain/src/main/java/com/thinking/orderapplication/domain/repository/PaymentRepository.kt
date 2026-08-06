@@ -1,7 +1,7 @@
 package com.thinking.orderapplication.domain.repository
 
 import com.thinking.orderapplication.domain.model.*
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 
 interface PaymentRepository {
     suspend fun initialize(orderId: Long): ApiResult<Payment>

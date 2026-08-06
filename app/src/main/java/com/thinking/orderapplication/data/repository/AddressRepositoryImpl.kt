@@ -6,9 +6,10 @@ import com.thinking.orderapplication.data.remote.dto.AddressRequestDto
 import com.thinking.orderapplication.data.remote.dto.AddressResponseDto
 import com.thinking.orderapplication.data.remote.dto.ErrorResponseDto
 import com.thinking.orderapplication.data.remote.mapper.toDomain
+import com.thinking.orderapplication.domain.common.ApiResult
 import com.thinking.orderapplication.domain.model.Address
+import com.thinking.orderapplication.domain.model.AddressInput
 import com.thinking.orderapplication.domain.repository.AddressRepository
-import com.thinking.orderapplication.ui.common.ApiResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,13 +43,13 @@ class AddressRepositoryImpl @Inject constructor(
     override suspend fun getAddress(addressId: Long): ApiResult<Address> =
         executeOne { api.getAddress(addressId) }
 
-    override suspend fun createAddress(request: AddressRequestDto): ApiResult<Address> =
-        executeMutation { api.createAddress(request) }
+    override suspend fun createAddress(request: AddressInput): ApiResult<Address> =
+        executeMutation { api.createAddress(request.toRequest()) }
 
     override suspend fun updateAddress(
         addressId: Long,
-        request: AddressRequestDto,
-    ): ApiResult<Address> = executeMutation { api.updateAddress(addressId, request) }
+        request: AddressInput,
+    ): ApiResult<Address> = executeMutation { api.updateAddress(addressId, request.toRequest()) }
 
     override suspend fun setDefault(addressId: Long): ApiResult<Address> =
         executeMutation { api.setDefault(addressId) }
@@ -105,5 +106,18 @@ class AddressRepositoryImpl @Inject constructor(
 
     private fun networkError() = ApiResult.Error(
         "Unable to reach the server. Check your connection and try again.",
+    )
+
+    private fun AddressInput.toRequest() = AddressRequestDto(
+        fullName = fullName,
+        phone = phone,
+        addressLine1 = addressLine1,
+        addressLine2 = addressLine2,
+        city = city,
+        state = state,
+        postalCode = postalCode,
+        country = country,
+        type = type,
+        defaultAddress = defaultAddress,
     )
 }

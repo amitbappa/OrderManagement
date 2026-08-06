@@ -1,4 +1,4 @@
-package com.thinking.orderapplication.ui.common
+package com.thinking.orderapplication.domain.common
 
 sealed interface ApiResult<out T> {
     data class Success<T>(val data: T) : ApiResult<T>

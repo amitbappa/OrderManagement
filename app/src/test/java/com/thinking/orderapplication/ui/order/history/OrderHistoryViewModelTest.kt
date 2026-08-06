@@ -4,7 +4,7 @@ import com.thinking.orderapplication.MainDispatcherRule
 import com.thinking.orderapplication.domain.model.OrderPage
 import com.thinking.orderapplication.domain.model.OrderSummary
 import com.thinking.orderapplication.domain.repository.OrderRepository
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk

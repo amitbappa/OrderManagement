@@ -1,9 +1,9 @@
 package com.thinking.orderapplication.ui.auth.register
 
 import com.thinking.orderapplication.MainDispatcherRule
-import com.thinking.orderapplication.data.remote.dto.UserProfileResponseDto
+import com.thinking.orderapplication.domain.common.ApiResult
+import com.thinking.orderapplication.domain.model.UserProfile
 import com.thinking.orderapplication.domain.repository.AuthRepository
-import com.thinking.orderapplication.ui.common.ApiResult
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -49,13 +49,14 @@ class RegisterViewModelTest {
 
     @Test
     fun `successful registration updates completion state`() = runTest {
-        val profile = UserProfileResponseDto(
+        val profile = UserProfile(
             id = 1,
             name = "Test Customer",
             phone = "9876543210",
             email = "customer@example.com",
             role = "USER",
             createdAt = "2026-07-30T20:30:00",
+            updatedAt = null,
         )
         coEvery { repository.register(any(), any(), any(), any()) } returns
             ApiResult.Success(profile)

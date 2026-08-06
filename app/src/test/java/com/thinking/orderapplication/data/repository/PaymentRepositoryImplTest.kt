@@ -15,7 +15,7 @@ class PaymentRepositoryImplTest {
  @Test fun `maps backend amount currency and identifiers`() = runTest {
   val api=mockk<PaymentApi>(); val dto=PaymentResponseDto(10,"PAY-X",BigDecimal("500.00"),"SANDBOX","INR","PENDING",30,"ORD-30","CREATED",null,null)
   coEvery { api.getForOrder(30) } returns Response.success(dto)
-  val result=PaymentRepositoryImpl(api,Gson()).getForOrder(30) as com.thinking.orderapplication.ui.common.ApiResult.Success
+  val result=PaymentRepositoryImpl(api,Gson()).getForOrder(30) as com.thinking.orderapplication.domain.common.ApiResult.Success
   assertEquals(BigDecimal("500.00"),result.data.amount); assertEquals("INR",result.data.currency); assertEquals(30,result.data.orderId)
  }
  @Test fun `process sends only selected sandbox scenario`() = runTest {

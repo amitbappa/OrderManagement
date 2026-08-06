@@ -5,7 +5,7 @@ import com.thinking.orderapplication.data.remote.api.StoreApi
 import com.thinking.orderapplication.domain.model.StoreType
 import com.thinking.orderapplication.config.FixedAppConfiguration
 import com.thinking.orderapplication.config.OrderChannel
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After

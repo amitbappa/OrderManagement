@@ -29,8 +29,11 @@ data class Product(
     val isInStock: Boolean
         get() = stock > 0
 
+    val selectableVariants: List<ProductVariant>
+        get() = variants.filter { it.active }
+
     val orderableVariants: List<ProductVariant>
-        get() = variants.filter { it.active && it.available }
+        get() = variants.filter { it.canOrder }
 
     fun initialVariant(): ProductVariant? = orderableVariants.firstOrNull { it.id == defaultVariantId }
         ?: orderableVariants.firstOrNull()

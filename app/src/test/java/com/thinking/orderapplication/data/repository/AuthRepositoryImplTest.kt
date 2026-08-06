@@ -4,7 +4,7 @@ import com.google.gson.Gson
 import com.thinking.orderapplication.data.local.TokenManager
 import com.thinking.orderapplication.data.remote.api.AuthApi
 import com.thinking.orderapplication.data.remote.dto.AuthenticationResponseDto
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk

@@ -7,8 +7,10 @@ import com.thinking.orderapplication.data.remote.dto.ErrorResponseDto
 import com.thinking.orderapplication.data.remote.dto.LoginRequestDto
 import com.thinking.orderapplication.data.remote.dto.RegisterRequestDto
 import com.thinking.orderapplication.data.remote.dto.UserProfileResponseDto
+import com.thinking.orderapplication.data.remote.mapper.toDomain
+import com.thinking.orderapplication.domain.common.ApiResult
+import com.thinking.orderapplication.domain.model.UserProfile
 import com.thinking.orderapplication.domain.repository.AuthRepository
-import com.thinking.orderapplication.ui.common.ApiResult
 import retrofit2.Response
 import java.io.IOException
 import javax.inject.Inject
@@ -18,15 +20,15 @@ class AuthRepositoryImpl @Inject constructor(
     private val tokenManager: TokenManager,
     private val gson: Gson,
 ) : AuthRepository {
-    override suspend fun getMyProfile(): ApiResult<UserProfileResponseDto> =
-        safeApiCall(authApi::getMyProfile)
+    override suspend fun getMyProfile(): ApiResult<UserProfile> =
+        safeApiCall(authApi::getMyProfile).mapSuccess(UserProfileResponseDto::toDomain)
 
     override suspend fun register(
         name: String,
         phone: String,
         email: String,
         password: String,
-    ): ApiResult<UserProfileResponseDto> = safeApiCall {
+    ): ApiResult<UserProfile> = safeApiCall {
         authApi.register(
             RegisterRequestDto(
                 name = name,
@@ -35,7 +37,7 @@ class AuthRepositoryImpl @Inject constructor(
                 password = password,
             ),
         )
-    }
+    }.mapSuccess(UserProfileResponseDto::toDomain)
 
     override suspend fun login(
         email: String,
@@ -62,6 +64,11 @@ class AuthRepositoryImpl @Inject constructor(
 
     override suspend fun logout() {
         tokenManager.clearToken()
+    }
+
+    private fun <T, R> ApiResult<T>.mapSuccess(transform: (T) -> R): ApiResult<R> = when (this) {
+        is ApiResult.Success -> ApiResult.Success(transform(data))
+        is ApiResult.Error -> this
     }
 
     private suspend fun <T> safeApiCall(

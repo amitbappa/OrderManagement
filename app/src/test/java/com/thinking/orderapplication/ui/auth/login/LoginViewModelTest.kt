@@ -2,7 +2,7 @@ package com.thinking.orderapplication.ui.auth.login
 
 import com.thinking.orderapplication.MainDispatcherRule
 import com.thinking.orderapplication.domain.repository.AuthRepository
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk

@@ -2,7 +2,7 @@ package com.thinking.orderapplication.domain.repository
 
 import com.thinking.orderapplication.domain.model.ProductReviewSummary
 import com.thinking.orderapplication.domain.model.Review
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 
 interface ReviewRepository {
     suspend fun getProductReviews(productId: Long): ApiResult<ProductReviewSummary>
