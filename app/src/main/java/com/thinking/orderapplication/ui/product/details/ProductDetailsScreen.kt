@@ -137,14 +137,10 @@ private fun ProductContent(
     onOpenWishlist: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val selectedVariant = product.variants.firstOrNull { it.id == selectedVariantId }
-    val displayedPrice = selectedVariant?.price ?: product.price
-    val displayedStock = selectedVariant?.stock ?: product.stock
-    val canOrder = product.active && product.available && if (product.variants.isEmpty()) {
-        product.isInStock
-    } else {
-        selectedVariant?.canOrder == true
-    }
+    val presentation = product.variantPresentation(selectedVariantId)
+    val displayedPrice = presentation.price
+    val displayedStock = presentation.stock
+    val canOrder = presentation.canOrder
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -193,11 +189,11 @@ private fun ProductContent(
         product.storeName?.let { ProductAttribute("Store", it) }
         product.categoryName?.let { ProductAttribute("Category", it) }
         product.rawProductType?.let { ProductAttribute("Product type", product.productType.displayLabel) }
-        if (product.orderableVariants.isNotEmpty()) {
+        if (product.selectableVariants.isNotEmpty()) {
             HorizontalDivider(Modifier.padding(vertical = 20.dp))
             Text("Choose variant", style = MaterialTheme.typography.titleMedium)
             VariantSelector(
-                variants = product.orderableVariants,
+                variants = product.selectableVariants,
                 selectedVariantId = selectedVariantId,
                 onSelectVariant = onSelectVariant,
             )
@@ -258,6 +254,21 @@ private fun ProductContent(
     }
 }
 
+internal data class VariantPresentation(
+    val price: java.math.BigDecimal,
+    val stock: Int,
+    val canOrder: Boolean,
+)
+
+internal fun Product.variantPresentation(selectedVariantId: Long?): VariantPresentation {
+    val selected = variants.firstOrNull { it.id == selectedVariantId }
+    return VariantPresentation(
+        price = selected?.price ?: price,
+        stock = selected?.stock ?: stock,
+        canOrder = active && available && if (variants.isEmpty()) isInStock else selected?.canOrder == true,
+    )
+}
+
 @Composable
 private fun VariantSelector(
     variants: List<ProductVariant>,
@@ -272,7 +283,7 @@ private fun VariantSelector(
             FilterChip(
                 selected = variant.id == selectedVariantId,
                 onClick = { onSelectVariant(variant.id) },
-                label = { Text(variant.displayLabel) },
+                label = { Text(variant.selectionLabel) },
             )
         }
     }

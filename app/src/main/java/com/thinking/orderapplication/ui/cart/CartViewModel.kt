@@ -90,10 +90,62 @@ class CartViewModel @Inject constructor(
         }
     }
 
+    fun requestClearCart() {
+        val state = _uiState.value
+        if (state.cart?.items.isNullOrEmpty() || hasItemOperation()) return
+        _uiState.update {
+            it.copy(
+                isClearConfirmationVisible = true,
+                clearCartErrorMessage = null,
+            )
+        }
+    }
+
+    fun dismissClearCart() {
+        if (_uiState.value.isClearingCart) return
+        _uiState.update {
+            it.copy(
+                isClearConfirmationVisible = false,
+                clearCartErrorMessage = null,
+            )
+        }
+    }
+
+    fun confirmClearCart() {
+        val state = _uiState.value
+        if (state.cart?.items.isNullOrEmpty() || hasItemOperation()) return
+        _uiState.update {
+            it.copy(
+                isClearingCart = true,
+                clearCartErrorMessage = null,
+            )
+        }
+        viewModelScope.launch {
+            when (val result = cartRepository.clearCart()) {
+                is ApiResult.Success -> _uiState.update {
+                    it.copy(
+                        cart = result.data,
+                        isClearingCart = false,
+                        isClearConfirmationVisible = false,
+                        clearCartErrorMessage = null,
+                    )
+                }
+                is ApiResult.Error -> _uiState.update {
+                    it.copy(
+                        isClearingCart = false,
+                        clearCartErrorMessage = result.message,
+                    )
+                }
+            }
+        }
+    }
+
     fun clearOperationMessage() {
         _uiState.update { it.copy(operationMessage = null) }
     }
 
     private fun hasItemOperation(): Boolean =
-        _uiState.value.updatingItemId != null || _uiState.value.removingItemId != null
+        _uiState.value.updatingItemId != null ||
+            _uiState.value.removingItemId != null ||
+            _uiState.value.isClearingCart
 }

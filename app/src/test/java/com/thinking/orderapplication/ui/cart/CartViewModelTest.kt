@@ -120,6 +120,85 @@ class CartViewModelTest {
         coVerify(exactly = 1) { repository.removeItem(4) }
     }
 
+    @Test
+    fun `clear Cart confirmation loads once and updates only after backend success`() = runTest {
+        coEvery { repository.getCart() } returns ApiResult.Success(cart())
+        val releaseClear = CompletableDeferred<Unit>()
+        coEvery { repository.clearCart() } coAnswers {
+            releaseClear.await()
+            ApiResult.Success(emptyCart(id = 2))
+        }
+        val viewModel = CartViewModel(repository)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.requestClearCart()
+        assertTrue(viewModel.uiState.value.isClearConfirmationVisible)
+        viewModel.confirmClearCart()
+        viewModel.confirmClearCart()
+        runCurrent()
+
+        assertTrue(viewModel.uiState.value.isClearingCart)
+        assertEquals(1, viewModel.uiState.value.cart?.items?.size)
+        coVerify(exactly = 1) { repository.clearCart() }
+
+        releaseClear.complete(Unit)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.cart?.items?.isEmpty() == true)
+        assertFalse(viewModel.uiState.value.isClearConfirmationVisible)
+        assertFalse(viewModel.uiState.value.isClearingCart)
+    }
+
+    @Test
+    fun `empty Cart ignores clear action`() = runTest {
+        coEvery { repository.getCart() } returns ApiResult.Success(emptyCart())
+        val viewModel = CartViewModel(repository)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.requestClearCart()
+        viewModel.confirmClearCart()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.isClearConfirmationVisible)
+        coVerify(exactly = 0) { repository.clearCart() }
+    }
+
+    @Test
+    fun `clear failure preserves Cart and retry succeeds`() = runTest {
+        coEvery { repository.getCart() } returns ApiResult.Success(cart())
+        coEvery { repository.clearCart() } returnsMany listOf(
+            ApiResult.Error("Unable to clear the cart.", 500),
+            ApiResult.Success(emptyCart(id = 2)),
+        )
+        val viewModel = CartViewModel(repository)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.requestClearCart()
+        viewModel.confirmClearCart()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(cart(), viewModel.uiState.value.cart)
+        assertEquals("Unable to clear the cart.", viewModel.uiState.value.clearCartErrorMessage)
+        assertTrue(viewModel.uiState.value.isClearConfirmationVisible)
+
+        viewModel.confirmClearCart()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.cart?.items?.isEmpty() == true)
+        coVerify(exactly = 2) { repository.clearCart() }
+    }
+
+    @Test
+    fun `clear confirmation can be cancelled without repository request`() = runTest {
+        coEvery { repository.getCart() } returns ApiResult.Success(cart())
+        val viewModel = CartViewModel(repository)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.requestClearCart()
+        viewModel.dismissClearCart()
+
+        assertFalse(viewModel.uiState.value.isClearConfirmationVisible)
+        coVerify(exactly = 0) { repository.clearCart() }
+    }
+
     private fun cart(
         quantity: Int = 2,
         itemTotal: String = "40.00",

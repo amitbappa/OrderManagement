@@ -86,6 +86,22 @@ class CatalogMapperTest {
     }
 
     @Test
+    fun `active unavailable variants remain selectable and inactive variants are hidden`() {
+        val available = variant(1, default = true, available = true, price = "249.00", stock = 50)
+        val unavailable = variant(2, default = false, available = false, price = "449.00", stock = 0)
+        val inactive = variant(3, default = false, available = false, active = false, stock = 0)
+        val product = ProductResponseDto(
+            1, "Pizza", null, BigDecimal("249.00"), 50, null, null, true,
+            defaultVariantId = 1,
+            variants = listOf(available, unavailable, inactive),
+        ).toDomain()
+
+        assertEquals(listOf(1L, 2L), product.selectableVariants.map { it.id })
+        assertEquals(listOf(1L), product.orderableVariants.map { it.id })
+        assertEquals("Variant 2 — ₹449 — Out of stock", product.selectableVariants[1].selectionLabel)
+    }
+
+    @Test
     fun `image resolver handles relative absolute blank and null paths`() {
         val base = "http://10.0.2.2:8080/"
         assertEquals("http://10.0.2.2:8080/images/a.png", resolveImageUrl("/images/a.png", base))
@@ -94,8 +110,15 @@ class CatalogMapperTest {
         assertNull(resolveImageUrl(null, base))
     }
 
-    private fun variant(id: Long, default: Boolean, available: Boolean) = ProductVariantResponseDto(
-        id, 1, "Variant $id", "SKU-$id", BigDecimal.ONE, "PIECE", BigDecimal.ONE,
-        2, default, true, available, null, null,
+    private fun variant(
+        id: Long,
+        default: Boolean,
+        available: Boolean,
+        active: Boolean = true,
+        price: String = "1.00",
+        stock: Int = 2,
+    ) = ProductVariantResponseDto(
+        id, 1, "Variant $id", "SKU-$id", BigDecimal.ONE, "PIECE", BigDecimal(price),
+        stock, default, active, available, null, null,
     )
 }

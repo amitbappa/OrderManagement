@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +45,9 @@ fun CartRoute(
         onRetry = viewModel::loadCart,
         onQuantityChange = viewModel::updateQuantity,
         onRemove = viewModel::removeItem,
+        onRequestClearCart = viewModel::requestClearCart,
+        onConfirmClearCart = viewModel::confirmClearCart,
+        onDismissClearCart = viewModel::dismissClearCart,
         onMessageShown = viewModel::clearOperationMessage,
         onCheckout = onCheckout,
     )
@@ -57,6 +61,9 @@ fun CartScreen(
     onRetry: () -> Unit,
     onQuantityChange: (Long, Int) -> Unit,
     onRemove: (Long) -> Unit,
+    onRequestClearCart: () -> Unit,
+    onConfirmClearCart: () -> Unit,
+    onDismissClearCart: () -> Unit,
     onMessageShown: () -> Unit,
     onCheckout: () -> Unit,
     modifier: Modifier = Modifier,
@@ -68,6 +75,49 @@ fun CartScreen(
             onMessageShown()
         }
     }
+    if (state.isClearConfirmationVisible) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!state.isClearingCart) onDismissClearCart()
+            },
+            title = { Text("Clear cart?") },
+            text = {
+                Column {
+                    Text("This will remove all items from your cart.")
+                    state.clearCartErrorMessage?.let { message ->
+                        Text(
+                            text = message,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 12.dp),
+                        )
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = onDismissClearCart,
+                    enabled = !state.isClearingCart,
+                ) {
+                    Text("Cancel")
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = onConfirmClearCart,
+                    enabled = !state.isClearingCart,
+                ) {
+                    if (state.isClearingCart) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.padding(4.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Text(if (state.clearCartErrorMessage == null) "Clear cart" else "Retry")
+                    }
+                }
+            },
+        )
+    }
     Scaffold(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -77,6 +127,18 @@ fun CartScreen(
                 navigationIcon = {
                     TextButton(onClick = onBackToProducts) {
                         Text("Products")
+                    }
+                },
+                actions = {
+                    if (!state.cart?.items.isNullOrEmpty()) {
+                        TextButton(
+                            onClick = onRequestClearCart,
+                            enabled = !state.isClearingCart &&
+                                state.updatingItemId == null &&
+                                state.removingItemId == null,
+                        ) {
+                            Text("Clear cart")
+                        }
                     }
                 },
             )
@@ -106,7 +168,9 @@ fun CartScreen(
                     .padding(innerPadding),
             ) {
                 val hasOperation =
-                    state.updatingItemId != null || state.removingItemId != null
+                    state.updatingItemId != null ||
+                        state.removingItemId != null ||
+                        state.isClearingCart
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(16.dp),
