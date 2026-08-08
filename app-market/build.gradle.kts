@@ -28,10 +28,6 @@ android {
     }
     buildFeatures { compose = true; buildConfig = true }
     lint { checkTestSources = false }
-    sourceSets.getByName("main") {
-        kotlin.srcDir("../app/src/main/java")
-        res.srcDir("../app/src/main/res")
-    }
 }
 
 dependencies {
