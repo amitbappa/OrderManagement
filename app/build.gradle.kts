@@ -62,6 +62,8 @@ dependencies {
     implementation(project(":feature-auth"))
     implementation(project(":feature-catalog"))
     implementation(project(":feature-product"))
+    implementation(project(":feature-wishlist"))
+    implementation(project(":feature-review"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)

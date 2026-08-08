@@ -2,7 +2,6 @@ package com.thinking.orderapplication.data.repository
 
 import com.google.gson.Gson
 import com.thinking.orderapplication.data.remote.api.WishlistApi
-import com.thinking.orderapplication.data.remote.api.WishlistApiTest
 import com.thinking.orderapplication.config.LegacyMarketAppConfiguration
 import com.thinking.orderapplication.config.FixedAppConfiguration
 import com.thinking.orderapplication.config.OrderChannel
@@ -45,15 +44,28 @@ class WishlistRepositoryImplTest {
     @Test
     fun `successful and empty wishlist update shared backend state`() = runTest {
         assertNull(repository.wishlist.value)
-        server.enqueue(jsonResponse(WishlistApiTest.WISHLIST_JSON))
+        server.enqueue(jsonResponse(WISHLIST_JSON))
         val loaded = repository.getWishlist() as ApiResult.Success
         assertEquals(5L, loaded.data.items.single().productId)
         assertEquals(loaded.data, repository.wishlist.value)
 
-        server.enqueue(jsonResponse(WishlistApiTest.EMPTY_WISHLIST_JSON))
+        server.enqueue(jsonResponse(EMPTY_WISHLIST_JSON))
         val empty = repository.removeProduct(5) as ApiResult.Success
         assertEquals(emptyList<Any>(), empty.data.items)
         assertEquals(empty.data, repository.wishlist.value)
+    }
+
+    @Test
+    fun `successful add updates state and failed mutation preserves it`() = runTest {
+        server.enqueue(jsonResponse(WISHLIST_JSON))
+        val added = repository.addProduct(5) as ApiResult.Success
+        assertEquals(added.data, repository.wishlist.value)
+
+        server.enqueue(errorResponse(500, "Unable to update wishlist"))
+        val error = repository.removeProduct(5) as ApiResult.Error
+
+        assertEquals("Unable to update wishlist", error.message)
+        assertEquals(added.data, repository.wishlist.value)
     }
 
     @Test
@@ -103,7 +115,7 @@ class WishlistRepositoryImplTest {
 
     @Test
     fun `market excludes food and unresolved wishlist products`() = runTest {
-        server.enqueue(jsonResponse(WishlistApiTest.WISHLIST_JSON.replace("MARKET", "FOOD")))
+        server.enqueue(jsonResponse(WISHLIST_JSON.replace("MARKET", "FOOD")))
 
         val wrongChannel = repository.getWishlist() as ApiResult.Success
 
@@ -121,7 +133,7 @@ class WishlistRepositoryImplTest {
             gson,
             FixedAppConfiguration(OrderChannel.FOOD, applicationName = "Food Order"),
         )
-        server.enqueue(jsonResponse(WishlistApiTest.WISHLIST_JSON))
+        server.enqueue(jsonResponse(WISHLIST_JSON))
 
         val result = foodRepository.getWishlist() as ApiResult.Success
 
@@ -139,4 +151,28 @@ class WishlistRepositoryImplTest {
         .setBody(
             """{"message":"$message","status":$status,"timestamp":"2026-07-30T16:30:00"}""",
         )
+
+    private companion object {
+        const val WISHLIST_JSON = """
+            {
+              "wishlistId": 1,
+              "userId": 2,
+              "items": [{
+                "wishlistItemId": 4,
+                "productId": 5,
+                "productName": "Laptop",
+                "description": "16GB RAM laptop",
+                "price": 55000.00,
+                "stock": 10,
+                "active": true,
+                "inStock": true,
+                "addedAt": "2026-07-30T16:30:00",
+                "orderChannel": "MARKET"
+              }],
+              "totalItems": 1
+            }
+        """
+        const val EMPTY_WISHLIST_JSON =
+            """{"wishlistId":1,"userId":2,"items":[],"totalItems":0}"""
+    }
 }

@@ -2,7 +2,6 @@ package com.thinking.orderapplication.data.repository
 
 import com.google.gson.Gson
 import com.thinking.orderapplication.data.remote.api.ReviewApi
-import com.thinking.orderapplication.data.remote.api.ReviewApiTest
 import com.thinking.orderapplication.domain.common.ApiResult
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
@@ -37,7 +36,7 @@ class ReviewRepositoryImplTest {
 
     @Test
     fun `successful and empty review summaries map`() = runTest {
-        server.enqueue(jsonResponse(ReviewApiTest.SUMMARY_JSON))
+        server.enqueue(jsonResponse(SUMMARY_JSON))
         val success = repository.getProductReviews(5) as ApiResult.Success
         assertEquals(4.5, success.data.averageRating, 0.0)
         assertEquals("Amit", success.data.reviews.single().userName)
@@ -67,13 +66,14 @@ class ReviewRepositoryImplTest {
 
     @Test
     fun `create handles success eligibility duplicate and invalid rating`() = runTest {
-        server.enqueue(jsonResponse(ReviewApiTest.REVIEW_JSON).setResponseCode(201))
+        server.enqueue(jsonResponse(REVIEW_JSON).setResponseCode(201))
         assertEquals(
             7L,
             (repository.createReview(5, 5, "Excellent") as ApiResult.Success).data.id,
         )
 
         listOf(
+            Triple(401, "Your session has expired. Please log in again.", 401),
             Triple(400, "You can review only products from delivered orders", 400),
             Triple(409, "You have already reviewed this product", 409),
             Triple(400, "Rating must be at least 1", 400),
@@ -87,7 +87,7 @@ class ReviewRepositoryImplTest {
 
     @Test
     fun `update handles success forbidden and not found`() = runTest {
-        server.enqueue(jsonResponse(ReviewApiTest.REVIEW_JSON))
+        server.enqueue(jsonResponse(REVIEW_JSON))
         assertEquals(
             5,
             (repository.updateReview(7, 5, "Excellent") as ApiResult.Success).data.rating,
@@ -128,4 +128,27 @@ class ReviewRepositoryImplTest {
         .setBody(
             """{"message":"$message","status":$status,"timestamp":"2026-07-30T13:30:00"}""",
         )
+
+    private companion object {
+        const val REVIEW_JSON = """
+            {
+              "id": 7,
+              "productId": 5,
+              "userId": 2,
+              "userName": "Amit",
+              "rating": 5,
+              "comment": "Excellent",
+              "createdAt": "2026-07-30T13:30:00",
+              "updatedAt": "2026-07-30T13:30:00"
+            }
+        """
+        const val SUMMARY_JSON = """
+            {
+              "productId": 5,
+              "averageRating": 4.5,
+              "reviewCount": 1,
+              "reviews": [$REVIEW_JSON]
+            }
+        """
+    }
 }

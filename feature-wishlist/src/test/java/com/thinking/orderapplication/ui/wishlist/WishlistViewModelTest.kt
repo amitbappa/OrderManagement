@@ -86,6 +86,22 @@ class WishlistViewModelTest {
     }
 
     @Test
+    fun `remove failure preserves the visible wishlist`() = runTest {
+        every { repository.wishlist } returns sharedState
+        coEvery { repository.getWishlist() } returns ApiResult.Success(wishlist())
+        coEvery { repository.removeProduct(5) } returns ApiResult.Error("Unable to remove")
+        val viewModel = WishlistViewModel(repository, cartRepository)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.removeProduct(5)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(wishlist(), viewModel.uiState.value.wishlist)
+        assertEquals("Unable to remove", viewModel.uiState.value.errorMessage)
+        assertEquals(null, viewModel.uiState.value.removingProductId)
+    }
+
+    @Test
     fun `duplicate add error is represented by product wishlist state`() = runTest {
         every { repository.wishlist } returns sharedState
         coEvery { repository.getWishlist() } returns ApiResult.Success(emptyWishlist())
@@ -116,6 +132,28 @@ class WishlistViewModelTest {
 
         assertTrue(viewModel.uiState.value.isWishlisted)
         coVerify(exactly = 1) { repository.addProduct(5) }
+    }
+
+    @Test
+    fun `product wishlist prevents duplicate toggle requests`() = runTest {
+        every { repository.wishlist } returns sharedState
+        coEvery { repository.getWishlist() } returns ApiResult.Success(emptyWishlist())
+        val release = CompletableDeferred<Unit>()
+        coEvery { repository.addProduct(5) } coAnswers {
+            release.await()
+            ApiResult.Success(wishlist())
+        }
+        val viewModel = ProductWishlistViewModel(savedState(), repository)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.toggle()
+        viewModel.toggle()
+        runCurrent()
+        coVerify(exactly = 1) { repository.addProduct(5) }
+
+        release.complete(Unit)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.isWishlisted)
     }
 
     @Test

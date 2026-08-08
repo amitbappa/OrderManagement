@@ -156,6 +156,29 @@ class ReviewsViewModelTest {
     }
 
     @Test
+    fun `failed update preserves review and editor input without false success`() = runTest {
+        stubInitial()
+        coEvery { reviewRepository.updateReview(7, 4, "Updated") } returns
+            ApiResult.Error("Update rejected", 403)
+        val viewModel = createViewModel()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.startEdit(review())
+        viewModel.selectRating(4)
+        viewModel.updateComment("Updated")
+        viewModel.submitReview()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(listOf(review()), viewModel.uiState.value.summary?.reviews)
+        assertTrue(viewModel.uiState.value.isEditorVisible)
+        assertEquals(7L, viewModel.uiState.value.editingReviewId)
+        assertEquals(4, viewModel.uiState.value.rating)
+        assertEquals("Updated", viewModel.uiState.value.comment)
+        assertEquals("Update rejected", viewModel.uiState.value.errorMessage)
+        assertNull(viewModel.uiState.value.successMessage)
+    }
+
+    @Test
     fun `owned delete requires confirmation and refreshes after success`() = runTest {
         coEvery { authRepository.getMyProfile() } returns ApiResult.Success(profile())
         coEvery { reviewRepository.getProductReviews(5) } returnsMany listOf(
@@ -173,6 +196,24 @@ class ReviewsViewModelTest {
 
         assertEquals("Review deleted.", viewModel.uiState.value.successMessage)
         assertTrue(viewModel.uiState.value.summary?.reviews?.isEmpty() == true)
+    }
+
+    @Test
+    fun `failed delete preserves review without false success`() = runTest {
+        stubInitial()
+        coEvery { reviewRepository.deleteReview(7) } returns
+            ApiResult.Error("Delete rejected", 403)
+        val viewModel = createViewModel()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.requestDelete(review())
+        viewModel.confirmDelete()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(listOf(review()), viewModel.uiState.value.summary?.reviews)
+        assertNull(viewModel.uiState.value.deletingReviewId)
+        assertEquals("Delete rejected", viewModel.uiState.value.errorMessage)
+        assertNull(viewModel.uiState.value.successMessage)
     }
 
     private fun stubInitial() {
