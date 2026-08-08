@@ -59,6 +59,30 @@ class ProfileRepositoryImplTest {
         )
     }
 
+    @Test
+    fun `profile requests are user scoped and failure preserves cached profile`() = runTest {
+        server.enqueue(json(PROFILE_JSON))
+        val loaded = (repository.getProfile() as ApiResult.Success).data
+        assertEquals("/api/profile", server.takeRequest().path)
+
+        server.enqueue(error(500, "Profile temporarily unavailable"))
+        val failed = repository.getProfile() as ApiResult.Error
+
+        assertEquals(500, failed.statusCode)
+        assertEquals(loaded, repository.profile.value)
+        assertEquals("/api/profile", server.takeRequest().path)
+
+        server.enqueue(json(PROFILE_JSON))
+        repository.updateProfile("Amit", "a@b.com", "9999999999")
+        val update = server.takeRequest()
+        assertEquals("/api/profile", update.path)
+        assertEquals("PUT", update.method)
+        assertEquals(
+            "{\"name\":\"Amit\",\"email\":\"a@b.com\",\"phone\":\"9999999999\"}",
+            update.body.readUtf8(),
+        )
+    }
+
     private fun json(body: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(body)
     private fun error(code: Int, message: String) = MockResponse().setResponseCode(code)
         .setHeader("Content-Type", "application/json")

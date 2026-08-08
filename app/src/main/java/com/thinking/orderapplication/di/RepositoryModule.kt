@@ -4,14 +4,12 @@ import com.thinking.orderapplication.data.repository.AuthRepositoryImpl
 import com.thinking.orderapplication.data.repository.ProductRepositoryImpl
 import com.thinking.orderapplication.data.repository.ReviewRepositoryImpl
 import com.thinking.orderapplication.data.repository.WishlistRepositoryImpl
-import com.thinking.orderapplication.data.repository.ProfileRepositoryImpl
 import com.thinking.orderapplication.data.repository.PaymentRepositoryImpl
 import com.thinking.orderapplication.data.repository.StoreRepositoryImpl
 import com.thinking.orderapplication.domain.repository.AuthRepository
 import com.thinking.orderapplication.domain.repository.ProductRepository
 import com.thinking.orderapplication.domain.repository.ReviewRepository
 import com.thinking.orderapplication.domain.repository.WishlistRepository
-import com.thinking.orderapplication.domain.repository.ProfileRepository
 import com.thinking.orderapplication.domain.repository.PaymentRepository
 import com.thinking.orderapplication.domain.repository.StoreRepository
 import dagger.Binds
@@ -50,10 +48,6 @@ abstract class RepositoryModule {
     abstract fun bindWishlistRepository(
         implementation: WishlistRepositoryImpl,
     ): WishlistRepository
-
-    @Binds
-    @Singleton
-    abstract fun bindProfileRepository(implementation: ProfileRepositoryImpl): ProfileRepository
 
     @Binds @Singleton abstract fun bindPaymentRepository(implementation: PaymentRepositoryImpl): PaymentRepository
 }

@@ -1,0 +1,56 @@
+package com.thinking.orderapplication.ui.profile
+
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import com.thinking.orderapplication.domain.model.UserProfile
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+
+class ProfileScreenTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun profileRendersAndCrossFeatureActionsUseCallbacks() {
+        val callbacks = mutableListOf<String>()
+        composeRule.setContent {
+            ProfileScreen(
+                state = ProfileUiState(
+                    isLoading = false,
+                    profile = UserProfile(
+                        id = 2,
+                        name = "Amit",
+                        email = "amit@example.com",
+                        phone = "9999999999",
+                        role = "USER",
+                        createdAt = null,
+                        updatedAt = null,
+                    ),
+                ),
+                onBack = { callbacks += "back" },
+                onAddresses = { callbacks += "addresses" },
+                onOrders = { callbacks += "orders" },
+                onWishlist = { callbacks += "wishlist" },
+                onLogout = { callbacks += "logout" },
+                onRetry = {},
+                onRefresh = {},
+                onEdit = {},
+                onCancel = {},
+                onName = {},
+                onEmail = {},
+                onPhone = {},
+                onSave = {},
+            )
+        }
+
+        composeRule.onNodeWithText("Amit").assertExists()
+        composeRule.onNodeWithText("Manage addresses").performClick()
+        composeRule.onNodeWithText("Order history").performClick()
+        composeRule.onNodeWithText("Wishlist").performClick()
+        composeRule.onNodeWithText("Logout").performClick()
+
+        assertEquals(listOf("addresses", "orders", "wishlist", "logout"), callbacks)
+    }
+}
