@@ -8,7 +8,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import com.thinking.orderapplication.BuildConfig
 import com.thinking.orderapplication.ui.navigation.AppNavHost
+import com.thinking.orderapplication.ui.navigation.AppNavigationConfig
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -28,6 +30,11 @@ private fun FoodAppRoot() {
             secondary = Color(0xFFFF8A65),
         ),
     ) {
-        AppNavHost()
+        AppNavHost(
+            AppNavigationConfig(
+                apiBaseUrl = BuildConfig.API_BASE_URL,
+                sandboxPaymentAllowed = BuildConfig.DEBUG,
+            ),
+        )
     }
 }

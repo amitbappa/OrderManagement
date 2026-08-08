@@ -66,6 +66,7 @@ dependencies {
     implementation(project(":feature-review"))
     implementation(project(":feature-checkout"))
     implementation(project(":feature-payment"))
+    implementation(project(":app-navigation"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)

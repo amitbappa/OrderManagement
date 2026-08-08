@@ -1,0 +1,31 @@
+package com.thinking.orderapplication.ui.navigation
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class AppRouteTest {
+    @Test fun `store category and product navigation use stable IDs`() {
+        assertEquals("stores/7", AppRoute.storeCatalog(7))
+        assertEquals("products/11", AppRoute.productDetails(11))
+    }
+
+    @Test fun `application supplied sandbox flag selects Payment or confirmation`() {
+        assertEquals("test-payment/30", checkoutSuccessDestination(30, sandboxPaymentAllowed = true))
+        assertEquals(AppRoute.ORDER_CONFIRMATION, checkoutSuccessDestination(30, sandboxPaymentAllowed = false))
+    }
+
+    @Test fun `cross feature callbacks resolve through root owned destinations`() {
+        assertEquals("products/11", AppRoute.productDetails(11))
+        assertEquals("cart", AppRoute.CART)
+        assertEquals("checkout", AppRoute.CHECKOUT)
+        assertEquals("addresses", AppRoute.ADDRESSES)
+        assertEquals("orders", AppRoute.ORDERS)
+        assertEquals("wishlist", AppRoute.WISHLIST)
+        assertEquals("profile", AppRoute.PROFILE)
+    }
+
+    @Test fun `order and address callbacks preserve stable identifiers`() {
+        assertEquals("orders/30", AppRoute.orderDetails(30))
+        assertEquals("address-editor?addressId=9", AppRoute.addressEditor(9))
+    }
+}

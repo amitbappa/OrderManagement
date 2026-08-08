@@ -34,7 +34,6 @@ import com.thinking.orderapplication.ui.profile.ProfileRoute
 import com.thinking.orderapplication.ui.address.AddressManagementRoute
 import com.thinking.orderapplication.ui.address.AddressEditorRoute
 import com.thinking.orderapplication.ui.address.AddressEditorViewModel
-import com.thinking.orderapplication.BuildConfig
 import com.thinking.orderapplication.ui.payment.PaymentRoute
 import com.thinking.orderapplication.ui.payment.PaymentRecoveryViewModel
 import com.thinking.orderapplication.ui.payment.isSandboxPaymentFlowAvailable
@@ -43,6 +42,7 @@ import com.thinking.orderapplication.ui.store.catalog.StoreCatalogRoute
 
 @Composable
 fun AppNavHost(
+    config: AppNavigationConfig,
     sessionViewModel: SessionViewModel = hiltViewModel(),
     paymentRecoveryViewModel: PaymentRecoveryViewModel = hiltViewModel(),
 ) {
@@ -70,7 +70,7 @@ fun AppNavHost(
 
     LaunchedEffect(authenticated, recoverOrderId) {
         val orderId = recoverOrderId
-        if (authenticated && isSandboxPaymentFlowAvailable(BuildConfig.DEBUG) && orderId != null) {
+        if (authenticated && isSandboxPaymentFlowAvailable(config.sandboxPaymentAllowed) && orderId != null) {
             navController.navigate(AppRoute.payment(orderId)) { launchSingleTop = true }
             paymentRecoveryViewModel.consumed()
         }
@@ -102,7 +102,7 @@ fun AppNavHost(
         }
         composable(AppRoute.STORES) {
             StoreListRoute(
-                imageBaseUrl = BuildConfig.API_BASE_URL,
+                imageBaseUrl = config.apiBaseUrl,
                 onStoreClick = { navController.navigate(AppRoute.storeCatalog(it)) },
                 onLegacyProducts = { navController.navigate(AppRoute.PRODUCTS) },
                 onCartClick = { navController.navigate(AppRoute.CART) },
@@ -115,7 +115,7 @@ fun AppNavHost(
             arguments = listOf(navArgument(AppRoute.STORE_ID_ARGUMENT) { type = NavType.LongType }),
         ) {
             StoreCatalogRoute(
-                imageBaseUrl = BuildConfig.API_BASE_URL,
+                imageBaseUrl = config.apiBaseUrl,
                 onBack = navController::popBackStack,
                 onProductClick = { navController.navigate(AppRoute.productDetails(it)) },
                 onCartClick = { navController.navigate(AppRoute.CART) },
@@ -123,7 +123,7 @@ fun AppNavHost(
         }
         composable(AppRoute.PRODUCTS) {
             ProductListRoute(
-                imageBaseUrl = BuildConfig.API_BASE_URL,
+                imageBaseUrl = config.apiBaseUrl,
                 onProductClick = { productId ->
                     navController.navigate(AppRoute.productDetails(productId))
                 },
@@ -143,7 +143,7 @@ fun AppNavHost(
             ),
         ) {
             ProductDetailsRoute(
-                imageBaseUrl = BuildConfig.API_BASE_URL,
+                imageBaseUrl = config.apiBaseUrl,
                 onBack = navController::popBackStack,
                 onViewCart = { navController.navigate(AppRoute.CART) },
                 onOpenWishlist = { navController.navigate(AppRoute.WISHLIST) },
@@ -168,7 +168,7 @@ fun AppNavHost(
             CheckoutRoute(
                 onBack = navController::popBackStack,
                 onOrderCreated = { orderId ->
-                    navController.navigate(if (isSandboxPaymentFlowAvailable(BuildConfig.DEBUG)) AppRoute.payment(orderId) else AppRoute.ORDER_CONFIRMATION) {
+                    navController.navigate(checkoutSuccessDestination(orderId, config.sandboxPaymentAllowed)) {
                         launchSingleTop = true
                     }
                 },
@@ -217,11 +217,11 @@ fun AppNavHost(
         ) {
             OrderDetailsRoute(
                 onBack = navController::popBackStack,
-                showResumePayment = isSandboxPaymentFlowAvailable(BuildConfig.DEBUG),
-                onResumePayment = { if (isSandboxPaymentFlowAvailable(BuildConfig.DEBUG)) navController.navigate(AppRoute.payment(it)) },
+                showResumePayment = isSandboxPaymentFlowAvailable(config.sandboxPaymentAllowed),
+                onResumePayment = { if (isSandboxPaymentFlowAvailable(config.sandboxPaymentAllowed)) navController.navigate(AppRoute.payment(it)) },
             )
         }
-        if (isSandboxPaymentFlowAvailable(BuildConfig.DEBUG)) composable(
+        if (isSandboxPaymentFlowAvailable(config.sandboxPaymentAllowed)) composable(
             route = AppRoute.PAYMENT,
             arguments = listOf(navArgument(AppRoute.ORDER_ID_ARGUMENT) { type = NavType.LongType }),
         ) {
@@ -281,6 +281,15 @@ fun AppNavHost(
         }
     }
 }
+
+data class AppNavigationConfig(
+    val apiBaseUrl: String,
+    val sandboxPaymentAllowed: Boolean,
+)
+
+internal fun checkoutSuccessDestination(orderId: Long, sandboxPaymentAllowed: Boolean): String =
+    if (isSandboxPaymentFlowAvailable(sandboxPaymentAllowed)) AppRoute.payment(orderId)
+    else AppRoute.ORDER_CONFIRMATION
 
 internal fun SessionState.rootDestination(): String = when (this) {
     SessionState.SignedIn -> AppRoute.STORES
