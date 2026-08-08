@@ -32,12 +32,13 @@ import com.thinking.orderapplication.ui.order.formatOrderStatus
 @Composable
 fun OrderDetailsRoute(
     onBack: () -> Unit,
+    showResumePayment: Boolean = false,
     onResumePayment: (Long) -> Unit = {},
     viewModel: OrderDetailsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     OrderDetailsScreen(
-        state, onBack, viewModel::loadOrder, onResumePayment,
+        state, onBack, viewModel::loadOrder, showResumePayment, onResumePayment,
         onCancel = viewModel::cancelOrder,
         onRefreshTracking = viewModel::refreshTracking,
     )
@@ -49,6 +50,7 @@ fun OrderDetailsScreen(
     state: OrderDetailsUiState,
     onBack: () -> Unit,
     onRetry: () -> Unit,
+    showResumePayment: Boolean = false,
     onResumePayment: (Long) -> Unit = {},
     onCancel: () -> Unit = {},
     onRefreshTracking: () -> Unit = {},
@@ -73,6 +75,7 @@ fun OrderDetailsScreen(
             state.order != null -> OrderContent(
                 state = state,
                 modifier = Modifier.padding(padding),
+                showResumePayment = showResumePayment,
                 onResumePayment = onResumePayment,
                 onCancel = onCancel,
                 onRefreshTracking = onRefreshTracking,
@@ -98,6 +101,7 @@ fun OrderDetailsScreen(
 private fun OrderContent(
     state: OrderDetailsUiState,
     modifier: Modifier = Modifier,
+    showResumePayment: Boolean = false,
     onResumePayment: (Long) -> Unit = {},
     onCancel: () -> Unit = {},
     onRefreshTracking: () -> Unit = {},
@@ -179,7 +183,7 @@ private fun OrderContent(
             Text("Amount: ${payment.amount.toPlainString()} ${payment.currency}")
         }
         state.operationMessage?.let { ErrorContent(it, Modifier.padding(top = 12.dp)) }
-        if (com.thinking.orderapplication.BuildConfig.DEBUG && order.status == "CREATED") {
+        if (showResumePayment && order.status == "CREATED") {
             Button(onClick = { onResumePayment(order.id) }, modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) {
                 Text("Resume Test Payment")
             }

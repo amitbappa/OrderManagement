@@ -55,4 +55,26 @@ class OrderMapperTest {
         assertEquals(BigDecimal("75.50"), page.orders.single().totalAmount)
         assertEquals(null, page.orders.single().createdAt)
     }
+
+    @Test
+    fun `unknown Order enums map to safe UNKNOWN values`() {
+        val dto = com.thinking.orderapplication.data.remote.dto.OrderDetailsResponseDto(
+            id = 7,
+            orderNumber = "ORD-7",
+            status = "FUTURE_STATUS",
+            totalAmount = BigDecimal.TEN,
+            createdAt = null,
+            items = emptyList(),
+            orderChannel = "FUTURE_CHANNEL",
+            orderType = "FUTURE_ORDER_TYPE",
+            storeType = "FUTURE_STORE_TYPE",
+        )
+
+        val order = dto.toDomain()
+
+        assertEquals(com.thinking.orderapplication.domain.model.OrderStatus.UNKNOWN, order.mappedStatus)
+        assertEquals(com.thinking.orderapplication.config.OrderChannel.UNKNOWN, order.orderChannel)
+        assertEquals(com.thinking.orderapplication.domain.model.OrderType.UNKNOWN, order.orderType)
+        assertEquals(com.thinking.orderapplication.domain.model.StoreType.UNKNOWN, order.storeType)
+    }
 }

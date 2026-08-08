@@ -207,6 +207,7 @@ fun AppNavHost(
         ) {
             OrderDetailsRoute(
                 onBack = navController::popBackStack,
+                showResumePayment = isSandboxPaymentFlowAvailable(BuildConfig.DEBUG),
                 onResumePayment = { if (isSandboxPaymentFlowAvailable(BuildConfig.DEBUG)) navController.navigate(AppRoute.payment(it)) },
             )
         }

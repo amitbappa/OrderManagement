@@ -1,7 +1,6 @@
 package com.thinking.orderapplication.di
 
 import com.thinking.orderapplication.data.repository.AuthRepositoryImpl
-import com.thinking.orderapplication.data.repository.OrderRepositoryImpl
 import com.thinking.orderapplication.data.repository.ProductRepositoryImpl
 import com.thinking.orderapplication.data.repository.ReviewRepositoryImpl
 import com.thinking.orderapplication.data.repository.WishlistRepositoryImpl
@@ -9,7 +8,6 @@ import com.thinking.orderapplication.data.repository.ProfileRepositoryImpl
 import com.thinking.orderapplication.data.repository.PaymentRepositoryImpl
 import com.thinking.orderapplication.data.repository.StoreRepositoryImpl
 import com.thinking.orderapplication.domain.repository.AuthRepository
-import com.thinking.orderapplication.domain.repository.OrderRepository
 import com.thinking.orderapplication.domain.repository.ProductRepository
 import com.thinking.orderapplication.domain.repository.ReviewRepository
 import com.thinking.orderapplication.domain.repository.WishlistRepository
@@ -40,12 +38,6 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindStoreRepository(implementation: StoreRepositoryImpl): StoreRepository
-
-    @Binds
-    @Singleton
-    abstract fun bindOrderRepository(
-        implementation: OrderRepositoryImpl,
-    ): OrderRepository
 
     @Binds
     @Singleton

@@ -42,6 +42,7 @@ dependencies {
     implementation(project(":core-ui"))
     implementation(project(":feature-cart"))
     implementation(project(":feature-address"))
+    implementation(project(":feature-orders"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)

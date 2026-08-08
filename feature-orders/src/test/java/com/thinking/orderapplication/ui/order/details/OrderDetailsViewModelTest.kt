@@ -13,6 +13,8 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -70,6 +72,69 @@ class OrderDetailsViewModelTest {
         coVerify(exactly = 2) { repository.getOrderDetails(7) }
     }
 
+    @Test
+    fun `related backend history and tracking are represented`() = runTest {
+        val history = listOf(OrderStatusHistoryEntry(OrderStatus.CONFIRMED, "CONFIRMED", "2026-07-30T21:00:00"))
+        val tracking = com.thinking.orderapplication.domain.model.ShipmentTracking(2, 7, "TRACK-7", "Carrier", null, null)
+        coEvery { repository.getOrderDetails(7) } returns ApiResult.Success(order())
+        coEvery { repository.getOrderHistory(7) } returns ApiResult.Success(history)
+        coEvery { repository.getTracking(7) } returns ApiResult.Success(tracking)
+        coEvery { paymentRepository.getForOrder(7) } returns ApiResult.Error("Payment not found", 404)
+
+        val viewModel = OrderDetailsViewModel(
+            SavedStateHandle(mapOf(OrderDetailsViewModel.ORDER_ID_KEY to 7L)),
+            repository,
+            paymentRepository,
+        )
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(history, viewModel.uiState.value.history)
+        assertEquals(tracking, viewModel.uiState.value.tracking)
+    }
+
+    @Test
+    fun `cancellation waits for backend prevents duplicates and preserves Order on failure`() = runTest {
+        coEvery { repository.getOrderDetails(7) } returns ApiResult.Success(order())
+        val release = CompletableDeferred<Unit>()
+        coEvery { repository.cancelOrder(7) } coAnswers {
+            release.await()
+            ApiResult.Error("Cancellation failed", 409)
+        }
+        val viewModel = createViewModel()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.cancelOrder()
+        viewModel.cancelOrder()
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isCancelling)
+        assertEquals(order(), viewModel.uiState.value.order)
+        coVerify(exactly = 1) { repository.cancelOrder(7) }
+
+        release.complete(Unit)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(order(), viewModel.uiState.value.order)
+        assertEquals("Cancellation failed", viewModel.uiState.value.operationMessage)
+    }
+
+    @Test
+    fun `successful cancellation replaces Order and delivered Order never calls backend`() = runTest {
+        val cancelled = order().copy(status = "CANCELLED", mappedStatus = OrderStatus.CANCELLED)
+        coEvery { repository.getOrderDetails(7) } returns ApiResult.Success(order())
+        coEvery { repository.cancelOrder(7) } returns ApiResult.Success(cancelled)
+        val viewModel = createViewModel()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        viewModel.cancelOrder()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(cancelled, viewModel.uiState.value.order)
+
+        val delivered = order().copy(status = "DELIVERED", mappedStatus = OrderStatus.DELIVERED)
+        coEvery { repository.getOrderDetails(7) } returns ApiResult.Success(delivered)
+        val terminal = createViewModel()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        terminal.cancelOrder()
+        coVerify(exactly = 1) { repository.cancelOrder(7) }
+    }
+
     private fun createViewModel(): OrderDetailsViewModel {
         coEvery { repository.getOrderHistory(7) } returns ApiResult.Success(emptyList())
         coEvery { repository.getTracking(7) } returns ApiResult.Error("Tracking unavailable", 404)
@@ -88,5 +153,6 @@ class OrderDetailsViewModelTest {
         BigDecimal("40.00"),
         "2026-07-30T20:30:00",
         listOf(OrderItem("Keyboard", 2, BigDecimal("20.00"))),
+        mappedStatus = OrderStatus.CREATED,
     )
 }
