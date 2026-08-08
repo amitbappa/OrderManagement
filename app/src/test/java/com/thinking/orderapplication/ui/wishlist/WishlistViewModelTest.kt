@@ -104,6 +104,51 @@ class WishlistViewModelTest {
     }
 
     @Test
+    fun `product wishlist add uses its saved Product ID`() = runTest {
+        every { repository.wishlist } returns sharedState
+        coEvery { repository.getWishlist() } returns ApiResult.Success(emptyWishlist())
+        coEvery { repository.addProduct(5) } returns ApiResult.Success(wishlist())
+        val viewModel = ProductWishlistViewModel(savedState(), repository)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.toggle()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.isWishlisted)
+        coVerify(exactly = 1) { repository.addProduct(5) }
+    }
+
+    @Test
+    fun `product wishlist remove uses its saved Product ID`() = runTest {
+        sharedState.value = wishlist()
+        every { repository.wishlist } returns sharedState
+        coEvery { repository.removeProduct(5) } returns ApiResult.Success(emptyWishlist())
+        val viewModel = ProductWishlistViewModel(savedState(), repository)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.toggle()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.isWishlisted)
+        coVerify(exactly = 1) { repository.removeProduct(5) }
+    }
+
+    @Test
+    fun `product wishlist failure stays local and preserves wishlist state`() = runTest {
+        sharedState.value = wishlist()
+        every { repository.wishlist } returns sharedState
+        coEvery { repository.removeProduct(5) } returns ApiResult.Error("Offline")
+        val viewModel = ProductWishlistViewModel(savedState(), repository)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.toggle()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.isWishlisted)
+        assertEquals("Offline", viewModel.uiState.value.errorMessage)
+    }
+
+    @Test
     fun `product details observes shared repository synchronization`() = runTest {
         every { repository.wishlist } returns sharedState
         coEvery { repository.getWishlist() } returns ApiResult.Success(emptyWishlist())
@@ -139,7 +184,9 @@ class WishlistViewModelTest {
         coVerify(exactly = 0) { repository.removeProduct(any()) }
     }
 
-    private fun savedState() = androidx.lifecycle.SavedStateHandle(mapOf("productId" to 5L))
+    private fun savedState() = androidx.lifecycle.SavedStateHandle(
+        mapOf(ProductWishlistViewModel.PRODUCT_ID_KEY to 5L),
+    )
 
     private fun wishlist() = Wishlist(
         1,

@@ -27,6 +27,7 @@ import com.thinking.orderapplication.ui.common.ErrorContent
 
 @Composable
 fun ProductListRoute(
+    imageBaseUrl: String,
     onProductClick: (Long) -> Unit,
     onCartClick: () -> Unit,
     onOrdersClick: () -> Unit,
@@ -38,6 +39,7 @@ fun ProductListRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     ProductListScreen(
         state = state,
+        imageBaseUrl = imageBaseUrl,
         onProductClick = onProductClick,
         onRetry = viewModel::loadProducts,
         onLogout = onLogout,
@@ -52,6 +54,7 @@ fun ProductListRoute(
 @Composable
 fun ProductListScreen(
     state: ProductListUiState,
+    imageBaseUrl: String,
     onProductClick: (Long) -> Unit,
     onRetry: () -> Unit,
     onLogout: () -> Unit,
@@ -105,6 +108,7 @@ fun ProductListScreen(
                 ) { product ->
                     ProductCard(
                         product = product,
+                        imageBaseUrl = imageBaseUrl,
                         onClick = { onProductClick(product.id) },
                     )
                 }

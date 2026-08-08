@@ -78,6 +78,36 @@ class StoreRepositoryImplTest {
         assertEquals(404, (repository.getCategories(1) as ApiResult.Error).statusCode)
     }
 
+    @Test fun `food listing sends immutable FOOD channel`() = kotlinx.coroutines.test.runTest {
+        val food = StoreRepositoryImpl(api(), Gson(), FixedAppConfiguration(OrderChannel.FOOD, applicationName = "Food"))
+        val restaurant = STORE
+            .replace("\"type\":\"MARKET\"", "\"type\":\"RESTAURANT\"")
+            .replace("\"orderChannel\":\"MARKET\"", "\"orderChannel\":\"FOOD\"")
+        server.enqueue(json(200, "[$restaurant]"))
+
+        val result = food.getStores() as ApiResult.Success
+
+        assertEquals(StoreType.RESTAURANT, result.data.single().type)
+        assertEquals("/api/stores?channel=FOOD", server.takeRequest().path)
+    }
+
+    @Test fun `authentication failure remains a repository error`() = kotlinx.coroutines.test.runTest {
+        server.enqueue(json(401, """{"message":"Session expired","status":401}"""))
+
+        val result = repository.getStores() as ApiResult.Error
+
+        assertEquals(401, result.statusCode)
+        assertEquals("Session expired", result.message)
+    }
+
+    @Test fun `unknown Store type is rejected by detail isolation`() = kotlinx.coroutines.test.runTest {
+        server.enqueue(json(200, STORE.replace("\"type\":\"MARKET\"", "\"type\":\"FUTURE_STORE\"")))
+
+        val result = repository.getStore(1) as ApiResult.Error
+
+        assertEquals(404, result.statusCode)
+    }
+
     private fun api() = Retrofit.Builder().baseUrl(server.url("/"))
         .addConverterFactory(GsonConverterFactory.create()).build().create(StoreApi::class.java)
 

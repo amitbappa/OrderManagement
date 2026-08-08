@@ -35,14 +35,14 @@ import com.thinking.orderapplication.domain.model.ProductVariant
 import com.thinking.orderapplication.domain.model.displayLabel
 import com.thinking.orderapplication.ui.common.CatalogImage
 import com.thinking.orderapplication.ui.common.ErrorContent
-import com.thinking.orderapplication.ui.review.ReviewsSectionRoute
-import com.thinking.orderapplication.ui.wishlist.WishlistButtonRoute
 
 @Composable
 fun ProductDetailsRoute(
     onBack: () -> Unit,
     onViewCart: () -> Unit,
     onOpenWishlist: () -> Unit,
+    wishlistContent: @Composable (onOpenWishlist: () -> Unit) -> Unit,
+    reviewsContent: @Composable () -> Unit,
     viewModel: ProductDetailsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -56,6 +56,8 @@ fun ProductDetailsRoute(
         onSelectVariant = viewModel::selectVariant,
         onViewCart = onViewCart,
         onOpenWishlist = onOpenWishlist,
+        wishlistContent = wishlistContent,
+        reviewsContent = reviewsContent,
     )
 }
 
@@ -71,6 +73,8 @@ fun ProductDetailsScreen(
     onSelectVariant: (Long) -> Unit,
     onViewCart: () -> Unit,
     onOpenWishlist: () -> Unit,
+    wishlistContent: @Composable (onOpenWishlist: () -> Unit) -> Unit,
+    reviewsContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -114,6 +118,8 @@ fun ProductDetailsScreen(
                 onSelectVariant = onSelectVariant,
                 onViewCart = onViewCart,
                 onOpenWishlist = onOpenWishlist,
+                wishlistContent = wishlistContent,
+                reviewsContent = reviewsContent,
                 modifier = Modifier.padding(innerPadding),
             )
         }
@@ -135,6 +141,8 @@ private fun ProductContent(
     onSelectVariant: (Long) -> Unit,
     onViewCart: () -> Unit,
     onOpenWishlist: () -> Unit,
+    wishlistContent: @Composable (onOpenWishlist: () -> Unit) -> Unit,
+    reviewsContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val presentation = product.variantPresentation(selectedVariantId)
@@ -249,8 +257,8 @@ private fun ProductContent(
                 Text("Add to cart")
             }
         }
-        WishlistButtonRoute(onOpenWishlist = onOpenWishlist)
-        ReviewsSectionRoute()
+        wishlistContent(onOpenWishlist)
+        reviewsContent()
     }
 }
 

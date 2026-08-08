@@ -22,6 +22,7 @@ import com.thinking.orderapplication.ui.common.CatalogImage
 @Composable
 fun ProductCard(
     product: Product,
+    imageBaseUrl: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -32,7 +33,7 @@ fun ProductCard(
     ) {
         CatalogImage(
             imageUrl = product.imageUrl,
-            baseUrl = com.thinking.orderapplication.BuildConfig.API_BASE_URL,
+            baseUrl = imageBaseUrl,
             contentDescription = product.name,
             modifier = Modifier.fillMaxWidth().height(150.dp),
         )

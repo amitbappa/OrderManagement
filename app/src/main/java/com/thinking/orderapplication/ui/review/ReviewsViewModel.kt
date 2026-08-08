@@ -7,7 +7,6 @@ import com.thinking.orderapplication.domain.model.Review
 import com.thinking.orderapplication.domain.repository.AuthRepository
 import com.thinking.orderapplication.domain.repository.ReviewRepository
 import com.thinking.orderapplication.domain.common.ApiResult
-import com.thinking.orderapplication.ui.product.details.ProductDetailsViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,7 +22,7 @@ class ReviewsViewModel @Inject constructor(
     private val authRepository: AuthRepository,
 ) : ViewModel() {
     private val productId: Long =
-        checkNotNull(savedStateHandle[ProductDetailsViewModel.PRODUCT_ID_KEY])
+        checkNotNull(savedStateHandle[PRODUCT_ID_KEY])
     private val _uiState = MutableStateFlow(ReviewsUiState())
     val uiState: StateFlow<ReviewsUiState> = _uiState.asStateFlow()
 
@@ -235,6 +234,7 @@ class ReviewsViewModel @Inject constructor(
     }
 
     companion object {
+        const val PRODUCT_ID_KEY = "productId"
         const val MIN_RATING = 1
         const val MAX_RATING = 5
         const val MAX_COMMENT_LENGTH = 1000

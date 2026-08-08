@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.thinking.orderapplication.domain.repository.WishlistRepository
 import com.thinking.orderapplication.domain.common.ApiResult
-import com.thinking.orderapplication.ui.product.details.ProductDetailsViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,7 +19,7 @@ class ProductWishlistViewModel @Inject constructor(
     private val repository: WishlistRepository,
 ) : ViewModel() {
     private val productId: Long =
-        checkNotNull(savedStateHandle[ProductDetailsViewModel.PRODUCT_ID_KEY])
+        checkNotNull(savedStateHandle[PRODUCT_ID_KEY])
     private val _uiState = MutableStateFlow(ProductWishlistUiState())
     val uiState: StateFlow<ProductWishlistUiState> = _uiState.asStateFlow()
 
@@ -87,5 +86,9 @@ class ProductWishlistViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    companion object {
+        const val PRODUCT_ID_KEY = "productId"
     }
 }

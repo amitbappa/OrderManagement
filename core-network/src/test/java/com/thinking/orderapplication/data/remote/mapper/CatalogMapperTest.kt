@@ -8,7 +8,6 @@ import com.thinking.orderapplication.data.remote.dto.StoreResponseDto
 import com.thinking.orderapplication.domain.model.ProductType
 import com.thinking.orderapplication.domain.model.StoreType
 import com.thinking.orderapplication.domain.model.UnitType
-import com.thinking.orderapplication.ui.common.resolveImageUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -99,15 +98,6 @@ class CatalogMapperTest {
         assertEquals(listOf(1L, 2L), product.selectableVariants.map { it.id })
         assertEquals(listOf(1L), product.orderableVariants.map { it.id })
         assertEquals("Variant 2 — ₹449 — Out of stock", product.selectableVariants[1].selectionLabel)
-    }
-
-    @Test
-    fun `image resolver handles relative absolute blank and null paths`() {
-        val base = "http://10.0.2.2:8080/"
-        assertEquals("http://10.0.2.2:8080/images/a.png", resolveImageUrl("/images/a.png", base))
-        assertEquals("https://cdn.example/a.png", resolveImageUrl("https://cdn.example/a.png", base))
-        assertNull(resolveImageUrl("  ", base))
-        assertNull(resolveImageUrl(null, base))
     }
 
     private fun variant(

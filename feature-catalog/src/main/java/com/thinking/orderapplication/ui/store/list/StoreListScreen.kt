@@ -35,6 +35,7 @@ import com.thinking.orderapplication.ui.common.ErrorContent
 
 @Composable
 fun StoreListRoute(
+    imageBaseUrl: String,
     onStoreClick: (Long) -> Unit,
     onLegacyProducts: () -> Unit,
     onCartClick: () -> Unit,
@@ -43,13 +44,14 @@ fun StoreListRoute(
     viewModel: StoreListViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    StoreListScreen(state, onStoreClick, viewModel::loadStores, onLegacyProducts, onCartClick, onProfileClick, onLogout)
+    StoreListScreen(state, imageBaseUrl, onStoreClick, viewModel::loadStores, onLegacyProducts, onCartClick, onProfileClick, onLogout)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StoreListScreen(
     state: StoreListUiState,
+    imageBaseUrl: String,
     onStoreClick: (Long) -> Unit,
     onRetry: () -> Unit,
     onLegacyProducts: () -> Unit,
@@ -91,16 +93,16 @@ fun StoreListScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(state.stores, key = Store::id) { store -> StoreCard(store) { onStoreClick(store.id) } }
+                items(state.stores, key = Store::id) { store -> StoreCard(store, imageBaseUrl) { onStoreClick(store.id) } }
             }
         }
     }
 }
 
 @Composable
-private fun StoreCard(store: Store, onClick: () -> Unit) {
+private fun StoreCard(store: Store, imageBaseUrl: String, onClick: () -> Unit) {
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        CatalogImage(store.imageUrl, com.thinking.orderapplication.BuildConfig.API_BASE_URL, store.name, Modifier.fillMaxWidth().height(150.dp))
+        CatalogImage(store.imageUrl, imageBaseUrl, store.name, Modifier.fillMaxWidth().height(150.dp))
         Column(Modifier.padding(16.dp)) {
             Text(store.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(store.type.displayLabel, style = MaterialTheme.typography.labelLarge)

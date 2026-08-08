@@ -26,6 +26,8 @@ import com.thinking.orderapplication.ui.checkout.OrderConfirmationRoute
 import com.thinking.orderapplication.ui.order.details.OrderDetailsRoute
 import com.thinking.orderapplication.ui.order.history.OrderHistoryRoute
 import com.thinking.orderapplication.ui.product.details.ProductDetailsRoute
+import com.thinking.orderapplication.ui.review.ReviewsSectionRoute
+import com.thinking.orderapplication.ui.wishlist.WishlistButtonRoute
 import com.thinking.orderapplication.ui.product.list.ProductListRoute
 import com.thinking.orderapplication.ui.wishlist.WishlistRoute
 import com.thinking.orderapplication.ui.profile.ProfileRoute
@@ -100,6 +102,7 @@ fun AppNavHost(
         }
         composable(AppRoute.STORES) {
             StoreListRoute(
+                imageBaseUrl = BuildConfig.API_BASE_URL,
                 onStoreClick = { navController.navigate(AppRoute.storeCatalog(it)) },
                 onLegacyProducts = { navController.navigate(AppRoute.PRODUCTS) },
                 onCartClick = { navController.navigate(AppRoute.CART) },
@@ -112,6 +115,7 @@ fun AppNavHost(
             arguments = listOf(navArgument(AppRoute.STORE_ID_ARGUMENT) { type = NavType.LongType }),
         ) {
             StoreCatalogRoute(
+                imageBaseUrl = BuildConfig.API_BASE_URL,
                 onBack = navController::popBackStack,
                 onProductClick = { navController.navigate(AppRoute.productDetails(it)) },
                 onCartClick = { navController.navigate(AppRoute.CART) },
@@ -119,6 +123,7 @@ fun AppNavHost(
         }
         composable(AppRoute.PRODUCTS) {
             ProductListRoute(
+                imageBaseUrl = BuildConfig.API_BASE_URL,
                 onProductClick = { productId ->
                     navController.navigate(AppRoute.productDetails(productId))
                 },
@@ -141,6 +146,10 @@ fun AppNavHost(
                 onBack = navController::popBackStack,
                 onViewCart = { navController.navigate(AppRoute.CART) },
                 onOpenWishlist = { navController.navigate(AppRoute.WISHLIST) },
+                wishlistContent = { onOpenWishlist ->
+                    WishlistButtonRoute(onOpenWishlist = onOpenWishlist)
+                },
+                reviewsContent = { ReviewsSectionRoute() },
             )
         }
         composable(AppRoute.CART) {

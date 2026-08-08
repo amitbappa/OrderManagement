@@ -4,12 +4,10 @@ import com.thinking.orderapplication.data.repository.ProductRepositoryImpl
 import com.thinking.orderapplication.data.repository.ReviewRepositoryImpl
 import com.thinking.orderapplication.data.repository.WishlistRepositoryImpl
 import com.thinking.orderapplication.data.repository.PaymentRepositoryImpl
-import com.thinking.orderapplication.data.repository.StoreRepositoryImpl
 import com.thinking.orderapplication.domain.repository.ProductRepository
 import com.thinking.orderapplication.domain.repository.ReviewRepository
 import com.thinking.orderapplication.domain.repository.WishlistRepository
 import com.thinking.orderapplication.domain.repository.PaymentRepository
-import com.thinking.orderapplication.domain.repository.StoreRepository
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -24,10 +22,6 @@ abstract class RepositoryModule {
     abstract fun bindProductRepository(
         implementation: ProductRepositoryImpl,
     ): ProductRepository
-
-    @Binds
-    @Singleton
-    abstract fun bindStoreRepository(implementation: StoreRepositoryImpl): StoreRepository
 
     @Binds
     @Singleton

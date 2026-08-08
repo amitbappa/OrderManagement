@@ -31,6 +31,7 @@ import com.thinking.orderapplication.ui.product.list.ProductCard
 
 @Composable
 fun StoreCatalogRoute(
+    imageBaseUrl: String,
     onBack: () -> Unit,
     onProductClick: (Long) -> Unit,
     onCartClick: () -> Unit,
@@ -39,6 +40,7 @@ fun StoreCatalogRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     StoreCatalogScreen(
         state = state,
+        imageBaseUrl = imageBaseUrl,
         onBack = onBack,
         onProductClick = onProductClick,
         onCartClick = onCartClick,
@@ -52,6 +54,7 @@ fun StoreCatalogRoute(
 @Composable
 fun StoreCatalogScreen(
     state: StoreCatalogUiState,
+    imageBaseUrl: String,
     onBack: () -> Unit,
     onProductClick: (Long) -> Unit,
     onCartClick: () -> Unit,
@@ -89,7 +92,7 @@ fun StoreCatalogScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(state.products, key = { it.id }) { product ->
-                        ProductCard(product = product, onClick = { onProductClick(product.id) })
+                        ProductCard(product = product, imageBaseUrl = imageBaseUrl, onClick = { onProductClick(product.id) })
                     }
                     if (!state.isLastPage) item {
                         Button(

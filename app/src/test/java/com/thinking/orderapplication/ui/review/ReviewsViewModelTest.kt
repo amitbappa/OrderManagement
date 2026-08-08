@@ -8,7 +8,6 @@ import com.thinking.orderapplication.domain.model.Review
 import com.thinking.orderapplication.domain.model.UserProfile
 import com.thinking.orderapplication.domain.repository.AuthRepository
 import com.thinking.orderapplication.domain.repository.ReviewRepository
-import com.thinking.orderapplication.ui.product.details.ProductDetailsViewModel
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -182,7 +181,7 @@ class ReviewsViewModelTest {
     }
 
     private fun createViewModel() = ReviewsViewModel(
-        SavedStateHandle(mapOf(ProductDetailsViewModel.PRODUCT_ID_KEY to 5L)),
+        SavedStateHandle(mapOf(ReviewsViewModel.PRODUCT_ID_KEY to 5L)),
         reviewRepository,
         authRepository,
     )
