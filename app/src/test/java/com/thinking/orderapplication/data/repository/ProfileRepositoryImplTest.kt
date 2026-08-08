@@ -1,0 +1,70 @@
+package com.thinking.orderapplication.data.repository
+
+import com.google.gson.Gson
+import com.thinking.orderapplication.data.remote.api.ProfileApi
+import com.thinking.orderapplication.domain.common.ApiResult
+import kotlinx.coroutines.test.runTest
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
+
+class ProfileRepositoryImplTest {
+    private lateinit var server: MockWebServer
+    private lateinit var repository: ProfileRepositoryImpl
+
+    @Before
+    fun setUp() {
+        server = MockWebServer()
+        server.start()
+        val gson = Gson()
+        val api = Retrofit.Builder()
+            .baseUrl(server.url("/"))
+            .addConverterFactory(GsonConverterFactory.create(gson))
+            .build()
+            .create(ProfileApi::class.java)
+        repository = ProfileRepositoryImpl(api, gson)
+    }
+
+    @After
+    fun tearDown() = server.shutdown()
+
+    @Test
+    fun `profile load update conflict validation auth and network map safely`() = runTest {
+        server.enqueue(json(PROFILE_JSON))
+        val loaded = repository.getProfile() as ApiResult.Success
+        assertEquals("Amit", loaded.data.name)
+        assertEquals(loaded.data, repository.profile.value)
+
+        server.enqueue(json(PROFILE_JSON))
+        val updated = repository.updateProfile("Amit", "a@b.com", "9999999999") as ApiResult.Success
+        assertEquals("a@b.com", updated.data.email)
+
+        listOf(400 to "Invalid phone number", 409 to "Email is already in use", 401 to "Unauthorized").forEach {
+            server.enqueue(error(it.first, it.second))
+            val result = repository.updateProfile("A", "x@y.com", "1234567") as ApiResult.Error
+            assertEquals(it.first, result.statusCode)
+            assertEquals(it.second, result.message)
+        }
+
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
+        assertEquals(
+            "Unable to reach the server. Check your connection and try again.",
+            (repository.getProfile() as ApiResult.Error).message,
+        )
+    }
+
+    private fun json(body: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(body)
+    private fun error(code: Int, message: String) = MockResponse().setResponseCode(code)
+        .setHeader("Content-Type", "application/json")
+        .setBody("""{"message":"$message","status":$code,"timestamp":"2026-07-31T10:00:00"}""")
+
+    private companion object {
+        const val PROFILE_JSON = """{"id":2,"name":"Amit","email":"a@b.com","phone":"9999999999","role":"USER","createdAt":"2026-07-30T10:00:00","updatedAt":"2026-07-31T10:00:00"}"""
+    }
+}

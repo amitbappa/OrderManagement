@@ -49,6 +49,46 @@ class AddressViewModelTest {
         val vm = AddressListViewModel(repository); rule.testDispatcher.scheduler.advanceUntilIdle(); vm.setDefault(3); rule.testDispatcher.scheduler.advanceUntilIdle(); Assert.assertTrue(vm.uiState.value.addresses.single().isDefault)
     }
 
+    @Test fun `delete and default failures preserve confirmed list`() = runTest {
+        flow.value = listOf(address())
+        coEvery { repository.getAddresses() } returns ApiResult.Success(flow.value)
+        coEvery { repository.deleteAddress(3) } returns ApiResult.Error("Delete failed", 500)
+        coEvery { repository.setDefault(3) } returns ApiResult.Error("Default failed", 500)
+        val vm = AddressListViewModel(repository)
+        rule.testDispatcher.scheduler.advanceUntilIdle()
+
+        vm.requestDelete(address())
+        vm.confirmDelete()
+        rule.testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(listOf(address()), vm.uiState.value.addresses)
+        assertEquals("Delete failed", vm.uiState.value.errorMessage)
+
+        vm.setDefault(3)
+        rule.testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(listOf(address()), vm.uiState.value.addresses)
+        assertEquals("Default failed", vm.uiState.value.errorMessage)
+    }
+
+    @Test fun `create and update failures never report saved address`() = runTest {
+        val create = AddressEditorViewModel(SavedStateHandle(mapOf("addressId" to -1L)), repository)
+        fill(create)
+        coEvery { repository.createAddress(any()) } returns ApiResult.Error("Create failed", 500)
+        create.save()
+        rule.testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(null, create.uiState.value.savedAddress)
+        assertEquals("Create failed", create.uiState.value.errorMessage)
+
+        coEvery { repository.getAddress(3) } returns ApiResult.Success(address())
+        coEvery { repository.updateAddress(3, any()) } returns ApiResult.Error("Update failed", 500)
+        val update = AddressEditorViewModel(SavedStateHandle(mapOf("addressId" to 3L)), repository)
+        rule.testDispatcher.scheduler.advanceUntilIdle()
+        update.update("city", "Mumbai")
+        update.save()
+        rule.testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(null, update.uiState.value.savedAddress)
+        assertEquals("Update failed", update.uiState.value.errorMessage)
+    }
+
     private fun fill(vm: AddressEditorViewModel) { vm.update("fullName", "Amit"); vm.update("phone", "9999999999"); vm.update("line1", "Street"); vm.update("city", "Pune"); vm.update("state", "MH"); vm.update("postal", "411001"); vm.update("country", "India") }
     private fun address() = Address(3, "Amit", "9999999999", "Street", null, "Pune", "MH", "411001", "India", "HOME", true, null, null)
 }
