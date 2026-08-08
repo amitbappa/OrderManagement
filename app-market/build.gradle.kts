@@ -40,6 +40,7 @@ dependencies {
     implementation(project(":core-auth"))
     implementation(project(":core-network"))
     implementation(project(":core-ui"))
+    implementation(project(":feature-cart"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)

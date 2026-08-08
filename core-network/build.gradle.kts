@@ -8,5 +8,5 @@ android {
 dependencies {
     api(project(":core-model")); implementation(project(":core-domain")); implementation(project(":core-auth"))
     api(libs.retrofit); implementation(libs.retrofit.converter.gson); api(libs.okhttp); implementation(libs.kotlinx.coroutines.android)
-    testImplementation(libs.junit); testImplementation(libs.mockwebserver)
+    testImplementation(libs.junit); testImplementation(libs.mockwebserver); testImplementation(libs.kotlinx.coroutines.test)
 }
