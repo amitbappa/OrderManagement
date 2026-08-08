@@ -51,6 +51,54 @@ class CheckoutViewModelTest {
     }
 
     @Test
+    fun `addresses load default selection and backend preview`() = runTest {
+        coEvery { cartRepository.getCart() } returns ApiResult.Success(cart())
+        val viewModel = createViewModel()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(3L, viewModel.uiState.value.selectedAddressId)
+        assertEquals(preview(), viewModel.uiState.value.preview)
+        assertNull(viewModel.uiState.value.addressError)
+        coVerify(atLeast = 1) { orderRepository.preview(3, "") }
+    }
+
+    @Test
+    fun `selecting another address refreshes preview with its id`() = runTest {
+        val alternate = address(id = 4, isDefault = false)
+        addressFlow.value = listOf(address(), alternate)
+        coEvery { cartRepository.getCart() } returns ApiResult.Success(cart())
+        every { addressRepository.addresses } returns addressFlow
+        coEvery { addressRepository.getAddresses() } returns ApiResult.Success(addressFlow.value)
+        coEvery { orderRepository.preview(any(), any()) } returns ApiResult.Success(preview())
+        val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.selectAddress(4)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(4L, viewModel.uiState.value.selectedAddressId)
+        coVerify(atLeast = 1) { orderRepository.preview(4, "") }
+    }
+
+    @Test
+    fun `preview failure is safe and retryable`() = runTest {
+        coEvery { cartRepository.getCart() } returns ApiResult.Success(cart())
+        every { addressRepository.addresses } returns addressFlow
+        coEvery { addressRepository.getAddresses() } returns ApiResult.Success(listOf(address()))
+        coEvery { orderRepository.preview(any(), any()) } returns
+            ApiResult.Error("Summary unavailable", 409)
+        val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.preview)
+        assertEquals("Summary unavailable", viewModel.uiState.value.previewError)
+
+        viewModel.loadPreview()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        coVerify(atLeast = 2) { orderRepository.preview(3, "") }
+    }
+
+    @Test
     fun `empty cart prevents checkout`() = runTest {
         coEvery { cartRepository.getCart() } returns ApiResult.Success(emptyCart())
         val viewModel = createViewModel()
@@ -59,6 +107,25 @@ class CheckoutViewModelTest {
         viewModel.placeOrder()
 
         assertEquals("Your cart is empty.", viewModel.uiState.value.submissionError)
+        coVerify(exactly = 0) { orderRepository.checkout(any()) }
+    }
+
+    @Test
+    fun `missing address prevents checkout`() = runTest {
+        val emptyAddressFlow = MutableStateFlow(emptyList<Address>())
+        every { addressRepository.addresses } returns emptyAddressFlow
+        coEvery { addressRepository.getAddresses() } returns ApiResult.Success(emptyList())
+        coEvery { cartRepository.getCart() } returns ApiResult.Success(cart())
+        val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.placeOrder()
+
+        assertEquals(
+            "Select or create a shipping address.",
+            viewModel.uiState.value.submissionError,
+        )
+        assertNull(viewModel.uiState.value.createdOrder)
         coVerify(exactly = 0) { orderRepository.checkout(any()) }
     }
 
@@ -145,6 +212,26 @@ class CheckoutViewModelTest {
         coVerify(exactly = 1) { cartRepository.getCart() }
     }
 
+    @Test
+    fun `backend validation failure refreshes cart and never creates success`() = runTest {
+        val refreshedCart = cart(quantity = 1, total = "20.00")
+        coEvery { cartRepository.getCart() } returnsMany listOf(
+            ApiResult.Success(cart()),
+            ApiResult.Success(refreshedCart),
+        )
+        coEvery { orderRepository.checkout(3) } returns
+            ApiResult.Error("Store is not accepting orders", 400)
+        val viewModel = createViewModel()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.placeOrder()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(refreshedCart, viewModel.uiState.value.cart)
+        assertEquals("Store is not accepting orders", viewModel.uiState.value.submissionError)
+        assertNull(viewModel.uiState.value.createdOrder)
+    }
+
     private fun createViewModel(): CheckoutViewModel {
         every { addressRepository.addresses } returns addressFlow
         coEvery { addressRepository.getAddresses() } returns ApiResult.Success(listOf(address()))
@@ -158,7 +245,21 @@ class CheckoutViewModelTest {
         20, listOf("SANDBOX"),
     )
 
-    private fun address() = Address(3, "Amit", "9999999999", "Street", null, "Pune", "MH", "411001", "India", "HOME", true, null, null)
+    private fun address(id: Long = 3, isDefault: Boolean = true) = Address(
+        id,
+        "Amit",
+        "9999999999",
+        "Street",
+        null,
+        "Pune",
+        "MH",
+        "411001",
+        "India",
+        "HOME",
+        isDefault,
+        null,
+        null,
+    )
 
     private fun cart(quantity: Int = 2, total: String = "40.00") = Cart(
         id = 2,
