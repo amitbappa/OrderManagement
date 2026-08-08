@@ -15,13 +15,14 @@ import javax.inject.Singleton
 object AppConfigurationModule {
     @Provides
     @Singleton
-    fun provideAppConfiguration(): AppConfiguration {
-        val channel = OrderChannel.fromBackendValue(BuildConfig.ORDER_CHANNEL)
-        require(channel != OrderChannel.UNKNOWN) { "Unsupported application order channel" }
-        return FixedAppConfiguration(
-            orderChannel = channel,
-            rawOrderChannel = BuildConfig.ORDER_CHANNEL,
-            applicationName = BuildConfig.APPLICATION_NAME,
-        )
-    }
+    fun provideAppConfiguration(): AppConfiguration = FixedAppConfiguration(
+        orderChannel = OrderChannel.FOOD,
+        rawOrderChannel = OrderChannel.FOOD.backendValue,
+        applicationName = BuildConfig.APPLICATION_NAME,
+    )
+
+    @Provides
+    @Singleton
+    @ApiBaseUrl
+    fun provideApiBaseUrl(): String = BuildConfig.API_BASE_URL
 }

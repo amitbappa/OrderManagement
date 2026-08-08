@@ -2,7 +2,6 @@ package com.thinking.orderapplication.di
 
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
-import com.thinking.orderapplication.BuildConfig
 import com.thinking.orderapplication.data.remote.api.AuthApi
 import com.thinking.orderapplication.data.remote.api.CartApi
 import com.thinking.orderapplication.data.remote.api.OrderApi
@@ -40,9 +39,10 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideRetrofit(
+        @ApiBaseUrl apiBaseUrl: String,
         okHttpClient: OkHttpClient,
         gson: Gson,
-    ): Retrofit = NetworkClientFactory.retrofit(BuildConfig.API_BASE_URL, okHttpClient, gson)
+    ): Retrofit = NetworkClientFactory.retrofit(apiBaseUrl, okHttpClient, gson)
 
     @Provides
     @Singleton

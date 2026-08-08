@@ -1,4 +1,8 @@
-plugins { alias(libs.plugins.android.library) }
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.hilt)
+    alias(libs.plugins.ksp)
+}
 android {
     namespace = "com.thinking.orderapplication.core.network"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
@@ -8,5 +12,6 @@ android {
 dependencies {
     api(project(":core-model")); implementation(project(":core-domain")); implementation(project(":core-auth"))
     api(libs.retrofit); implementation(libs.retrofit.converter.gson); api(libs.okhttp); implementation(libs.kotlinx.coroutines.android)
-    testImplementation(libs.junit); testImplementation(libs.mockwebserver); testImplementation(libs.kotlinx.coroutines.test)
+    implementation(libs.hilt.android); ksp(libs.hilt.compiler)
+    testImplementation(libs.junit); testImplementation(libs.mockwebserver); testImplementation(libs.kotlinx.coroutines.test); testImplementation(libs.mockk)
 }
