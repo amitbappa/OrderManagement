@@ -23,7 +23,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "OrderApplication"
-include(":app")
 include(":app-food")
 include(":app-market")
 include(":core-model")
