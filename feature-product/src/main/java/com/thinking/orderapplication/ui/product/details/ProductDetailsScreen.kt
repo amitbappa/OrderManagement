@@ -38,6 +38,7 @@ import com.thinking.orderapplication.ui.common.ErrorContent
 
 @Composable
 fun ProductDetailsRoute(
+    imageBaseUrl: String,
     onBack: () -> Unit,
     onViewCart: () -> Unit,
     onOpenWishlist: () -> Unit,
@@ -47,6 +48,7 @@ fun ProductDetailsRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     ProductDetailsScreen(
+        imageBaseUrl = imageBaseUrl,
         state = state,
         onBack = onBack,
         onRetry = viewModel::loadProduct,
@@ -64,6 +66,7 @@ fun ProductDetailsRoute(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProductDetailsScreen(
+    imageBaseUrl: String,
     state: ProductDetailsUiState,
     onBack: () -> Unit,
     onRetry: () -> Unit,
@@ -105,6 +108,7 @@ fun ProductDetailsScreen(
                 modifier = Modifier.padding(innerPadding),
             )
             state.product != null -> ProductContent(
+                imageBaseUrl = imageBaseUrl,
                 product = state.product,
                 quantity = state.quantity,
                 isAddingToCart = state.isAddingToCart,
@@ -128,6 +132,7 @@ fun ProductDetailsScreen(
 
 @Composable
 private fun ProductContent(
+    imageBaseUrl: String,
     product: Product,
     quantity: Int,
     isAddingToCart: Boolean,
@@ -157,7 +162,7 @@ private fun ProductContent(
     ) {
         CatalogImage(
             imageUrl = product.imageUrl,
-            baseUrl = com.thinking.orderapplication.BuildConfig.API_BASE_URL,
+            baseUrl = imageBaseUrl,
             contentDescription = product.name,
             modifier = Modifier.fillMaxWidth().height(220.dp),
         )

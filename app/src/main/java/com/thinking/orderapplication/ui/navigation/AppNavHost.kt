@@ -143,6 +143,7 @@ fun AppNavHost(
             ),
         ) {
             ProductDetailsRoute(
+                imageBaseUrl = BuildConfig.API_BASE_URL,
                 onBack = navController::popBackStack,
                 onViewCart = { navController.navigate(AppRoute.CART) },
                 onOpenWishlist = { navController.navigate(AppRoute.WISHLIST) },
