@@ -14,6 +14,7 @@ import com.thinking.orderapplication.data.remote.api.AddressApi
 import com.thinking.orderapplication.data.remote.api.PaymentApi
 import com.thinking.orderapplication.data.remote.api.StoreApi
 import com.thinking.orderapplication.data.remote.interceptor.AuthInterceptor
+import com.thinking.orderapplication.data.remote.NetworkClientFactory
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -34,20 +35,14 @@ object NetworkModule {
     @Singleton
     fun provideOkHttpClient(
         authInterceptor: AuthInterceptor,
-    ): OkHttpClient = OkHttpClient.Builder()
-        .addInterceptor(authInterceptor)
-        .build()
+    ): OkHttpClient = NetworkClientFactory.okHttp(authInterceptor)
 
     @Provides
     @Singleton
     fun provideRetrofit(
         okHttpClient: OkHttpClient,
         gson: Gson,
-    ): Retrofit = Retrofit.Builder()
-        .baseUrl(BuildConfig.API_BASE_URL)
-        .client(okHttpClient)
-        .addConverterFactory(GsonConverterFactory.create(gson))
-        .build()
+    ): Retrofit = NetworkClientFactory.retrofit(BuildConfig.API_BASE_URL, okHttpClient, gson)
 
     @Provides
     @Singleton

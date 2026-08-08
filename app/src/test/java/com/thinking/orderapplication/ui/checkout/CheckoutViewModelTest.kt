@@ -141,6 +141,7 @@ class CheckoutViewModelTest {
 
         assertEquals(cart(), viewModel.uiState.value.cart)
         assertEquals("Unable to reach the server.", viewModel.uiState.value.submissionError)
+        assertNull(viewModel.uiState.value.createdOrder)
         coVerify(exactly = 1) { cartRepository.getCart() }
     }
 

@@ -49,6 +49,22 @@ class CartRepositoryImpl @Inject constructor(
             cartApi.removeItem(cartItemId, channel)
         }
 
+    override suspend fun clearCart(): ApiResult<Cart> = try {
+        val response = cartApi.clearCart(channel)
+        if (response.isSuccessful) {
+            getCart()
+        } else {
+            ApiResult.Error(
+                parseError(response) ?: defaultMessage(response.code()),
+                response.code(),
+            )
+        }
+    } catch (_: IOException) {
+        ApiResult.Error("Unable to reach the server. Check your connection and try again.")
+    } catch (_: Exception) {
+        ApiResult.Error("Something went wrong. Please try again.")
+    }
+
     private suspend fun execute(
         request: suspend () -> Response<CartResponseDto>,
     ): ApiResult<Cart> {

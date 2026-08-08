@@ -8,4 +8,5 @@ interface CartRepository {
     suspend fun addToCart(productId: Long, quantity: Int, variantId: Long? = null): ApiResult<Cart>
     suspend fun updateQuantity(cartItemId: Long, quantity: Int): ApiResult<Cart>
     suspend fun removeItem(cartItemId: Long): ApiResult<Cart>
+    suspend fun clearCart(): ApiResult<Cart>
 }

@@ -9,4 +9,7 @@ data class CartUiState(
     val operationMessage: String? = null,
     val updatingItemId: Long? = null,
     val removingItemId: Long? = null,
+    val isClearConfirmationVisible: Boolean = false,
+    val isClearingCart: Boolean = false,
+    val clearCartErrorMessage: String? = null,
 )

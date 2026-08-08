@@ -32,10 +32,10 @@ class WishlistApiTest {
     @Test
     fun `get uses exact wishlist endpoint`() = runTest {
         server.enqueue(jsonResponse(WISHLIST_JSON))
-        val response = api.getWishlist()
+        val response = api.getWishlist("MARKET")
         val request = server.takeRequest()
         assertEquals("GET", request.method)
-        assertEquals("/api/wishlist", request.path)
+        assertEquals("/api/wishlist?channel=MARKET", request.path)
         assertEquals(5L, response.body()?.items?.single()?.productId)
     }
 
@@ -76,7 +76,8 @@ class WishlistApiTest {
                 "stock": 10,
                 "active": true,
                 "inStock": true,
-                "addedAt": "2026-07-30T16:30:00"
+                "addedAt": "2026-07-30T16:30:00",
+                "orderChannel": "MARKET"
               }],
               "totalItems": 1
             }

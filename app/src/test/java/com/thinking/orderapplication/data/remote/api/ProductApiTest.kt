@@ -50,11 +50,11 @@ class ProductApiTest {
         kotlinx.coroutines.test.runTest {
             server.enqueue(jsonResponse(PRODUCT_JSON))
 
-            val response = api.getProduct(10)
+            val response = api.getProduct(10, "MARKET")
             val request = server.takeRequest()
 
             assertEquals("GET", request.method)
-            assertEquals("/api/products/10", request.path)
+            assertEquals("/api/products/10?channel=MARKET", request.path)
             assertEquals(10L, response.body()?.id)
             assertTrue(response.body()?.active == true)
         }
@@ -64,10 +64,10 @@ class ProductApiTest {
         kotlinx.coroutines.test.runTest {
             server.enqueue(jsonResponse("""{"content":[$PRODUCT_JSON],"number":1,"size":20,"totalElements":21,"totalPages":2,"first":false,"last":true,"empty":false,"pageable":{"ignored":true},"sort":{"ignored":true}}"""))
 
-            val response = api.getStoreProducts(storeId = 3, categoryId = 8, page = 1)
+            val response = api.getStoreProducts(storeId = 3, channel = "MARKET", categoryId = 8, page = 1)
             val request = server.takeRequest()
 
-            assertEquals("/api/stores/3/products?categoryId=8&page=1&size=20", request.path)
+            assertEquals("/api/stores/3/products?channel=MARKET&categoryId=8&page=1&size=20", request.path)
             assertEquals(1, response.body()?.number)
             assertEquals(21L, response.body()?.totalElements)
             assertTrue(response.body()?.last == true)

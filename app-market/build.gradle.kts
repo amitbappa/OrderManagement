@@ -16,7 +16,7 @@ android {
         versionCode = 1
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "API_BASE_URL", "\"http://192.168.1.135:8080/\"")
+        buildConfigField("String", "API_BASE_URL", "\"http://192.168.1.186:8080/\"")
         buildConfigField("String", "ORDER_CHANNEL", "\"MARKET\"")
         buildConfigField("String", "APPLICATION_NAME", "\"Market Order\"")
     }
@@ -35,6 +35,10 @@ android {
 }
 
 dependencies {
+    implementation(project(":core-model"))
+    implementation(project(":core-auth"))
+    implementation(project(":core-network"))
+    implementation(project(":core-ui"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
@@ -58,5 +62,6 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.mockwebserver)
+    testImplementation(libs.mockk)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

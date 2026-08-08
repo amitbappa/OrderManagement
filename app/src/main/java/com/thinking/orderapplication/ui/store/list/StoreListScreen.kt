@@ -100,7 +100,7 @@ fun StoreListScreen(
 @Composable
 private fun StoreCard(store: Store, onClick: () -> Unit) {
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        CatalogImage(store.imageUrl, store.name, Modifier.fillMaxWidth().height(150.dp))
+        CatalogImage(store.imageUrl, com.thinking.orderapplication.BuildConfig.API_BASE_URL, store.name, Modifier.fillMaxWidth().height(150.dp))
         Column(Modifier.padding(16.dp)) {
             Text(store.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(store.type.displayLabel, style = MaterialTheme.typography.labelLarge)

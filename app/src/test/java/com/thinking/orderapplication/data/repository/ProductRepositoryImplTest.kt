@@ -3,6 +3,8 @@ package com.thinking.orderapplication.data.repository
 import com.google.gson.Gson
 import com.thinking.orderapplication.data.remote.api.ProductApi
 import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.config.FixedAppConfiguration
+import com.thinking.orderapplication.config.OrderChannel
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.SocketPolicy
@@ -117,6 +119,32 @@ class ProductRepositoryImplTest {
         assertEquals(1L, result.data.totalElements)
         assertTrue(result.data.last)
     }
+
+    @Test
+    fun `wrong and unresolved Product ownership is rejected`() = kotlinx.coroutines.test.runTest {
+        server.enqueue(jsonResponse(PRODUCT_JSON.replace("MARKET", "FOOD")))
+        assertEquals(404, (repository.getProduct(10) as ApiResult.Error).statusCode)
+        server.enqueue(jsonResponse(PRODUCT_JSON.replace(",\"orderChannel\": \"MARKET\"", "")))
+        assertEquals(404, (repository.getProduct(10) as ApiResult.Error).statusCode)
+    }
+
+    @Test
+    fun `food accepts food Product and rejects market Product`() = kotlinx.coroutines.test.runTest {
+        val food = ProductRepositoryImpl(api(), Gson(), FixedAppConfiguration(OrderChannel.FOOD, applicationName = "Food"))
+        server.enqueue(jsonResponse(PRODUCT_JSON.replace("MARKET", "FOOD")))
+        assertEquals(10L, (food.getProduct(10) as ApiResult.Success).data.id)
+        server.enqueue(jsonResponse(PRODUCT_JSON))
+        assertEquals(404, (food.getProduct(10) as ApiResult.Error).statusCode)
+    }
+
+    @Test
+    fun `wrong channel store catalog is rejected defensively`() = kotlinx.coroutines.test.runTest {
+        server.enqueue(jsonResponse("""{"content":[${PRODUCT_JSON.replace("MARKET", "FOOD")}],"number":0,"size":20,"totalElements":1,"totalPages":1,"first":true,"last":true,"empty":false}"""))
+        assertEquals(404, (repository.getStoreProducts(1) as ApiResult.Error).statusCode)
+    }
+
+    private fun api() = Retrofit.Builder().baseUrl(server.url("/"))
+        .addConverterFactory(GsonConverterFactory.create()).build().create(ProductApi::class.java)
 
     private fun jsonResponse(body: String): MockResponse = MockResponse()
         .setHeader("Content-Type", "application/json")

@@ -1,0 +1,47 @@
+package com.thinking.marketorder
+
+import androidx.lifecycle.SavedStateHandle
+import com.thinking.orderapplication.data.local.PaymentSessionStore
+import com.thinking.orderapplication.di.AppConfigurationModule
+import com.thinking.orderapplication.domain.repository.OrderRepository
+import com.thinking.orderapplication.domain.repository.PaymentRepository
+import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.ui.payment.PaymentViewModel
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+class MarketPaymentIsolationTest {
+    private val dispatcher = StandardTestDispatcher()
+    @Before fun setUp() { Dispatchers.setMain(dispatcher) }
+    @After fun tearDown() { Dispatchers.resetMain() }
+
+    @Test fun `Market rejects FOOD Order before Payment access`() = runTest(dispatcher) {
+        assertEquals(com.thinking.orderapplication.config.OrderChannel.MARKET, AppConfigurationModule.provideAppConfiguration().orderChannel)
+        val orders = mockk<OrderRepository>()
+        coEvery { orders.getOrderDetails(30) } returns ApiResult.Error("The order is not available.", 404)
+        val payments = mockk<PaymentRepository>(relaxed = true)
+        val store = mockk<PaymentSessionStore>(relaxed = true)
+
+        val vm = PaymentViewModel(SavedStateHandle(mapOf("orderId" to 30L)), payments, orders, store)
+        advanceUntilIdle()
+
+        assertNull(vm.state.value.payment)
+        assertEquals("This order is not available in this application.", vm.state.value.errorMessage)
+        coVerify(exactly = 0) { payments.getForOrder(any()) }
+        coVerify(exactly = 0) { payments.initialize(any()) }
+        coVerify(exactly = 0) { payments.process(any(), any()) }
+    }
+}

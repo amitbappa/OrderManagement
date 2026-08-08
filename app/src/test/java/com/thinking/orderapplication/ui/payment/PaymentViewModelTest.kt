@@ -20,6 +20,7 @@ class PaymentViewModelTest {
 
     @Before fun setUp() {
         Dispatchers.setMain(dispatcher)
+        coEvery { orders.getOrderDetails(30) } returns ApiResult.Success(order("CREATED"))
         coEvery { store.save(any(), any()) } just Runs
         coEvery { store.clear() } just Runs
     }
@@ -118,6 +119,25 @@ class PaymentViewModelTest {
         val vm = viewModel(); advanceUntilIdle(); vm.select(SandboxPaymentScenario.SANDBOX_SUCCESS)
         vm.process(); vm.process(); advanceUntilIdle()
         coVerify(exactly = 1) { payments.process(10, SandboxPaymentScenario.SANDBOX_SUCCESS) }
+    }
+
+    @Test fun `wrong channel Order is rejected before Payment access or mutation`() = runTest(dispatcher) {
+        coEvery { orders.getOrderDetails(30) } returns ApiResult.Error(
+            "This order is not available in this application.",
+            404,
+        )
+
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        Assert.assertNull(vm.state.value.payment)
+        Assert.assertEquals(
+            "This order is not available in this application.",
+            vm.state.value.errorMessage,
+        )
+        coVerify(exactly = 0) { payments.getForOrder(any()) }
+        coVerify(exactly = 0) { payments.initialize(any()) }
+        coVerify(exactly = 0) { payments.process(any(), any()) }
     }
 
     private fun viewModel() = PaymentViewModel(SavedStateHandle(mapOf("orderId" to 30L)), payments, orders, store)

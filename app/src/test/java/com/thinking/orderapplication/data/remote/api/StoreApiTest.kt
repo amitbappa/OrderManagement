@@ -26,8 +26,8 @@ class StoreApiTest {
         server.enqueue(json("[]"))
         assertEquals("Market", api.getStores("MARKET").body()?.single()?.name)
         assertEquals("/api/stores?channel=MARKET", server.takeRequest().path)
-        api.getCategories(7)
-        assertEquals("/api/stores/7/categories", server.takeRequest().path)
+        api.getCategories(7, "MARKET")
+        assertEquals("/api/stores/7/categories?channel=MARKET", server.takeRequest().path)
     }
 
     private fun json(body: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(body)

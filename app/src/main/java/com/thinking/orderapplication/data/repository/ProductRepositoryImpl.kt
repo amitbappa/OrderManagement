@@ -30,8 +30,8 @@ class ProductRepositoryImpl @Inject constructor(
 
     override suspend fun getProduct(id: Long): ApiResult<Product> =
         safeApiCall(
-            request = { productApi.getProduct(id) },
-            transform = { it.toDomain() },
+            request = { productApi.getProduct(id, appConfiguration.orderChannel.backendValue) },
+            transform = { dto -> dto.toDomain().requireCurrentChannel() },
         )
 
     override suspend fun getStoreProducts(
@@ -40,8 +40,14 @@ class ProductRepositoryImpl @Inject constructor(
         page: Int,
         size: Int,
     ): ApiResult<ProductPage> = safeApiCall(
-        request = { productApi.getStoreProducts(storeId, categoryId, page, size) },
-        transform = { it.toDomain() },
+        request = { productApi.getStoreProducts(storeId, appConfiguration.orderChannel.backendValue, categoryId, page, size) },
+        transform = { dto ->
+            dto.toDomain().also { result ->
+                if (result.products.any { it.orderChannel != appConfiguration.orderChannel }) {
+                    throw ChannelMismatchException()
+                }
+            }
+        },
     )
 
     private suspend fun <T, R> safeApiCall(
@@ -61,6 +67,8 @@ class ProductRepositoryImpl @Inject constructor(
                     statusCode = response.code(),
                 )
             }
+        } catch (_: ChannelMismatchException) {
+            ApiResult.Error("Product not found.", 404)
         } catch (_: IOException) {
             ApiResult.Error("Unable to reach the server. Check your connection and try again.")
         } catch (_: Exception) {
@@ -79,4 +87,11 @@ class ProductRepositoryImpl @Inject constructor(
         404 -> "Product not found."
         else -> "The server could not complete the request."
     }
+
+    private fun Product.requireCurrentChannel(): Product {
+        if (orderChannel != appConfiguration.orderChannel) throw ChannelMismatchException()
+        return this
+    }
+
+    private class ChannelMismatchException : RuntimeException()
 }
