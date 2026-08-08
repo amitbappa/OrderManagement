@@ -26,13 +26,20 @@ class AuthInterceptor @Inject constructor(
                 .header(AUTHORIZATION, "$BEARER_PREFIX$token")
                 .build()
         }
-        return chain.proceed(authenticatedRequest)
+        val response = chain.proceed(authenticatedRequest)
+        if (!isPublicAuthRequest && !isPublicProductRequest && !token.isNullOrBlank() &&
+            response.code == HTTP_UNAUTHORIZED
+        ) {
+            runBlocking { tokenManager.clearToken() }
+        }
+        return response
     }
 
     private companion object {
         const val AUTHORIZATION = "Authorization"
         const val BEARER_PREFIX = "Bearer "
         const val GET = "GET"
+        const val HTTP_UNAUTHORIZED = 401
         const val PRODUCTS_PATH = "/api/products"
         val PUBLIC_AUTH_PATHS = setOf("/api/users", "/api/auth/login")
     }

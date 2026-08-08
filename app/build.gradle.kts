@@ -59,6 +59,7 @@ dependencies {
     implementation(project(":feature-address"))
     implementation(project(":feature-orders"))
     implementation(project(":feature-profile"))
+    implementation(project(":feature-auth"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)

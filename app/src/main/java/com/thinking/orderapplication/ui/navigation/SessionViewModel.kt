@@ -2,7 +2,7 @@ package com.thinking.orderapplication.ui.navigation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.thinking.orderapplication.data.local.TokenManager
+import com.thinking.orderapplication.data.local.TokenStorage
 import com.thinking.orderapplication.domain.repository.AuthRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -14,10 +14,10 @@ import javax.inject.Inject
 
 @HiltViewModel
 class SessionViewModel @Inject constructor(
-    tokenManager: TokenManager,
+    tokenStorage: TokenStorage,
     private val authRepository: AuthRepository,
 ) : ViewModel() {
-    val sessionState: StateFlow<SessionState> = tokenManager.token
+    val sessionState: StateFlow<SessionState> = tokenStorage.token
         .map { token ->
             if (token.isNullOrBlank()) SessionState.SignedOut else SessionState.SignedIn
         }

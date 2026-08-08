@@ -30,6 +30,13 @@ class LoginViewModelTest {
     }
 
     @Test
+    fun `initial state is signed out and idle`() {
+        assertFalse(viewModel.uiState.value.isAuthenticated)
+        assertFalse(viewModel.uiState.value.isLoading)
+        assertEquals(null, viewModel.uiState.value.errorMessage)
+    }
+
+    @Test
     fun `invalid fields do not call repository`() = runTest {
         viewModel.onEmailChanged("not-an-email")
         viewModel.login()
@@ -65,5 +72,6 @@ class LoginViewModelTest {
 
         assertEquals("Something went wrong", viewModel.uiState.value.errorMessage)
         assertFalse(viewModel.uiState.value.isLoading)
+        assertFalse(viewModel.uiState.value.isAuthenticated)
     }
 }

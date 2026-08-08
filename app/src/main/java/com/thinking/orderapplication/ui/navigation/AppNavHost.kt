@@ -57,7 +57,7 @@ fun AppNavHost(
     val recoverOrderId by paymentRecoveryViewModel.orderId.collectAsStateWithLifecycle()
 
     LaunchedEffect(authenticated) {
-        val destination = if (authenticated) AppRoute.STORES else AppRoute.LOGIN
+        val destination = sessionState.rootDestination()
         navController.navigate(destination) {
             popUpTo(navController.graph.findStartDestination().id) {
                 inclusive = true
@@ -76,7 +76,7 @@ fun AppNavHost(
 
     NavHost(
         navController = navController,
-        startDestination = if (authenticated) AppRoute.STORES else AppRoute.LOGIN,
+        startDestination = sessionState.rootDestination(),
     ) {
         composable(AppRoute.LOGIN) {
             LoginRoute(
@@ -270,4 +270,9 @@ fun AppNavHost(
             )
         }
     }
+}
+
+internal fun SessionState.rootDestination(): String = when (this) {
+    SessionState.SignedIn -> AppRoute.STORES
+    SessionState.Loading, SessionState.SignedOut -> AppRoute.LOGIN
 }
