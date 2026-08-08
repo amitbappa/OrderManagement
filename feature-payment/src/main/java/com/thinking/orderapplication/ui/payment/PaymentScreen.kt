@@ -88,4 +88,4 @@ internal fun paymentStatusLabel(status: PaymentStatus): String = when (status) {
     PaymentStatus.FAILED -> "Test payment failed"
 }
 
-internal fun isSandboxPaymentFlowAvailable(isDebugBuild: Boolean): Boolean = isDebugBuild
+fun isSandboxPaymentFlowAvailable(isDebugBuild: Boolean): Boolean = isDebugBuild
