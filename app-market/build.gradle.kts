@@ -1,10 +1,13 @@
 import java.util.Properties
+import com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.hilt)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.google.services)
+    alias(libs.plugins.firebase.crashlytics)
 }
 
 val devSigningPropertiesFile = rootProject.file("dev-signing.properties")
@@ -30,6 +33,12 @@ val debugApiBaseUrl = providers.environmentVariable("ORDER_DEBUG_API_BASE_URL")
 val releaseApiBaseUrl = providers.environmentVariable("ORDER_API_BASE_URL")
     .orElse(providers.gradleProperty("ORDER_API_BASE_URL"))
     .orElse("https://beam-consists-practitioners-diagnosis.trycloudflare.com/")
+    .get()
+val crashlyticsMappingUploadEnabled = providers
+    .environmentVariable("CRASHLYTICS_MAPPING_UPLOAD_ENABLED")
+    .orElse(providers.gradleProperty("CRASHLYTICS_MAPPING_UPLOAD_ENABLED"))
+    .map(String::toBooleanStrict)
+    .orElse(false)
     .get()
 require(debugApiBaseUrl.endsWith('/')) { "ORDER_DEBUG_API_BASE_URL must end with '/'" }
 require(releaseApiBaseUrl.startsWith("https://") && releaseApiBaseUrl.endsWith('/')) {
@@ -66,6 +75,10 @@ android {
         debug {
             buildConfigField("String", "API_BASE_URL", buildConfigString(debugApiBaseUrl))
             manifestPlaceholders["usesCleartextTraffic"] = true
+            manifestPlaceholders["crashlyticsCollectionEnabled"] = false
+            configure<CrashlyticsExtension> {
+                mappingFileUploadEnabled = false
+            }
         }
         release {
             isMinifyEnabled = true
@@ -76,6 +89,10 @@ android {
             )
             buildConfigField("String", "API_BASE_URL", buildConfigString(releaseApiBaseUrl))
             manifestPlaceholders["usesCleartextTraffic"] = false
+            manifestPlaceholders["crashlyticsCollectionEnabled"] = true
+            configure<CrashlyticsExtension> {
+                mappingFileUploadEnabled = crashlyticsMappingUploadEnabled
+            }
             devReleaseSigning?.let { signingConfig = it }
         }
     }
@@ -88,6 +105,8 @@ android {
 }
 
 dependencies {
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.crashlytics)
     implementation(project(":core-model"))
     implementation(project(":core-domain"))
     implementation(project(":core-auth"))

@@ -106,4 +106,23 @@ if rg -n '(MutableStateFlow|mutableStateOf|var)\s*(<OrderChannel>|[^\n=]*OrderCh
 fi
 pass 'J — FOOD/MARKET channel identity is structurally immutable'
 
+# Guard K: Firebase configuration and SDK ownership stays at application targets.
+if rg -n 'firebase-(crashlytics|bom)|com\.google\.(firebase\.crashlytics|gms\.google-services)' \
+    core-*/build.gradle.kts feature-*/build.gradle.kts app-navigation/build.gradle.kts >/dev/null; then
+    fail 'Firebase/Crashlytics dependency or plugin escaped the application targets'
+fi
+for module in app-food app-market; do
+    rg -q 'alias\(libs\.plugins\.google\.services\)' "$module/build.gradle.kts" ||
+        fail "$module does not apply Google Services"
+    rg -q 'alias\(libs\.plugins\.firebase\.crashlytics\)' "$module/build.gradle.kts" ||
+        fail "$module does not apply Crashlytics"
+    rg -q 'implementation\(libs\.firebase\.crashlytics\)' "$module/build.gradle.kts" ||
+        fail "$module does not own the Crashlytics SDK"
+    rg -q 'manifestPlaceholders\["crashlyticsCollectionEnabled"\] = false' "$module/build.gradle.kts" ||
+        fail "$module debug Crashlytics collection is not disabled"
+    rg -q 'manifestPlaceholders\["crashlyticsCollectionEnabled"\] = true' "$module/build.gradle.kts" ||
+        fail "$module release Crashlytics collection is not enabled"
+done
+pass 'K — Crashlytics is application-owned with debug collection disabled'
+
 printf 'ARCHITECTURE GUARDS: PASS\n'
