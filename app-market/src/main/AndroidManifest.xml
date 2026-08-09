@@ -9,7 +9,7 @@
         android:roundIcon="@drawable/ic_market_launcher"
         android:supportsRtl="true"
         android:theme="@style/Theme.MarketOrder"
-        android:usesCleartextTraffic="true">
+        android:usesCleartextTraffic="${usesCleartextTraffic}">
         <activity
             android:name="com.thinking.marketorder.MarketMainActivity"
             android:exported="true"

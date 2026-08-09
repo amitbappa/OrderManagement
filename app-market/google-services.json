@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "139638082032",
+    "project_id": "order-7b33b",
+    "storage_bucket": "order-7b33b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:139638082032:android:a4644282994a94187bf535",
+        "android_client_info": {
+          "package_name": "com.thinking.foodorder"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCVa35c6DoxrRFyN8VR-MlmHCKKh3Fho0s"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:139638082032:android:454a872c16c8df9e7bf535",
+        "android_client_info": {
+          "package_name": "com.thinking.marketorder"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCVa35c6DoxrRFyN8VR-MlmHCKKh3Fho0s"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

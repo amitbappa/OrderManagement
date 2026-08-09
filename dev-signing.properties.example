@@ -1,0 +1,4 @@
+storeFile=/absolute/path/to/development-keystore.jks
+storePassword=CHANGE_ME
+keyAlias=thinking-order-dev
+keyPassword=CHANGE_ME

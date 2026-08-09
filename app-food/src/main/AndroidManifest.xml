@@ -9,7 +9,7 @@
         android:roundIcon="@drawable/ic_food_launcher"
         android:supportsRtl="true"
         android:theme="@style/Theme.FoodOrder"
-        android:usesCleartextTraffic="true">
+        android:usesCleartextTraffic="${usesCleartextTraffic}">
         <activity
             android:name="com.thinking.foodorder.FoodMainActivity"
             android:exported="true"

@@ -105,6 +105,9 @@ if [[ "$MODE" == "full" ]]; then
     run ./gradlew :app-market:assembleDebug
     run ./gradlew :app-market:assembleRelease
 
+    section "Release R8 DTO Verification"
+    run "$SCRIPT_DIR/verify-release-r8.sh"
+
     section "Target Tests and Lint After Clean"
     run ./gradlew :app-food:testDebugUnitTest :app-food:lintDebug
     run ./gradlew :app-market:testDebugUnitTest :app-market:lintDebug
@@ -127,11 +130,21 @@ git status --short
 if [[ "$MODE" == "full" ]]; then
     CURRENT_PHASE="APK verification"
     section "$CURRENT_PHASE"
+    find_release_apk() {
+        local module="$1"
+        local matches=()
+        mapfile -t matches < <(find "$module/build/outputs/apk/release" -maxdepth 1 -type f -name '*.apk' -print | sort)
+        [[ ${#matches[@]} -eq 1 ]] || {
+            printf 'Expected exactly one %s release APK, found %s\n' "$module" "${#matches[@]}" >&2
+            return 1
+        }
+        printf '%s' "${matches[0]}"
+    }
     apks=(
         app-food/build/outputs/apk/debug/app-food-debug.apk
-        app-food/build/outputs/apk/release/app-food-release-unsigned.apk
+        "$(find_release_apk app-food)"
         app-market/build/outputs/apk/debug/app-market-debug.apk
-        app-market/build/outputs/apk/release/app-market-release-unsigned.apk
+        "$(find_release_apk app-market)"
     )
     for apk in "${apks[@]}"; do
         [[ -f "$apk" ]] || { printf 'Missing APK: %s\n' "$apk" >&2; exit 1; }

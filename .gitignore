@@ -26,6 +26,12 @@ local.properties
 
 # Local machine configuration
 local.properties
+dev-signing.properties
+*.jks
+*.keystore
+.env
+.env.*
+!.env.example
 
 # Android build outputs
 *.apk
