@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.thinking.orderapplication.domain.repository.CartRepository
 import com.thinking.orderapplication.domain.repository.WishlistRepository
+import com.thinking.orderapplication.domain.model.WishlistItem
 import com.thinking.orderapplication.domain.common.ApiResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -86,18 +87,23 @@ class WishlistViewModel @Inject constructor(
         }
     }
 
-    fun addToCart(productId: Long) {
+    fun addToCart(item: WishlistItem) {
         val state = _uiState.value
         if (state.addingToCartProductId != null) return
+        if (!item.active || !item.available || !item.inStock) return
         _uiState.update {
             it.copy(
-                addingToCartProductId = productId,
+                addingToCartProductId = item.productId,
                 errorMessage = null,
                 successMessage = null,
             )
         }
         viewModelScope.launch {
-            when (val result = cartRepository.addToCart(productId, INITIAL_QUANTITY)) {
+            when (val result = cartRepository.addToCart(
+                item.productId,
+                INITIAL_QUANTITY,
+                item.selectedVariantId,
+            )) {
                 is ApiResult.Success -> _uiState.update {
                     it.copy(
                         addingToCartProductId = null,

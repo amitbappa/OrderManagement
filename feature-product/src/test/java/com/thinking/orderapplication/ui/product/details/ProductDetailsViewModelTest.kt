@@ -145,6 +145,40 @@ class ProductDetailsViewModelTest {
     }
 
     @Test
+    fun `wishlist navigation initial variant selects exact Large variant`() = runTest {
+        val pizza = product().copy(
+            defaultVariantId = 20,
+            variants = listOf(
+                variant(20, "Medium", "249.00", 50, true),
+                variant(21, "Large", "349.00", 35, false),
+            ),
+        )
+        coEvery { repository.getProduct(10) } returns ApiResult.Success(pizza)
+
+        val viewModel = createViewModel(initialVariantId = 21)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(21L, viewModel.uiState.value.selectedVariantId)
+    }
+
+    @Test
+    fun `no variant sentinel resolves to default variant`() = runTest {
+        coEvery { repository.getProduct(10) } returns ApiResult.Success(
+            product().copy(
+                defaultVariantId = 20,
+                variants = listOf(
+                    variant(20, "Medium", "249.00", 50, true),
+                    variant(21, "Large", "349.00", 35, false),
+                ),
+            ),
+        )
+        val viewModel = createViewModel(initialVariantId = -1L)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(20L, viewModel.uiState.value.selectedVariantId)
+    }
+
+    @Test
     fun `selected variant stock limits quantity and mixed store conflict offers cart`() = runTest {
         coEvery { repository.getProduct(10) } returns ApiResult.Success(
             product().copy(defaultVariantId = 20, variants = listOf(variant(20, "Pack", "5.00", 1, true))),
@@ -212,9 +246,12 @@ class ProductDetailsViewModelTest {
         coVerify(exactly = 0) { cartRepository.addToCart(any(), any(), any()) }
     }
 
-    private fun createViewModel() = ProductDetailsViewModel(
+    private fun createViewModel(initialVariantId: Long? = null) = ProductDetailsViewModel(
         savedStateHandle = SavedStateHandle(
-            mapOf(ProductDetailsViewModel.PRODUCT_ID_KEY to 10L),
+            mapOf(
+                ProductDetailsViewModel.PRODUCT_ID_KEY to 10L,
+                ProductDetailsViewModel.INITIAL_VARIANT_ID_KEY to initialVariantId,
+            ),
         ),
         productRepository = repository,
         cartRepository = cartRepository,

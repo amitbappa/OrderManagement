@@ -58,8 +58,14 @@ class WishlistRepositoryImplTest {
     @Test
     fun `successful add updates state and failed mutation preserves it`() = runTest {
         server.enqueue(jsonResponse(WISHLIST_JSON))
-        val added = repository.addProduct(5) as ApiResult.Success
+        val added = repository.addProduct(5, 12) as ApiResult.Success
         assertEquals(added.data, repository.wishlist.value)
+        val request = server.takeRequest()
+        assertEquals("/api/wishlist/products/5?channel=MARKET", request.path)
+        assertEquals(true, request.body.readUtf8().contains("\"variantId\":12"))
+        assertEquals(12L, added.data.items.single().selectedVariantId)
+        assertEquals("Large", added.data.items.single().selectedVariantName)
+        assertEquals(java.math.BigDecimal("725.00"), added.data.items.single().price)
 
         server.enqueue(errorResponse(500, "Unable to update wishlist"))
         val error = repository.removeProduct(5) as ApiResult.Error
@@ -91,7 +97,7 @@ class WishlistRepositoryImplTest {
             Triple(401, "Unauthorized", 401),
         ).forEach { (status, message, expected) ->
             server.enqueue(errorResponse(status, message))
-            val error = repository.addProduct(5) as ApiResult.Error
+            val error = repository.addProduct(5, null) as ApiResult.Error
             assertEquals(expected, error.statusCode)
             assertEquals(message, error.message)
         }
@@ -160,12 +166,15 @@ class WishlistRepositoryImplTest {
               "items": [{
                 "wishlistItemId": 4,
                 "productId": 5,
+                "selectedVariantId": 12,
+                "selectedVariantName": "Large",
                 "productName": "Laptop",
                 "description": "16GB RAM laptop",
-                "price": 55000.00,
-                "stock": 10,
+                "price": 725.00,
+                "stock": 0,
                 "active": true,
-                "inStock": true,
+                "inStock": false,
+                "available": false,
                 "addedAt": "2026-07-30T16:30:00",
                 "orderChannel": "MARKET"
               }],

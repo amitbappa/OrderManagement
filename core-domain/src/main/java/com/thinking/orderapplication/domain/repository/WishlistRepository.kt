@@ -8,6 +8,6 @@ interface WishlistRepository {
     val wishlist: StateFlow<Wishlist?>
 
     suspend fun getWishlist(): ApiResult<Wishlist>
-    suspend fun addProduct(productId: Long): ApiResult<Wishlist>
+    suspend fun addProduct(productId: Long, variantId: Long? = null): ApiResult<Wishlist>
     suspend fun removeProduct(productId: Long): ApiResult<Wishlist>
 }

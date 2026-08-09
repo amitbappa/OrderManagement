@@ -25,6 +25,7 @@ fun WishlistItemCard(
     onAddToCart: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val presentation = item.presentation()
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -32,20 +33,19 @@ fun WishlistItemCard(
     ) {
         Column(Modifier.padding(16.dp)) {
             Text(item.productName, style = MaterialTheme.typography.titleLarge)
+            presentation.variantName?.let {
+                Text("Variant: $it", modifier = Modifier.padding(top = 6.dp))
+            }
             item.description?.takeIf(String::isNotBlank)?.let {
                 Text(it, modifier = Modifier.padding(top = 6.dp))
             }
             Text(
-                "Price: ${item.price.toPlainString()}",
+                "Price: ${presentation.price.toPlainString()}",
                 modifier = Modifier.padding(top = 10.dp),
             )
             Text(
-                text = when {
-                    !item.active -> "Unavailable"
-                    item.inStock -> "In stock: ${item.stock}"
-                    else -> "Out of stock"
-                },
-                color = if (item.active && item.inStock) {
+                text = presentation.availabilityText,
+                color = if (presentation.canAddToCart) {
                     MaterialTheme.colorScheme.primary
                 } else {
                     MaterialTheme.colorScheme.error
@@ -55,7 +55,7 @@ fun WishlistItemCard(
             Row(Modifier.padding(top = 10.dp)) {
                 Button(
                     onClick = onAddToCart,
-                    enabled = item.active && item.inStock && !isAddingToCart && !isRemoving,
+                    enabled = presentation.canAddToCart && !isAddingToCart && !isRemoving,
                 ) {
                     Text(if (isAddingToCart) "Adding…" else "Add to cart")
                 }
@@ -68,4 +68,25 @@ fun WishlistItemCard(
             }
         }
     }
+}
+
+internal data class WishlistItemPresentation(
+    val variantName: String?,
+    val price: java.math.BigDecimal,
+    val availabilityText: String,
+    val canAddToCart: Boolean,
+)
+
+internal fun WishlistItem.presentation(): WishlistItemPresentation {
+    val canAddToCart = active && available && inStock
+    return WishlistItemPresentation(
+        variantName = selectedVariantName,
+        price = price,
+        availabilityText = when {
+            !active || !available -> "Unavailable"
+            inStock -> "In stock: $stock"
+            else -> "Out of stock"
+        },
+        canAddToCart = canAddToCart,
+    )
 }

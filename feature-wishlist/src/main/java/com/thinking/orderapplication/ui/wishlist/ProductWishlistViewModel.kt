@@ -56,7 +56,7 @@ class ProductWishlistViewModel @Inject constructor(
         }
     }
 
-    fun toggle() {
+    fun toggle(selectedVariantId: Long?) {
         val state = _uiState.value
         if (state.isUpdating || state.isLoading) return
         _uiState.update {
@@ -66,7 +66,7 @@ class ProductWishlistViewModel @Inject constructor(
             val result = if (state.isWishlisted) {
                 repository.removeProduct(productId)
             } else {
-                repository.addProduct(productId)
+                repository.addProduct(productId, selectedVariantId)
             }
             when (result) {
                 is ApiResult.Success -> _uiState.update {

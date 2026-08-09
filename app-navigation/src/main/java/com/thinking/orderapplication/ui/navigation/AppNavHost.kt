@@ -136,19 +136,18 @@ fun AppNavHost(
         }
         composable(
             route = AppRoute.PRODUCT_DETAILS,
-            arguments = listOf(
-                navArgument(AppRoute.PRODUCT_ID_ARGUMENT) {
-                    type = NavType.LongType
-                },
-            ),
+            arguments = AppRoute.productDetailsArguments(),
         ) {
             ProductDetailsRoute(
                 imageBaseUrl = config.apiBaseUrl,
                 onBack = navController::popBackStack,
                 onViewCart = { navController.navigate(AppRoute.CART) },
                 onOpenWishlist = { navController.navigate(AppRoute.WISHLIST) },
-                wishlistContent = { onOpenWishlist ->
-                    WishlistButtonRoute(onOpenWishlist = onOpenWishlist)
+                wishlistContent = { selectedVariantId, onOpenWishlist ->
+                    WishlistButtonRoute(
+                        selectedVariantId = selectedVariantId,
+                        onOpenWishlist = onOpenWishlist,
+                    )
                 },
                 reviewsContent = { ReviewsSectionRoute() },
             )
@@ -245,8 +244,8 @@ fun AppNavHost(
                         launchSingleTop = true
                     }
                 },
-                onProductClick = { productId ->
-                    navController.navigate(AppRoute.productDetails(productId))
+                onProductClick = { productId, selectedVariantId ->
+                    navController.navigate(AppRoute.productDetails(productId, selectedVariantId))
                 },
                 onViewCart = { navController.navigate(AppRoute.CART) },
             )

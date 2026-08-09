@@ -16,15 +16,18 @@ class WishlistMapperTest {
             2,
             listOf(
                 WishlistItemResponseDto(
-                    4,
-                    5,
-                    "Laptop",
-                    null,
-                    BigDecimal("55000.00"),
-                    0,
-                    true,
-                    false,
-                    null,
+                    wishlistItemId = 4,
+                    productId = 5,
+                    productName = "Laptop",
+                    description = null,
+                    price = BigDecimal("725.00"),
+                    stock = 0,
+                    active = true,
+                    inStock = false,
+                    addedAt = null,
+                    selectedVariantId = 12,
+                    selectedVariantName = "Large",
+                    available = false,
                 ),
             ),
             1,
@@ -32,9 +35,12 @@ class WishlistMapperTest {
 
         assertEquals(4L, wishlist.items.single().id)
         assertEquals(5L, wishlist.items.single().productId)
-        assertEquals(BigDecimal("55000.00"), wishlist.items.single().price)
+        assertEquals(BigDecimal("725.00"), wishlist.items.single().price)
         assertEquals(0, wishlist.items.single().stock)
         assertEquals(false, wishlist.items.single().inStock)
+        assertEquals(12L, wishlist.items.single().selectedVariantId)
+        assertEquals("Large", wishlist.items.single().selectedVariantName)
+        assertEquals(false, wishlist.items.single().available)
         assertNull(wishlist.items.single().description)
         assertTrue(wishlist.contains(5))
     }

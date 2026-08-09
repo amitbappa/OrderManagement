@@ -27,7 +27,7 @@ import com.thinking.orderapplication.ui.common.ErrorContent
 fun WishlistRoute(
     onBack: () -> Unit,
     onContinueShopping: () -> Unit,
-    onProductClick: (Long) -> Unit,
+    onProductClick: (Long, Long?) -> Unit,
     onViewCart: () -> Unit,
     viewModel: WishlistViewModel = hiltViewModel(),
 ) {
@@ -51,12 +51,12 @@ fun WishlistScreen(
     state: WishlistUiState,
     onBack: () -> Unit,
     onContinueShopping: () -> Unit,
-    onProductClick: (Long) -> Unit,
+    onProductClick: (Long, Long?) -> Unit,
     onViewCart: () -> Unit,
     onRetry: () -> Unit,
     onRefresh: () -> Unit,
     onRemove: (Long) -> Unit,
-    onAddToCart: (Long) -> Unit,
+    onAddToCart: (com.thinking.orderapplication.domain.model.WishlistItem) -> Unit,
 ) {
     Scaffold(
         topBar = {
@@ -122,9 +122,9 @@ fun WishlistScreen(
                         item = item,
                         isRemoving = state.removingProductId == item.productId,
                         isAddingToCart = state.addingToCartProductId == item.productId,
-                        onOpenProduct = { onProductClick(item.productId) },
+                        onOpenProduct = { onProductClick(item.productId, item.selectedVariantId) },
                         onRemove = { onRemove(item.productId) },
-                        onAddToCart = { onAddToCart(item.productId) },
+                        onAddToCart = { onAddToCart(item) },
                     )
                 }
             }

@@ -105,12 +105,12 @@ class WishlistViewModelTest {
     fun `duplicate add error is represented by product wishlist state`() = runTest {
         every { repository.wishlist } returns sharedState
         coEvery { repository.getWishlist() } returns ApiResult.Success(emptyWishlist())
-        coEvery { repository.addProduct(5) } returns
+        coEvery { repository.addProduct(5, null) } returns
             ApiResult.Error("Product is already in the wishlist", 409)
         val viewModel = ProductWishlistViewModel(savedState(), repository)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
-        viewModel.toggle()
+        viewModel.toggle(null)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
         assertEquals(
@@ -123,15 +123,31 @@ class WishlistViewModelTest {
     fun `product wishlist add uses its saved Product ID`() = runTest {
         every { repository.wishlist } returns sharedState
         coEvery { repository.getWishlist() } returns ApiResult.Success(emptyWishlist())
-        coEvery { repository.addProduct(5) } returns ApiResult.Success(wishlist())
+        coEvery { repository.addProduct(5, null) } returns ApiResult.Success(wishlist())
         val viewModel = ProductWishlistViewModel(savedState(), repository)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
-        viewModel.toggle()
+        viewModel.toggle(null)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
         assertTrue(viewModel.uiState.value.isWishlisted)
-        coVerify(exactly = 1) { repository.addProduct(5) }
+        coVerify(exactly = 1) { repository.addProduct(5, null) }
+    }
+
+    @Test
+    fun `product wishlist add forwards selected Large variant ID`() = runTest {
+        every { repository.wishlist } returns sharedState
+        coEvery { repository.getWishlist() } returns ApiResult.Success(emptyWishlist())
+        coEvery { repository.addProduct(5, 12) } returns ApiResult.Success(
+            wishlist(selectedVariantId = 12, selectedVariantName = "Large"),
+        )
+        val viewModel = ProductWishlistViewModel(savedState(), repository)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.toggle(12)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        coVerify(exactly = 1) { repository.addProduct(5, 12) }
     }
 
     @Test
@@ -139,17 +155,17 @@ class WishlistViewModelTest {
         every { repository.wishlist } returns sharedState
         coEvery { repository.getWishlist() } returns ApiResult.Success(emptyWishlist())
         val release = CompletableDeferred<Unit>()
-        coEvery { repository.addProduct(5) } coAnswers {
+        coEvery { repository.addProduct(5, null) } coAnswers {
             release.await()
             ApiResult.Success(wishlist())
         }
         val viewModel = ProductWishlistViewModel(savedState(), repository)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
-        viewModel.toggle()
-        viewModel.toggle()
+        viewModel.toggle(null)
+        viewModel.toggle(null)
         runCurrent()
-        coVerify(exactly = 1) { repository.addProduct(5) }
+        coVerify(exactly = 1) { repository.addProduct(5, null) }
 
         release.complete(Unit)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
@@ -164,7 +180,7 @@ class WishlistViewModelTest {
         val viewModel = ProductWishlistViewModel(savedState(), repository)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
-        viewModel.toggle()
+        viewModel.toggle(null)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
         assertFalse(viewModel.uiState.value.isWishlisted)
@@ -179,7 +195,7 @@ class WishlistViewModelTest {
         val viewModel = ProductWishlistViewModel(savedState(), repository)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
-        viewModel.toggle()
+        viewModel.toggle(null)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
         assertTrue(viewModel.uiState.value.isWishlisted)
@@ -206,19 +222,20 @@ class WishlistViewModelTest {
     @Test
     fun `add to cart reuses cart repository with quantity one and keeps wishlist`() = runTest {
         every { repository.wishlist } returns sharedState
-        coEvery { repository.getWishlist() } returns ApiResult.Success(wishlist())
-        coEvery { cartRepository.addToCart(5, 1) } returns ApiResult.Success(
+        val selectedWishlist = wishlist(selectedVariantId = 12, selectedVariantName = "Large")
+        coEvery { repository.getWishlist() } returns ApiResult.Success(selectedWishlist)
+        coEvery { cartRepository.addToCart(5, 1, 12) } returns ApiResult.Success(
             Cart(null, emptyList(), BigDecimal("55000.00")),
         )
         val viewModel = WishlistViewModel(repository, cartRepository)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
-        viewModel.addToCart(5)
+        viewModel.addToCart(selectedWishlist.items.single())
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
         assertEquals("Added to cart.", viewModel.uiState.value.successMessage)
         assertEquals(1, viewModel.uiState.value.wishlist?.items?.size)
-        coVerify(exactly = 1) { cartRepository.addToCart(5, 1) }
+        coVerify(exactly = 1) { cartRepository.addToCart(5, 1, 12) }
         coVerify(exactly = 0) { repository.removeProduct(any()) }
     }
 
@@ -226,7 +243,30 @@ class WishlistViewModelTest {
         mapOf(ProductWishlistViewModel.PRODUCT_ID_KEY to 5L),
     )
 
-    private fun wishlist() = Wishlist(
+    @Test
+    fun `out of stock selected variant does not call cart`() = runTest {
+        val unavailable = wishlist(
+            selectedVariantId = 13,
+            selectedVariantName = "Extra Large",
+            stock = 0,
+            inStock = false,
+        )
+        every { repository.wishlist } returns sharedState
+        coEvery { repository.getWishlist() } returns ApiResult.Success(unavailable)
+        val viewModel = WishlistViewModel(repository, cartRepository)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.addToCart(unavailable.items.single())
+
+        coVerify(exactly = 0) { cartRepository.addToCart(any(), any(), any()) }
+    }
+
+    private fun wishlist(
+        selectedVariantId: Long? = null,
+        selectedVariantName: String? = null,
+        stock: Int = 10,
+        inStock: Boolean = true,
+    ) = Wishlist(
         1,
         2,
         listOf(
@@ -236,10 +276,12 @@ class WishlistViewModelTest {
                 "Laptop",
                 "16GB RAM laptop",
                 BigDecimal("55000.00"),
-                10,
+                stock,
                 true,
-                true,
+                inStock,
                 "2026-07-30T16:30:00",
+                selectedVariantId = selectedVariantId,
+                selectedVariantName = selectedVariantName,
             ),
         ),
         1,

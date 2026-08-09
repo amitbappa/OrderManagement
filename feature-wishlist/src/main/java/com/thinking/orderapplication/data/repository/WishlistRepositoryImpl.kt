@@ -5,6 +5,7 @@ import com.thinking.orderapplication.data.remote.api.WishlistApi
 import com.thinking.orderapplication.config.AppConfiguration
 import com.thinking.orderapplication.data.remote.dto.ErrorResponseDto
 import com.thinking.orderapplication.data.remote.dto.WishlistResponseDto
+import com.thinking.orderapplication.data.remote.dto.AddWishlistProductRequestDto
 import com.thinking.orderapplication.data.remote.mapper.toDomain
 import com.thinking.orderapplication.domain.model.Wishlist
 import com.thinking.orderapplication.domain.repository.WishlistRepository
@@ -27,8 +28,14 @@ class WishlistRepositoryImpl @Inject constructor(
     override suspend fun getWishlist(): ApiResult<Wishlist> =
         execute { api.getWishlist(appConfiguration.orderChannel.backendValue) }
 
-    override suspend fun addProduct(productId: Long): ApiResult<Wishlist> =
-        execute { api.addProduct(productId) }
+    override suspend fun addProduct(productId: Long, variantId: Long?): ApiResult<Wishlist> =
+        execute {
+            api.addProduct(
+                productId,
+                appConfiguration.orderChannel.backendValue,
+                AddWishlistProductRequestDto(variantId),
+            )
+        }
 
     override suspend fun removeProduct(productId: Long): ApiResult<Wishlist> =
         execute { api.removeProduct(productId) }

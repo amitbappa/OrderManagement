@@ -21,6 +21,8 @@ class ProductDetailsViewModel @Inject constructor(
     private val cartRepository: CartRepository,
 ) : ViewModel() {
     private val productId: Long = checkNotNull(savedStateHandle[PRODUCT_ID_KEY])
+    private val initialVariantId: Long? = savedStateHandle.get<Long>(INITIAL_VARIANT_ID_KEY)
+        ?.takeIf { it > 0L }
     private val _uiState = MutableStateFlow(ProductDetailsUiState())
     val uiState: StateFlow<ProductDetailsUiState> = _uiState.asStateFlow()
 
@@ -36,7 +38,9 @@ class ProductDetailsViewModel @Inject constructor(
                     it.copy(
                         isLoading = false,
                         product = result.data,
-                        selectedVariantId = result.data.initialVariant()?.id,
+                        selectedVariantId = result.data.selectableVariants
+                            .firstOrNull { variant -> variant.id == initialVariantId }
+                            ?.id ?: result.data.initialVariant()?.id,
                         quantity = 1,
                     )
                 }
@@ -143,5 +147,6 @@ class ProductDetailsViewModel @Inject constructor(
 
     companion object {
         const val PRODUCT_ID_KEY = "productId"
+        const val INITIAL_VARIANT_ID_KEY = "initialVariantId"
     }
 }

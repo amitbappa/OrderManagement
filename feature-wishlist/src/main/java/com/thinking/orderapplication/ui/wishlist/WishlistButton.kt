@@ -14,12 +14,13 @@ import com.thinking.orderapplication.ui.common.ErrorContent
 
 @Composable
 fun WishlistButtonRoute(
+    selectedVariantId: Long?,
     onOpenWishlist: () -> Unit,
     viewModel: ProductWishlistViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     Button(
-        onClick = viewModel::toggle,
+        onClick = { viewModel.toggle(selectedVariantId) },
         enabled = !state.isLoading && !state.isUpdating,
         modifier = Modifier
             .fillMaxWidth()

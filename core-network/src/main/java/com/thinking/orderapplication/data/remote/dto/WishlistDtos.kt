@@ -20,4 +20,11 @@ data class WishlistItemResponseDto(
     val inStock: Boolean,
     val addedAt: String?,
     val orderChannel: String? = null,
+    val selectedVariantId: Long? = null,
+    val selectedVariantName: String? = null,
+    val available: Boolean = true,
+)
+
+data class AddWishlistProductRequestDto(
+    val variantId: Long? = null,
 )

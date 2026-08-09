@@ -42,7 +42,7 @@ fun ProductDetailsRoute(
     onBack: () -> Unit,
     onViewCart: () -> Unit,
     onOpenWishlist: () -> Unit,
-    wishlistContent: @Composable (onOpenWishlist: () -> Unit) -> Unit,
+    wishlistContent: @Composable (selectedVariantId: Long?, onOpenWishlist: () -> Unit) -> Unit,
     reviewsContent: @Composable () -> Unit,
     viewModel: ProductDetailsViewModel = hiltViewModel(),
 ) {
@@ -76,7 +76,7 @@ fun ProductDetailsScreen(
     onSelectVariant: (Long) -> Unit,
     onViewCart: () -> Unit,
     onOpenWishlist: () -> Unit,
-    wishlistContent: @Composable (onOpenWishlist: () -> Unit) -> Unit,
+    wishlistContent: @Composable (selectedVariantId: Long?, onOpenWishlist: () -> Unit) -> Unit,
     reviewsContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -146,7 +146,7 @@ private fun ProductContent(
     onSelectVariant: (Long) -> Unit,
     onViewCart: () -> Unit,
     onOpenWishlist: () -> Unit,
-    wishlistContent: @Composable (onOpenWishlist: () -> Unit) -> Unit,
+    wishlistContent: @Composable (selectedVariantId: Long?, onOpenWishlist: () -> Unit) -> Unit,
     reviewsContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -262,7 +262,7 @@ private fun ProductContent(
                 Text("Add to cart")
             }
         }
-        wishlistContent(onOpenWishlist)
+        wishlistContent(selectedVariantId, onOpenWishlist)
         reviewsContent()
     }
 }
