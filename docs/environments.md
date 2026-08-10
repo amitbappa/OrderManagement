@@ -34,6 +34,9 @@ HTTPS and end with `/`. When it is absent, release builds use the intentionally
 non-routable `https://release-api-not-configured.invalid/` marker. Such an APK is
 build-verifiable but is not ready for network/device QA.
 
+CI follows the same fallback rule. See [ci.md](ci.md) for validation artifacts
+and the manual staging-candidate workflow; CI never commits a temporary tunnel URL.
+
 Release builds disallow cleartext traffic and keep `BuildConfig.DEBUG == false`, so
 development Payment sandbox UI remains disabled.
 

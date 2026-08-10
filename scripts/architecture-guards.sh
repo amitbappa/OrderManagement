@@ -67,6 +67,10 @@ for file in "${api_url_uses[@]}"; do
     esac
 done
 [[ ${#api_url_uses[@]} -gt 0 ]] || fail 'No application-owned API base URL provider found'
+for module in app-food app-market; do
+    rg -q '\.orElse\("https://release-api-not-configured\.invalid/"\)' "$module/build.gradle.kts" ||
+        fail "$module release API fallback is not the deliberately unusable .invalid URL"
+done
 pass 'G — API URL BuildConfig ownership is target-local'
 
 # Guard H: Product data implementation and binding have one neutral owner.
