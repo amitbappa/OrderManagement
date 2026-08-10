@@ -95,6 +95,11 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: gradle
+      - name: Install CI script prerequisites
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends --yes ripgrep
       - name: Install Android SDK platform
         run: |
           set -euo pipefail
