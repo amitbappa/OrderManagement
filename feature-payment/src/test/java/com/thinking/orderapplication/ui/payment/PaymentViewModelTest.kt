@@ -1,0 +1,268 @@
+package com.thinking.orderapplication.ui.payment
+
+import androidx.lifecycle.SavedStateHandle
+import com.thinking.orderapplication.data.local.PaymentSessionStore
+import com.thinking.orderapplication.domain.model.*
+import com.thinking.orderapplication.domain.repository.*
+import com.thinking.orderapplication.domain.common.ApiResult
+import io.mockk.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.*
+import org.junit.*
+import java.math.BigDecimal
+
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+class PaymentViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+    private val payments = mockk<PaymentRepository>()
+    private val orders = mockk<OrderRepository>()
+    private val store = mockk<PaymentSessionStore>()
+
+    @Before fun setUp() {
+        Dispatchers.setMain(dispatcher)
+        coEvery { orders.getOrderDetails(30) } returns ApiResult.Success(order("CREATED"))
+        coEvery { store.save(any(), any()) } just Runs
+        coEvery { store.clear() } just Runs
+    }
+
+    @After fun tearDown() = Dispatchers.resetMain()
+
+    @Test fun `initial backend payment remains pending with no selected outcome`() = runTest(dispatcher) {
+        coEvery { payments.getForOrder(30) } returns ApiResult.Success(payment(PaymentStatus.PENDING))
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        Assert.assertEquals(PaymentStatus.PENDING, vm.state.value.payment?.status)
+        Assert.assertNull(vm.state.value.selectedScenario)
+        coVerify { store.save(10, 30) }
+    }
+
+    @Test fun `missing Payment initializes once for the authoritative Order`() = runTest(dispatcher) {
+        val pending = payment(PaymentStatus.PENDING)
+        coEvery { payments.getForOrder(30) } returns ApiResult.Error("Payment not found", 404)
+        coEvery { payments.initialize(30) } returns ApiResult.Success(pending)
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        Assert.assertEquals(pending, vm.state.value.payment)
+        Assert.assertFalse(vm.state.value.isInitializing)
+        coVerify(exactly = 1) { payments.initialize(30) }
+        coVerify(exactly = 1) { orders.getOrderDetails(30) }
+    }
+
+    @Test fun `initialization failure has no false Payment success`() = runTest(dispatcher) {
+        coEvery { payments.getForOrder(30) } returns ApiResult.Error("Payment not found", 404)
+        coEvery { payments.initialize(30) } returns ApiResult.Error("Payment service unavailable", 500)
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        Assert.assertNull(vm.state.value.payment)
+        Assert.assertFalse(vm.state.value.orderConfirmed)
+        Assert.assertEquals("Payment service unavailable", vm.state.value.errorMessage)
+    }
+
+    @Test fun `existing successful Payment is preserved and never initialized or retried`() = runTest(dispatcher) {
+        val successful = payment(PaymentStatus.SUCCESS, "CONFIRMED")
+        coEvery { payments.getForOrder(30) } returns ApiResult.Success(successful)
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        vm.retry()
+        vm.process()
+        advanceUntilIdle()
+
+        Assert.assertEquals(successful, vm.state.value.payment)
+        Assert.assertFalse(vm.state.value.orderConfirmed)
+        coVerify(exactly = 0) { payments.initialize(any()) }
+        coVerify(exactly = 0) { payments.retry(any()) }
+        coVerify(exactly = 0) { payments.process(any(), any()) }
+    }
+
+    @Test fun `existing failed Payment is preserved without creating another Payment`() = runTest(dispatcher) {
+        val failed = payment(PaymentStatus.FAILED)
+        coEvery { payments.getForOrder(30) } returns ApiResult.Success(failed)
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        Assert.assertEquals(failed, vm.state.value.payment)
+        coVerify(exactly = 0) { payments.initialize(any()) }
+    }
+
+    @Test fun `selecting success changes only the requested scenario`() = runTest(dispatcher) {
+        coEvery { payments.getForOrder(30) } returns ApiResult.Success(payment(PaymentStatus.PENDING))
+        val vm = viewModel(); advanceUntilIdle()
+        vm.select(SandboxPaymentScenario.SANDBOX_SUCCESS)
+
+        Assert.assertEquals(SandboxPaymentScenario.SANDBOX_SUCCESS, vm.state.value.selectedScenario)
+        Assert.assertEquals(PaymentStatus.PENDING, vm.state.value.payment?.status)
+        coVerify(exactly = 0) { payments.process(any(), any()) }
+    }
+
+    @Test fun `selecting failure changes only the requested scenario`() = runTest(dispatcher) {
+        coEvery { payments.getForOrder(30) } returns ApiResult.Success(payment(PaymentStatus.PENDING))
+        val vm = viewModel(); advanceUntilIdle()
+        vm.select(SandboxPaymentScenario.SANDBOX_FAILURE)
+
+        Assert.assertEquals(SandboxPaymentScenario.SANDBOX_FAILURE, vm.state.value.selectedScenario)
+        Assert.assertEquals(PaymentStatus.PENDING, vm.state.value.payment?.status)
+    }
+
+    @Test fun `successful process reloads authoritative successful payment and order`() = runTest(dispatcher) {
+        val pending = payment(PaymentStatus.PENDING)
+        val successful = payment(PaymentStatus.SUCCESS, "CONFIRMED")
+        coEvery { payments.getForOrder(30) } returnsMany listOf(ApiResult.Success(pending), ApiResult.Success(successful))
+        coEvery { payments.process(10, SandboxPaymentScenario.SANDBOX_SUCCESS) } returns ApiResult.Success(successful)
+        coEvery { orders.getOrderDetails(30) } returns ApiResult.Success(order("CONFIRMED"))
+        val vm = viewModel(); advanceUntilIdle(); vm.select(SandboxPaymentScenario.SANDBOX_SUCCESS)
+        vm.process(); advanceUntilIdle()
+
+        Assert.assertEquals(PaymentStatus.SUCCESS, vm.state.value.payment?.status)
+        Assert.assertTrue(vm.state.value.orderConfirmed)
+        coVerify(exactly = 2) { payments.getForOrder(30) }
+        coVerify { store.clear() }
+    }
+
+    @Test fun `failed process reloads authoritative failed payment`() = runTest(dispatcher) {
+        val pending = payment(PaymentStatus.PENDING)
+        val failed = payment(PaymentStatus.FAILED)
+        coEvery { payments.getForOrder(30) } returnsMany listOf(ApiResult.Success(pending), ApiResult.Success(failed))
+        coEvery { payments.process(10, SandboxPaymentScenario.SANDBOX_FAILURE) } returns ApiResult.Success(failed)
+        coEvery { orders.getOrderDetails(30) } returns ApiResult.Success(order("CREATED"))
+        val vm = viewModel(); advanceUntilIdle(); vm.select(SandboxPaymentScenario.SANDBOX_FAILURE)
+        vm.process(); advanceUntilIdle()
+
+        Assert.assertEquals(PaymentStatus.FAILED, vm.state.value.payment?.status)
+        Assert.assertFalse(vm.state.value.orderConfirmed)
+        coVerify(exactly = 2) { payments.getForOrder(30) }
+    }
+
+    @Test fun `request error keeps authoritative pending state and exposes safe error`() = runTest(dispatcher) {
+        coEvery { payments.getForOrder(30) } returns ApiResult.Success(payment(PaymentStatus.PENDING))
+        coEvery { payments.process(10, SandboxPaymentScenario.SANDBOX_SUCCESS) } returns ApiResult.Error("Payment service unavailable")
+        val vm = viewModel(); advanceUntilIdle(); vm.select(SandboxPaymentScenario.SANDBOX_SUCCESS)
+        vm.process(); advanceUntilIdle()
+
+        Assert.assertEquals(PaymentStatus.PENDING, vm.state.value.payment?.status)
+        Assert.assertEquals("Payment service unavailable", vm.state.value.errorMessage)
+        Assert.assertFalse(vm.state.value.isProcessing)
+    }
+
+    @Test fun `manual refresh replaces payment with backend status`() = runTest(dispatcher) {
+        val pending = payment(PaymentStatus.PENDING)
+        val failed = payment(PaymentStatus.FAILED)
+        coEvery { payments.getForOrder(30) } returnsMany listOf(ApiResult.Success(pending), ApiResult.Success(failed))
+        coEvery { orders.getOrderDetails(30) } returns ApiResult.Success(order("CREATED"))
+        val vm = viewModel(); advanceUntilIdle(); vm.refresh(); advanceUntilIdle()
+
+        Assert.assertEquals(PaymentStatus.FAILED, vm.state.value.payment?.status)
+        coVerify(exactly = 2) { payments.getForOrder(30) }
+    }
+
+    @Test fun `processing is ignored until an outcome is selected`() = runTest(dispatcher) {
+        coEvery { payments.getForOrder(30) } returns ApiResult.Success(payment(PaymentStatus.PENDING))
+        val vm = viewModel(); advanceUntilIdle(); vm.process(); advanceUntilIdle()
+        coVerify(exactly = 0) { payments.process(any(), any()) }
+    }
+
+    @Test fun `duplicate processing is prevented`() = runTest(dispatcher) {
+        coEvery { payments.getForOrder(30) } returns ApiResult.Success(payment(PaymentStatus.PENDING))
+        coEvery { payments.process(10, any()) } coAnswers { kotlinx.coroutines.delay(100); ApiResult.Error("offline") }
+        val vm = viewModel(); advanceUntilIdle(); vm.select(SandboxPaymentScenario.SANDBOX_SUCCESS)
+        vm.process(); vm.process(); advanceUntilIdle()
+        coVerify(exactly = 1) { payments.process(10, SandboxPaymentScenario.SANDBOX_SUCCESS) }
+    }
+
+    @Test fun `failed Payment retry uses existing Payment and Order identity`() = runTest(dispatcher) {
+        val failed = payment(PaymentStatus.FAILED)
+        val pending = payment(PaymentStatus.PENDING)
+        coEvery { payments.getForOrder(30) } returns ApiResult.Success(failed)
+        coEvery { payments.retry(10) } returns ApiResult.Success(pending)
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        vm.retry()
+        advanceUntilIdle()
+
+        Assert.assertEquals(PaymentStatus.PENDING, vm.state.value.payment?.status)
+        Assert.assertEquals(10L, vm.state.value.payment?.id)
+        Assert.assertEquals(30L, vm.state.value.payment?.orderId)
+        Assert.assertFalse(vm.state.value.orderConfirmed)
+        coVerify(exactly = 1) { payments.retry(10) }
+        coVerify(exactly = 0) { payments.initialize(any()) }
+    }
+
+    @Test fun `failed retry preserves FAILED and produces no false success`() = runTest(dispatcher) {
+        val failed = payment(PaymentStatus.FAILED)
+        coEvery { payments.getForOrder(30) } returns ApiResult.Success(failed)
+        coEvery { payments.retry(10) } returns ApiResult.Error("Retry unavailable", 500)
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        vm.retry()
+        advanceUntilIdle()
+
+        Assert.assertEquals(PaymentStatus.FAILED, vm.state.value.payment?.status)
+        Assert.assertEquals("Retry unavailable", vm.state.value.errorMessage)
+        Assert.assertFalse(vm.state.value.orderConfirmed)
+    }
+
+    @Test fun `duplicate retry taps are prevented`() = runTest(dispatcher) {
+        coEvery { payments.getForOrder(30) } returns ApiResult.Success(payment(PaymentStatus.FAILED))
+        coEvery { payments.retry(10) } coAnswers {
+            kotlinx.coroutines.delay(100)
+            ApiResult.Success(payment(PaymentStatus.PENDING))
+        }
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        vm.retry()
+        vm.retry()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { payments.retry(10) }
+        Assert.assertEquals(PaymentStatus.PENDING, vm.state.value.payment?.status)
+    }
+
+    @Test fun `pending Payment cannot use retry endpoint`() = runTest(dispatcher) {
+        coEvery { payments.getForOrder(30) } returns ApiResult.Success(payment(PaymentStatus.PENDING))
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        vm.retry()
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { payments.retry(any()) }
+        Assert.assertEquals(PaymentStatus.PENDING, vm.state.value.payment?.status)
+    }
+
+    @Test fun `wrong channel Order is rejected before Payment access or mutation`() = runTest(dispatcher) {
+        coEvery { orders.getOrderDetails(30) } returns ApiResult.Error(
+            "This order is not available in this application.",
+            404,
+        )
+
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        Assert.assertNull(vm.state.value.payment)
+        Assert.assertEquals(
+            "This order is not available in this application.",
+            vm.state.value.errorMessage,
+        )
+        coVerify(exactly = 0) { payments.getForOrder(any()) }
+        coVerify(exactly = 0) { payments.initialize(any()) }
+        coVerify(exactly = 0) { payments.process(any(), any()) }
+    }
+
+    private fun viewModel() = PaymentViewModel(SavedStateHandle(mapOf("orderId" to 30L)), payments, orders, store)
+
+    private fun payment(status: PaymentStatus, orderStatus: String = "CREATED") = Payment(
+        10, "PAY-X", BigDecimal("500.00"), PaymentMethod.SANDBOX, "INR", status,
+        30, "ORD-30", orderStatus, null, null,
+    )
+
+    private fun order(status: String) = Order(
+        id = 30, orderNumber = "ORD-30", status = status,
+        totalAmount = BigDecimal("500.00"), createdAt = null, items = emptyList(),
+    )
+}

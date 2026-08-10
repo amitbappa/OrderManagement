@@ -1,0 +1,91 @@
+package com.thinking.orderapplication.ui.payment
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.thinking.orderapplication.domain.model.*
+
+@Composable
+fun PaymentRoute(onBack: () -> Unit, onSuccess: (Long) -> Unit, onOrderDetails: (Long) -> Unit, viewModel: PaymentViewModel = hiltViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(state.orderConfirmed) { if (state.orderConfirmed) state.payment?.orderId?.let(onSuccess) }
+    PaymentScreen(state, onBack, onOrderDetails, viewModel::select, viewModel::process, viewModel::refresh, viewModel::retry)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PaymentScreen(state: PaymentUiState, onBack: () -> Unit, onOrderDetails: (Long) -> Unit,
+    onSelect: (SandboxPaymentScenario) -> Unit, onProcess: () -> Unit, onRefresh: () -> Unit, onRetry: () -> Unit) {
+    Scaffold(topBar = { TopAppBar(title = { Text("Test Payment") }, navigationIcon = { TextButton(onClick = onBack) { Text("Back") } }) }) { pad ->
+        Column(
+            Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState())
+                .navigationBarsPadding().padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Development sandbox only — this is not a real financial transaction.", color = MaterialTheme.colorScheme.error)
+            if (state.isLoading && state.payment == null) { CircularProgressIndicator(); return@Column }
+            state.payment?.let { p ->
+                Text("Order: ${p.orderNumber} (#${p.orderId})", style = MaterialTheme.typography.titleLarge)
+                Text("Reference: ${p.paymentReference}")
+                Text("Amount: ${p.amount.toPlainString()} ${p.currency}", style = MaterialTheme.typography.headlineSmall)
+                Text("Method: ${p.method.name}")
+                Text(paymentStatusLabel(p.status), color = MaterialTheme.colorScheme.primary)
+                if (p.status == PaymentStatus.PENDING) {
+                    ScenarioRow("Successful test payment", SandboxPaymentScenario.SANDBOX_SUCCESS, state, onSelect)
+                    ScenarioRow("Failed test payment", SandboxPaymentScenario.SANDBOX_FAILURE, state, onSelect)
+                    Button(
+                        onClick = onProcess,
+                        enabled = isRunTestPaymentEnabled(state),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (state.isProcessing) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(if (state.isProcessing) "Running Test Payment…" else "Run Test Payment")
+                    }
+                }
+                if (p.status == PaymentStatus.FAILED) Button(onClick = onRetry, enabled = !state.isProcessing) { Text("Retry this payment") }
+                OutlinedButton(onClick = onRefresh, enabled = !state.isProcessing && !state.isRefreshing) { Text("Refresh status") }
+                TextButton(onClick = { onOrderDetails(p.orderId) }) { Text("View order details") }
+            }
+            state.errorMessage?.let { message ->
+                Text(message, color = MaterialTheme.colorScheme.error)
+                OutlinedButton(
+                    onClick = {
+                        if (state.payment?.status == PaymentStatus.PENDING && state.selectedScenario != null) onProcess()
+                        else onRefresh()
+                    },
+                    enabled = !state.isProcessing && !state.isRefreshing,
+                ) { Text("Retry") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScenarioRow(label: String, scenario: SandboxPaymentScenario, state: PaymentUiState, select: (SandboxPaymentScenario) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        RadioButton(state.selectedScenario == scenario, { select(scenario) }, enabled = !state.isProcessing)
+        Text(label)
+    }
+}
+
+internal fun isRunTestPaymentEnabled(state: PaymentUiState): Boolean =
+    state.payment?.status == PaymentStatus.PENDING &&
+        state.selectedScenario in setOf(SandboxPaymentScenario.SANDBOX_SUCCESS, SandboxPaymentScenario.SANDBOX_FAILURE) &&
+        !state.isProcessing && !state.isRefreshing
+
+internal fun paymentStatusLabel(status: PaymentStatus): String = when (status) {
+    PaymentStatus.PENDING -> "Awaiting test payment"
+    PaymentStatus.SUCCESS -> "Test payment successful"
+    PaymentStatus.FAILED -> "Test payment failed"
+}
+
+fun isSandboxPaymentFlowAvailable(isDebugBuild: Boolean): Boolean = isDebugBuild

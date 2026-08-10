@@ -1,0 +1,167 @@
+name: release-candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      backend_ref:
+        description: Backend Git ref to validate
+        required: true
+        default: master
+      android_ref:
+        description: Android Git ref to validate
+        required: true
+        default: master
+      staging_api_url:
+        description: Optional staging HTTPS API URL ending in slash
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-candidate-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  backend-candidate:
+    name: release-candidate-backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout backend candidate
+        uses: actions/checkout@v4
+        with:
+          repository: amitbappa/Order-Backend
+          ref: ${{ inputs.backend_ref }}
+          path: backend
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Verify Docker
+        run: docker info
+      - name: Validate backend scripts
+        working-directory: backend
+        run: bash -n scripts/*.sh
+      - name: Build backend candidate
+        working-directory: backend
+        run: ./mvnw clean verify
+      - name: Verify backend production preflight
+        working-directory: backend
+        env:
+          SPRING_PROFILES_ACTIVE: prod
+          DB_URL: jdbc:postgresql://localhost/ci-placeholder
+          DB_USERNAME: ci-placeholder
+          DB_PASSWORD: ci-placeholder
+          JWT_SECRET: ci-placeholder-secret-at-least-32-bytes
+        run: ./scripts/prod-preflight.sh
+      - name: Create backend artifact evidence
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          ./scripts/create-ci-artifact-manifest.sh
+      - name: Upload backend candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-candidate-backend-${{ github.run_id }}
+          path: |
+            backend/target/order-backend-*.jar
+            !backend/target/*.jar.original
+            backend/target/ci-artifacts/backend-manifest.txt
+          retention-days: 30
+          if-no-files-found: error
+
+  android-candidate:
+    name: release-candidate-android
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      CRASHLYTICS_MAPPING_UPLOAD_ENABLED: 'false'
+      STAGING_API_URL: ${{ inputs.staging_api_url }}
+    steps:
+      - name: Checkout Android candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.android_ref }}
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@v4
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Install CI script prerequisites
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends --yes ripgrep
+      - name: Install Android SDK platform
+        run: |
+          set -euo pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1'
+      - name: Validate and build Android candidate
+        run: |
+          set -euo pipefail
+          if [[ -n "$STAGING_API_URL" ]]; then
+            [[ "$STAGING_API_URL" == https://*/ ]] || { echo 'staging_api_url must use HTTPS and end with /' >&2; exit 1; }
+            export ORDER_API_BASE_URL="$STAGING_API_URL"
+          fi
+          ./scripts/pre-manual-qa.sh
+          ./scripts/create-ci-artifact-manifest.sh
+      - name: Upload Android candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-candidate-android-${{ github.run_id }}
+          path: |
+            app-food/build/outputs/apk/release/*.apk
+            app-market/build/outputs/apk/release/*.apk
+            app-food/build/outputs/mapping/release/mapping.txt
+            app-market/build/outputs/mapping/release/mapping.txt
+            build/ci-artifacts/android-manifest.txt
+          retention-days: 30
+          if-no-files-found: error
+
+  release-candidate:
+    name: release-candidate
+    needs: [backend-candidate, android-candidate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download candidate evidence
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-candidate-*-${{ github.run_id }}
+          path: candidate
+      - name: Create combined release-candidate manifest
+        env:
+          BACKEND_REF: ${{ inputs.backend_ref }}
+          ANDROID_REF: ${{ inputs.android_ref }}
+          STAGING_API_URL: ${{ inputs.staging_api_url }}
+        run: |
+          set -euo pipefail
+          output=candidate/release-candidate-manifest.txt
+          {
+            printf 'classification=staging-candidate-no-production-deployment\n'
+            printf 'github_run_id=%s\n' "$GITHUB_RUN_ID"
+            printf 'created_utc=%s\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+            printf 'backend_ref=%s\n' "$BACKEND_REF"
+            printf 'android_ref=%s\n' "$ANDROID_REF"
+            printf 'staging_api_url_supplied=%s\n' "$([[ -n "$STAGING_API_URL" ]] && echo true || echo false)"
+            find candidate -type f \( -name 'backend-manifest.txt' -o -name 'android-manifest.txt' \) -print0 | sort -z | xargs -0 -r cat
+          } > "$output"
+          sha256sum "$output" > "$output.sha256"
+      - name: Upload combined release evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-candidate-evidence-${{ github.run_id }}
+          path: |
+            candidate/release-candidate-manifest.txt
+            candidate/release-candidate-manifest.txt.sha256
+          retention-days: 30
+          if-no-files-found: error

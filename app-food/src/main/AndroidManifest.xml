@@ -9,7 +9,10 @@
         android:roundIcon="@drawable/ic_food_launcher"
         android:supportsRtl="true"
         android:theme="@style/Theme.FoodOrder"
-        android:usesCleartextTraffic="true">
+        android:usesCleartextTraffic="${usesCleartextTraffic}">
+        <meta-data
+            android:name="firebase_crashlytics_collection_enabled"
+            android:value="${crashlyticsCollectionEnabled}" />
         <activity
             android:name="com.thinking.foodorder.FoodMainActivity"
             android:exported="true"

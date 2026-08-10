@@ -13,7 +13,7 @@ import com.thinking.orderapplication.data.repository.WishlistRepositoryImpl
 import com.thinking.orderapplication.data.repository.ProductRepositoryImpl
 import com.thinking.orderapplication.data.repository.CartRepositoryImpl
 import com.thinking.orderapplication.di.AppConfigurationModule
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After

@@ -24,4 +24,7 @@ data class WishlistItem(
     val addedAt: String?,
     val orderChannel: OrderChannel = OrderChannel.UNKNOWN,
     val rawOrderChannel: String? = null,
+    val selectedVariantId: Long? = null,
+    val selectedVariantName: String? = null,
+    val available: Boolean = true,
 )

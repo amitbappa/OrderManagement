@@ -23,10 +23,22 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "OrderApplication"
-include(":app")
 include(":app-food")
 include(":app-market")
 include(":core-model")
+include(":core-domain")
 include(":core-auth")
 include(":core-network")
 include(":core-ui")
+include(":feature-cart")
+include(":feature-address")
+include(":feature-orders")
+include(":feature-profile")
+include(":feature-auth")
+include(":feature-catalog")
+include(":feature-product")
+include(":feature-wishlist")
+include(":feature-review")
+include(":feature-checkout")
+include(":feature-payment")
+include(":app-navigation")

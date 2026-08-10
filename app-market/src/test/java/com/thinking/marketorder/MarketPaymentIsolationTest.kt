@@ -5,7 +5,7 @@ import com.thinking.orderapplication.data.local.PaymentSessionStore
 import com.thinking.orderapplication.di.AppConfigurationModule
 import com.thinking.orderapplication.domain.repository.OrderRepository
 import com.thinking.orderapplication.domain.repository.PaymentRepository
-import com.thinking.orderapplication.ui.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiResult
 import com.thinking.orderapplication.ui.payment.PaymentViewModel
 import io.mockk.coEvery
 import io.mockk.coVerify

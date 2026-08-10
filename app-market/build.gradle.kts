@@ -1,8 +1,48 @@
+import java.util.Properties
+import com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.hilt)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.google.services)
+    alias(libs.plugins.firebase.crashlytics)
+}
+
+val devSigningPropertiesFile = rootProject.file("dev-signing.properties")
+val devSigningProperties = Properties().apply {
+    if (devSigningPropertiesFile.isFile) {
+        devSigningPropertiesFile.inputStream().use(::load)
+    }
+}
+val devSigningKeys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+if (devSigningPropertiesFile.isFile) {
+    val missingKeys = devSigningKeys.filter { devSigningProperties.getProperty(it).isNullOrBlank() }
+    require(missingKeys.isEmpty()) {
+        "dev-signing.properties is missing required properties: ${missingKeys.joinToString()}"
+    }
+}
+
+fun buildConfigString(value: String): String = "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+
+val debugApiBaseUrl = providers.environmentVariable("ORDER_DEBUG_API_BASE_URL")
+    .orElse(providers.gradleProperty("ORDER_DEBUG_API_BASE_URL"))
+    .orElse("http://192.168.1.186:8080/")
+    .get()
+val releaseApiBaseUrl = providers.environmentVariable("ORDER_API_BASE_URL")
+    .orElse(providers.gradleProperty("ORDER_API_BASE_URL"))
+    .orElse("https://release-api-not-configured.invalid/")
+    .get()
+val crashlyticsMappingUploadEnabled = providers
+    .environmentVariable("CRASHLYTICS_MAPPING_UPLOAD_ENABLED")
+    .orElse(providers.gradleProperty("CRASHLYTICS_MAPPING_UPLOAD_ENABLED"))
+    .map(String::toBooleanStrict)
+    .orElse(false)
+    .get()
+require(debugApiBaseUrl.endsWith('/')) { "ORDER_DEBUG_API_BASE_URL must end with '/'" }
+require(releaseApiBaseUrl.startsWith("https://") && releaseApiBaseUrl.endsWith('/')) {
+    "ORDER_API_BASE_URL must be an HTTPS URL ending with '/'"
 }
 
 android {
@@ -16,29 +56,74 @@ android {
         versionCode = 1
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "API_BASE_URL", "\"http://192.168.1.186:8080/\"")
         buildConfigField("String", "ORDER_CHANNEL", "\"MARKET\"")
         buildConfigField("String", "APPLICATION_NAME", "\"Market Order\"")
     }
 
-    buildTypes { release { optimization { enable = false } } }
+    val devReleaseSigning = if (devSigningPropertiesFile.isFile) {
+        signingConfigs.create("devRelease") {
+            storeFile = file(devSigningProperties.getProperty("storeFile"))
+            storePassword = devSigningProperties.getProperty("storePassword")
+            keyAlias = devSigningProperties.getProperty("keyAlias")
+            keyPassword = devSigningProperties.getProperty("keyPassword")
+        }
+    } else {
+        null
+    }
+
+    buildTypes {
+        debug {
+            buildConfigField("String", "API_BASE_URL", buildConfigString(debugApiBaseUrl))
+            manifestPlaceholders["usesCleartextTraffic"] = true
+            manifestPlaceholders["crashlyticsCollectionEnabled"] = false
+            configure<CrashlyticsExtension> {
+                mappingFileUploadEnabled = false
+            }
+        }
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                rootProject.file("proguard-rules.pro"),
+            )
+            buildConfigField("String", "API_BASE_URL", buildConfigString(releaseApiBaseUrl))
+            manifestPlaceholders["usesCleartextTraffic"] = false
+            manifestPlaceholders["crashlyticsCollectionEnabled"] = true
+            configure<CrashlyticsExtension> {
+                mappingFileUploadEnabled = crashlyticsMappingUploadEnabled
+            }
+            devReleaseSigning?.let { signingConfig = it }
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
     buildFeatures { compose = true; buildConfig = true }
     lint { checkTestSources = false }
-    sourceSets.getByName("main") {
-        kotlin.srcDir("../app/src/main/java")
-        res.srcDir("../app/src/main/res")
-    }
 }
 
 dependencies {
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.crashlytics)
     implementation(project(":core-model"))
+    implementation(project(":core-domain"))
     implementation(project(":core-auth"))
     implementation(project(":core-network"))
     implementation(project(":core-ui"))
+    implementation(project(":feature-cart"))
+    implementation(project(":feature-address"))
+    implementation(project(":feature-orders"))
+    implementation(project(":feature-profile"))
+    implementation(project(":feature-auth"))
+    implementation(project(":feature-catalog"))
+    implementation(project(":feature-product"))
+    implementation(project(":feature-wishlist"))
+    implementation(project(":feature-review"))
+    implementation(project(":feature-checkout"))
+    implementation(project(":feature-payment"))
+    implementation(project(":app-navigation"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
