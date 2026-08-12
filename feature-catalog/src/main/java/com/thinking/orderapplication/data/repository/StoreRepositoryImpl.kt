@@ -11,32 +11,29 @@ import com.thinking.orderapplication.domain.common.ApiResult
 import retrofit2.Response
 import java.io.IOException
 import javax.inject.Inject
-import com.thinking.orderapplication.config.AppConfiguration
-import com.thinking.orderapplication.config.LegacyMarketAppConfiguration
 import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.model.StoreType
 
 class StoreRepositoryImpl @Inject constructor(
     private val api: StoreApi,
     private val gson: Gson,
-    private val appConfiguration: AppConfiguration = LegacyMarketAppConfiguration,
 ) : StoreRepository {
-    override suspend fun getStores() = execute(
-        { api.getStores(appConfiguration.orderChannel.backendValue) },
+    override suspend fun getStores(channel: OrderChannel) = execute(
+        { api.getStores(channel.backendValue) },
     ) { stores ->
-        stores.map { it.toDomain() }.filter { it.orderChannel == appConfiguration.orderChannel }
+        stores.map { it.toDomain() }.filter { it.orderChannel == channel }
     }
-    override suspend fun getStore(storeId: Long) = execute(
-        { api.getStore(storeId, appConfiguration.orderChannel.backendValue) },
+    override suspend fun getStore(storeId: Long, channel: OrderChannel) = execute(
+        { api.getStore(storeId, channel.backendValue) },
     ) { dto ->
         dto.toDomain().also { store ->
-            if (store.type.authoritativeChannel() != appConfiguration.orderChannel) throw ChannelMismatchException()
+            if (store.type.authoritativeChannel() != channel) throw ChannelMismatchException()
         }
     }
-    override suspend fun getCategories(storeId: Long) =
-        execute({ api.getCategories(storeId, appConfiguration.orderChannel.backendValue) }) { categories ->
+    override suspend fun getCategories(storeId: Long, channel: OrderChannel) =
+        execute({ api.getCategories(storeId, channel.backendValue) }) { categories ->
             categories.map { it.toDomain() }.also { mapped ->
-                if (mapped.any { it.orderChannel != appConfiguration.orderChannel }) throw ChannelMismatchException()
+                if (mapped.any { it.orderChannel != channel }) throw ChannelMismatchException()
             }
         }
 

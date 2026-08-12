@@ -14,6 +14,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -26,7 +28,7 @@ import com.thinking.orderapplication.ui.common.ErrorContent
 @Composable
 fun OrderHistoryRoute(
     onBack: () -> Unit,
-    onOrderClick: (Long) -> Unit,
+    onOrderClick: (com.thinking.orderapplication.domain.model.OrderSummary) -> Unit,
     onContinueShopping: () -> Unit,
     viewModel: OrderHistoryViewModel = hiltViewModel(),
 ) {
@@ -39,6 +41,7 @@ fun OrderHistoryRoute(
         onRetry = viewModel::retry,
         onRefresh = viewModel::refresh,
         onLoadMore = viewModel::loadNextPage,
+        onFilterSelected = viewModel::selectFilter,
     )
 }
 
@@ -47,16 +50,22 @@ fun OrderHistoryRoute(
 fun OrderHistoryScreen(
     state: OrderHistoryUiState,
     onBack: () -> Unit,
-    onOrderClick: (Long) -> Unit,
+    onOrderClick: (com.thinking.orderapplication.domain.model.OrderSummary) -> Unit,
     onContinueShopping: () -> Unit,
     onRetry: () -> Unit,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
+    onFilterSelected: (OrderFilter) -> Unit = {},
 ) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Order history") },
+                title = {
+                    androidx.compose.foundation.layout.Column {
+                        Text("Order history")
+                        if (state.showFilters) OrderFilters(state.filter, onFilterSelected)
+                    }
+                },
                 navigationIcon = {
                     TextButton(onClick = onBack) { Text("Back") }
                 },
@@ -95,7 +104,7 @@ fun OrderHistoryScreen(
                 items(state.orders, key = { it.id }) { order ->
                     OrderHistoryCard(
                         order = order,
-                        onClick = { onOrderClick(order.id) },
+                        onClick = { onOrderClick(order) },
                     )
                 }
                 if (!state.isLastPage) {
@@ -113,6 +122,15 @@ fun OrderHistoryScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun OrderFilters(selected: OrderFilter, onSelected: (OrderFilter) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OrderFilter.entries.forEach { filter ->
+            FilterChip(selected = selected == filter, onClick = { onSelected(filter) }, label = { Text(filter.name.lowercase().replaceFirstChar(Char::uppercase)) })
         }
     }
 }

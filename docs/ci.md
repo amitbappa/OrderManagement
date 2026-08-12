@@ -23,15 +23,24 @@ manifest with its SHA-256, source commit, Java/project version, build time, and
 highest repository Flyway migration. A `SNAPSHOT` JAR is validation/staging-only;
 a public production release must use an immutable non-SNAPSHOT version.
 
-Android full validation stores Food and Market release APKs, both R8 mappings,
-and a checksum manifest. With no `dev-signing.properties` in a clean checkout,
+Android full validation stores Food and Market release APKs, the FoodNest release
+APK and Play-format AAB, three distinct R8 mappings, SHA-256 values, sizes, and a
+provenance manifest. With no `dev-signing.properties` in a clean checkout,
 these are **CI VALIDATION ARTIFACTS — NOT FOR DISTRIBUTION**. They are unsigned;
 the debug keystore is never used for release. Local development signing remains
 local QA only, and future Google Play upload signing is separate Phase 6F work.
-Mappings reduce obfuscation and should remain in authenticated artifact storage.
+FoodNest (`com.creativemind.woodenapple`) is the intended future public customer
+target with selectable FOOD/MARKET commerce. Food and Market remain fixed-channel
+internal QA/regression targets. The FoodNest AAB is a Play-format validation
+artifact, not authorization to upload or publish. Mappings reduce obfuscation and
+should remain in authenticated artifact storage.
 Validation artifacts and reports are retained for 14 days; manual candidate
 evidence is retained for 30 days. These are operational defaults, not compliance
 retention commitments.
+
+Backend, FoodNest, Food, and Market remain independently releasable. The combined
+manual candidate is compatibility evidence only; it does not couple their version
+numbers or deploy any component.
 
 ## Configuration and secrets
 

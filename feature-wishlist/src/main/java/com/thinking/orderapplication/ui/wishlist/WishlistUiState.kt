@@ -1,6 +1,11 @@
 package com.thinking.orderapplication.ui.wishlist
 
 import com.thinking.orderapplication.domain.model.Wishlist
+import com.thinking.orderapplication.config.OrderChannel
+
+enum class WishlistFilter(val channel: OrderChannel?) {
+    ALL(null), FOOD(OrderChannel.FOOD), MARKET(OrderChannel.MARKET),
+}
 
 data class WishlistUiState(
     val isLoading: Boolean = true,
@@ -8,8 +13,10 @@ data class WishlistUiState(
     val wishlist: Wishlist? = null,
     val errorMessage: String? = null,
     val successMessage: String? = null,
-    val removingProductId: Long? = null,
-    val addingToCartProductId: Long? = null,
+    val removingItem: Pair<OrderChannel, Long>? = null,
+    val addingToCartItem: Pair<OrderChannel, Long>? = null,
+    val filter: WishlistFilter = WishlistFilter.ALL,
+    val showFilters: Boolean = false,
 )
 
 data class ProductWishlistUiState(

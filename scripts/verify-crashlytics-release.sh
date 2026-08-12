@@ -10,7 +10,7 @@ if [[ "${CRASHLYTICS_MAPPING_UPLOAD_ENABLED:-}" != "true" ]]; then
     exit 1
 fi
 
-for config in app-food/google-services.json app-market/google-services.json; do
+for config in app-food/google-services.json app-market/google-services.json app-customer/google-services.json; do
     [[ -f "$config" ]] || { printf 'FAIL: missing %s\n' "$config" >&2; exit 1; }
 done
 
@@ -18,14 +18,17 @@ printf '==== Build minified Crashlytics releases and upload mappings ====\n'
 ./gradlew \
     :app-food:assembleRelease \
     :app-market:assembleRelease \
+    :app-customer:assembleRelease \
     :app-food:uploadCrashlyticsMappingFileRelease \
-    :app-market:uploadCrashlyticsMappingFileRelease
+    :app-market:uploadCrashlyticsMappingFileRelease \
+    :app-customer:uploadCrashlyticsMappingFileRelease
 
 "$SCRIPT_DIR/verify-release-r8.sh"
 
 for mapping in \
     app-food/build/outputs/mapping/release/mapping.txt \
-    app-market/build/outputs/mapping/release/mapping.txt; do
+    app-market/build/outputs/mapping/release/mapping.txt \
+    app-customer/build/outputs/mapping/release/mapping.txt; do
     [[ -s "$mapping" ]] || { printf 'FAIL: missing mapping: %s\n' "$mapping" >&2; exit 1; }
     printf 'PASS: %s\n' "$mapping"
 done

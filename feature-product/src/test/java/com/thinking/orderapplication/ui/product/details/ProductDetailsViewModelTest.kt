@@ -31,18 +31,18 @@ class ProductDetailsViewModelTest {
 
     @Test
     fun `initial state is loading and product ID comes from saved state`() = runTest {
-        coEvery { repository.getProduct(10) } returns ApiResult.Success(product())
+        coEvery { repository.getProduct(10, com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(product())
 
         val viewModel = createViewModel()
 
         assertTrue(viewModel.uiState.value.isLoading)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
-        coVerify(exactly = 1) { repository.getProduct(10) }
+        coVerify(exactly = 1) { repository.getProduct(10, com.thinking.orderapplication.config.OrderChannel.MARKET) }
     }
 
     @Test
     fun `successful load exposes product`() = runTest {
-        coEvery { repository.getProduct(10) } returns ApiResult.Success(product())
+        coEvery { repository.getProduct(10, com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(product())
         val viewModel = createViewModel()
 
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
@@ -54,7 +54,7 @@ class ProductDetailsViewModelTest {
 
     @Test
     fun `product not found exposes error`() = runTest {
-        coEvery { repository.getProduct(10) } returns
+        coEvery { repository.getProduct(10, com.thinking.orderapplication.config.OrderChannel.MARKET) } returns
             ApiResult.Error("Product not found", 404)
         val viewModel = createViewModel()
 
@@ -67,7 +67,7 @@ class ProductDetailsViewModelTest {
 
     @Test
     fun `retry reloads same product ID`() = runTest {
-        coEvery { repository.getProduct(10) } returnsMany listOf(
+        coEvery { repository.getProduct(10, com.thinking.orderapplication.config.OrderChannel.MARKET) } returnsMany listOf(
             ApiResult.Error("Something went wrong", 500),
             ApiResult.Success(product()),
         )
@@ -79,13 +79,13 @@ class ProductDetailsViewModelTest {
 
         assertEquals(product(), viewModel.uiState.value.product)
         assertNull(viewModel.uiState.value.errorMessage)
-        coVerify(exactly = 2) { repository.getProduct(10) }
+        coVerify(exactly = 2) { repository.getProduct(10, com.thinking.orderapplication.config.OrderChannel.MARKET) }
     }
 
     @Test
     fun `add to cart uses selected product and quantity`() = runTest {
-        coEvery { repository.getProduct(10) } returns ApiResult.Success(product())
-        coEvery { cartRepository.addToCart(10, 2, null) } returns ApiResult.Success(
+        coEvery { repository.getProduct(10, com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(product())
+        coEvery { cartRepository.addToCart(com.thinking.orderapplication.config.OrderChannel.MARKET, 10, 2, null) } returns ApiResult.Success(
             com.thinking.orderapplication.domain.model.Cart(
                 id = 2,
                 items = emptyList(),
@@ -101,13 +101,13 @@ class ProductDetailsViewModelTest {
 
         assertEquals("Added to cart.", viewModel.uiState.value.addToCartMessage)
         assertFalse(viewModel.uiState.value.isAddingToCart)
-        coVerify(exactly = 1) { cartRepository.addToCart(10, 2, null) }
+        coVerify(exactly = 1) { cartRepository.addToCart(com.thinking.orderapplication.config.OrderChannel.MARKET, 10, 2, null) }
     }
 
     @Test
     fun `add to cart backend error is shown`() = runTest {
-        coEvery { repository.getProduct(10) } returns ApiResult.Success(product())
-        coEvery { cartRepository.addToCart(10, 1, null) } returns
+        coEvery { repository.getProduct(10, com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(product())
+        coEvery { cartRepository.addToCart(com.thinking.orderapplication.config.OrderChannel.MARKET, 10, 1, null) } returns
             ApiResult.Error("Not enough stock for Keyboard", 409)
         val viewModel = createViewModel()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
@@ -128,8 +128,8 @@ class ProductDetailsViewModelTest {
             defaultVariantId = 20,
             variants = listOf(variant(20, "Small", "5.00", 4, true), variant(21, "Large", "8.00", 2, false)),
         )
-        coEvery { repository.getProduct(10) } returns ApiResult.Success(product)
-        coEvery { cartRepository.addToCart(10, 1, 21) } returns ApiResult.Success(
+        coEvery { repository.getProduct(10, com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(product)
+        coEvery { cartRepository.addToCart(com.thinking.orderapplication.config.OrderChannel.MARKET, 10, 1, 21) } returns ApiResult.Success(
             com.thinking.orderapplication.domain.model.Cart(1, emptyList(), BigDecimal.ZERO),
         )
         val viewModel = createViewModel()
@@ -141,7 +141,7 @@ class ProductDetailsViewModelTest {
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
         assertEquals(21L, viewModel.uiState.value.selectedVariantId)
-        coVerify(exactly = 1) { cartRepository.addToCart(10, 1, 21) }
+        coVerify(exactly = 1) { cartRepository.addToCart(com.thinking.orderapplication.config.OrderChannel.MARKET, 10, 1, 21) }
     }
 
     @Test
@@ -153,7 +153,7 @@ class ProductDetailsViewModelTest {
                 variant(21, "Large", "349.00", 35, false),
             ),
         )
-        coEvery { repository.getProduct(10) } returns ApiResult.Success(pizza)
+        coEvery { repository.getProduct(10, com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(pizza)
 
         val viewModel = createViewModel(initialVariantId = 21)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
@@ -163,7 +163,7 @@ class ProductDetailsViewModelTest {
 
     @Test
     fun `no variant sentinel resolves to default variant`() = runTest {
-        coEvery { repository.getProduct(10) } returns ApiResult.Success(
+        coEvery { repository.getProduct(10, com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(
             product().copy(
                 defaultVariantId = 20,
                 variants = listOf(
@@ -180,10 +180,10 @@ class ProductDetailsViewModelTest {
 
     @Test
     fun `selected variant stock limits quantity and mixed store conflict offers cart`() = runTest {
-        coEvery { repository.getProduct(10) } returns ApiResult.Success(
+        coEvery { repository.getProduct(10, com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(
             product().copy(defaultVariantId = 20, variants = listOf(variant(20, "Pack", "5.00", 1, true))),
         )
-        coEvery { cartRepository.addToCart(10, 1, 20) } returns ApiResult.Error("Cart contains products from another store", 409)
+        coEvery { cartRepository.addToCart(com.thinking.orderapplication.config.OrderChannel.MARKET, 10, 1, 20) } returns ApiResult.Error("Cart contains products from another store", 409)
         val viewModel = createViewModel()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         viewModel.increaseQuantity()
@@ -205,7 +205,7 @@ class ProductDetailsViewModelTest {
                 variant(22, "Extra Large", "449.00", 0, false, available = false),
             ),
         )
-        coEvery { repository.getProduct(10) } returns ApiResult.Success(pizza)
+        coEvery { repository.getProduct(10, com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(pizza)
         val viewModel = createViewModel()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
@@ -221,7 +221,7 @@ class ProductDetailsViewModelTest {
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
         assertEquals("This variant is unavailable.", viewModel.uiState.value.addToCartError)
-        coVerify(exactly = 0) { cartRepository.addToCart(any(), any(), any()) }
+        coVerify(exactly = 0) { cartRepository.addToCart(com.thinking.orderapplication.config.OrderChannel.MARKET, any(), any(), any()) }
     }
 
     @Test
@@ -233,7 +233,7 @@ class ProductDetailsViewModelTest {
                 variant(21, "Retired", "40.00", 0, false, active = false, available = false),
             ),
         )
-        coEvery { repository.getProduct(10) } returns ApiResult.Success(unavailable)
+        coEvery { repository.getProduct(10, com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(unavailable)
         val viewModel = createViewModel()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
@@ -243,7 +243,7 @@ class ProductDetailsViewModelTest {
         viewModel.selectVariant(21)
         assertNull(viewModel.uiState.value.selectedVariantId)
         viewModel.addToCart()
-        coVerify(exactly = 0) { cartRepository.addToCart(any(), any(), any()) }
+        coVerify(exactly = 0) { cartRepository.addToCart(com.thinking.orderapplication.config.OrderChannel.MARKET, any(), any(), any()) }
     }
 
     private fun createViewModel(initialVariantId: Long? = null) = ProductDetailsViewModel(

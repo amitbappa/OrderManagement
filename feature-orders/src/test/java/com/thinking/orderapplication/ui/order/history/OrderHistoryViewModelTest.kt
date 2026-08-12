@@ -18,6 +18,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.math.BigDecimal
+import androidx.lifecycle.SavedStateHandle
+import com.thinking.orderapplication.config.OrderChannel
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class OrderHistoryViewModelTest {
@@ -27,8 +29,40 @@ class OrderHistoryViewModelTest {
     private val repository: OrderRepository = mockk()
 
     @Test
+    fun `unified filters query all food and market independently and persist selection`() = runTest {
+        OrderFilter.entries.forEach { filter ->
+            coEvery { repository.getMyOrders(filter.channel, 0, 20) } returns ApiResult.Success(page(orders = listOf(summary(orderChannel = filter.channel ?: OrderChannel.FOOD))))
+        }
+        val state = SavedStateHandle(mapOf(OrderHistoryViewModel.UNIFIED_ARGUMENT to true))
+        val viewModel = OrderHistoryViewModel(repository, state)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        coVerify { repository.getMyOrders(null, 0, 20) }
+
+        viewModel.selectFilter(OrderFilter.FOOD)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        viewModel.selectFilter(OrderFilter.MARKET)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(OrderFilter.MARKET, viewModel.uiState.value.filter)
+        assertEquals("MARKET", state.get<String>("orderFilter"))
+        coVerify { repository.getMyOrders(OrderChannel.FOOD, 0, 20) }
+        coVerify { repository.getMyOrders(OrderChannel.MARKET, 0, 20) }
+    }
+
+    @Test
+    fun `unified order filter restores independently from commerce channel`() = runTest {
+        coEvery { repository.getMyOrders(OrderChannel.FOOD, 0, 20) } returns ApiResult.Success(page())
+        val viewModel = OrderHistoryViewModel(repository, SavedStateHandle(mapOf(
+            OrderHistoryViewModel.UNIFIED_ARGUMENT to true,
+            "orderFilter" to "FOOD",
+        )))
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(OrderFilter.FOOD, viewModel.uiState.value.filter)
+    }
+
+    @Test
     fun `initial loading becomes successful history`() = runTest {
-        coEvery { repository.getMyOrders(0, 20) } returns ApiResult.Success(page())
+        coEvery { repository.getMyOrders(com.thinking.orderapplication.config.OrderChannel.MARKET, 0, 20) } returns ApiResult.Success(page())
 
         val viewModel = OrderHistoryViewModel(repository)
         assertTrue(viewModel.uiState.value.isLoading)
@@ -40,7 +74,7 @@ class OrderHistoryViewModelTest {
 
     @Test
     fun `empty backend page becomes empty history state`() = runTest {
-        coEvery { repository.getMyOrders(0, 20) } returns
+        coEvery { repository.getMyOrders(com.thinking.orderapplication.config.OrderChannel.MARKET, 0, 20) } returns
             ApiResult.Success(page(orders = emptyList(), isLast = true))
 
         val viewModel = OrderHistoryViewModel(repository)
@@ -53,7 +87,7 @@ class OrderHistoryViewModelTest {
 
     @Test
     fun `history error and retry are represented`() = runTest {
-        coEvery { repository.getMyOrders(0, 20) } returnsMany listOf(
+        coEvery { repository.getMyOrders(com.thinking.orderapplication.config.OrderChannel.MARKET, 0, 20) } returnsMany listOf(
             ApiResult.Error("Unable to reach the server."),
             ApiResult.Success(page()),
         )
@@ -71,7 +105,7 @@ class OrderHistoryViewModelTest {
     @Test
     fun `refresh replaces existing orders`() = runTest {
         val replacement = summary(id = 9, number = "ORD-999")
-        coEvery { repository.getMyOrders(0, 20) } returnsMany listOf(
+        coEvery { repository.getMyOrders(com.thinking.orderapplication.config.OrderChannel.MARKET, 0, 20) } returnsMany listOf(
             ApiResult.Success(page()),
             ApiResult.Success(page(orders = listOf(replacement))),
         )
@@ -87,10 +121,10 @@ class OrderHistoryViewModelTest {
 
     @Test
     fun `pagination appends and prevents duplicate page requests`() = runTest {
-        coEvery { repository.getMyOrders(0, 20) } returns
+        coEvery { repository.getMyOrders(com.thinking.orderapplication.config.OrderChannel.MARKET, 0, 20) } returns
             ApiResult.Success(page(isLast = false))
         val releasePage = CompletableDeferred<Unit>()
-        coEvery { repository.getMyOrders(1, 20) } coAnswers {
+        coEvery { repository.getMyOrders(com.thinking.orderapplication.config.OrderChannel.MARKET, 1, 20) } coAnswers {
             releasePage.await()
             ApiResult.Success(
                 page(
@@ -108,7 +142,7 @@ class OrderHistoryViewModelTest {
         runCurrent()
 
         assertTrue(viewModel.uiState.value.isLoadingMore)
-        coVerify(exactly = 1) { repository.getMyOrders(1, 20) }
+        coVerify(exactly = 1) { repository.getMyOrders(com.thinking.orderapplication.config.OrderChannel.MARKET, 1, 20) }
         releasePage.complete(Unit)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         assertEquals(listOf(7L, 8L), viewModel.uiState.value.orders.map { it.id })
@@ -120,11 +154,12 @@ class OrderHistoryViewModelTest {
         isLast: Boolean = true,
     ) = OrderPage(orders, pageNumber, pageNumber + 1, orders.size.toLong(), isLast)
 
-    private fun summary(id: Long = 7, number: String = "ORD-123") = OrderSummary(
+    private fun summary(id: Long = 7, number: String = "ORD-123", orderChannel: OrderChannel = OrderChannel.MARKET) = OrderSummary(
         id,
         number,
         "CREATED",
         BigDecimal("40.00"),
         "2026-07-30T20:30:00",
+        orderChannel = orderChannel,
     )
 }

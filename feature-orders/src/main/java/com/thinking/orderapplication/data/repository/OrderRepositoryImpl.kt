@@ -1,7 +1,6 @@
 package com.thinking.orderapplication.data.repository
 
 import com.google.gson.Gson
-import com.thinking.orderapplication.config.AppConfiguration
 import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.data.remote.api.OrderApi
 import com.thinking.orderapplication.data.remote.dto.CheckoutRequestDto
@@ -16,60 +15,61 @@ import javax.inject.Inject
 class OrderRepositoryImpl @Inject constructor(
     private val orderApi: OrderApi,
     private val gson: Gson,
-    private val appConfiguration: AppConfiguration,
 ) : OrderRepository {
-    private val channel get() = appConfiguration.orderChannel.backendValue
-
-    override suspend fun preview(addressId: Long, deliveryInstructions: String?) = execute(
-        request = { orderApi.preview(channel, CheckoutRequestDto(addressId, deliveryInstructions.normalized())) },
+    override suspend fun preview(channel: OrderChannel, addressId: Long, deliveryInstructions: String?) = execute(
+        request = { orderApi.preview(channel.backendValue, CheckoutRequestDto(addressId, deliveryInstructions.normalized())) },
         transform = { it.toDomain() }, defaultMessage = ::checkoutDefaultMessage,
     )
 
-    override suspend fun checkout(addressId: Long, deliveryInstructions: String?) = execute(
-        request = { orderApi.checkout(channel, CheckoutRequestDto(addressId, deliveryInstructions.normalized())) },
-        transform = { dto -> dto.toDomain().requireCurrentChannel() },
+    override suspend fun checkout(channel: OrderChannel, addressId: Long, deliveryInstructions: String?) = execute(
+        request = { orderApi.checkout(channel.backendValue, CheckoutRequestDto(addressId, deliveryInstructions.normalized())) },
+        transform = { dto -> dto.toDomain().requireChannel(channel) },
         defaultMessage = ::checkoutDefaultMessage,
     )
 
-    override suspend fun getMyOrders(page: Int, size: Int) = execute(
-        request = { orderApi.getMyOrders(page, size, ORDER_SORT, channel) },
+    override suspend fun getMyOrders(channel: OrderChannel?, page: Int, size: Int) = execute(
+        request = { orderApi.getMyOrders(page, size, ORDER_SORT, channel?.backendValue) },
         transform = { dto ->
-            dto.toDomain().also { result -> result.orders.forEach { it.requireCurrentChannel() } }
+            dto.toDomain().also { result ->
+                if (channel != null) result.orders.forEach { it.requireChannel(channel) }
+            }
         }, defaultMessage = ::historyDefaultMessage,
     )
 
-    override suspend fun getOrderDetails(orderId: Long) = execute(
-        request = { orderApi.getOrderDetails(orderId, channel) },
-        transform = { it.toDomain().requireCurrentChannel() }, defaultMessage = ::detailsDefaultMessage,
+    override suspend fun getOrderDetails(orderId: Long, channel: OrderChannel?) = execute(
+        request = { orderApi.getOrderDetails(orderId, channel?.backendValue) },
+        transform = { dto -> dto.toDomain().also { if (channel != null) it.requireChannel(channel) } },
+        defaultMessage = ::detailsDefaultMessage,
     )
 
-    override suspend fun getOrderHistory(orderId: Long) = execute(
-        request = { orderApi.getOrderHistory(orderId, channel) },
+    override suspend fun getOrderHistory(orderId: Long, channel: OrderChannel?) = execute(
+        request = { orderApi.getOrderHistory(orderId, channel?.backendValue) },
         transform = { list -> list.map { it.toDomain() } }, defaultMessage = ::detailsDefaultMessage,
     )
 
-    override suspend fun getTracking(orderId: Long) = execute(
-        request = { orderApi.getTracking(orderId, channel) },
+    override suspend fun getTracking(orderId: Long, channel: OrderChannel?) = execute(
+        request = { orderApi.getTracking(orderId, channel?.backendValue) },
         transform = { it.toDomain() },
         defaultMessage = { code -> if (code == 404) TRACKING_UNAVAILABLE else detailsDefaultMessage(code) },
     )
 
-    override suspend fun cancelOrder(orderId: Long) = execute(
-        request = { orderApi.cancelOrder(orderId, channel) },
-        transform = { it.toDomain().requireCurrentChannel() }, defaultMessage = ::detailsDefaultMessage,
+    override suspend fun cancelOrder(orderId: Long, channel: OrderChannel?) = execute(
+        request = { orderApi.cancelOrder(orderId, channel?.backendValue) },
+        transform = { dto -> dto.toDomain().also { if (channel != null) it.requireChannel(channel) } },
+        defaultMessage = ::detailsDefaultMessage,
     )
 
     private fun String?.normalized(): String? = this?.trim()?.takeIf { it.isNotEmpty() }
 
-    private fun Order.requireCurrentChannel(): Order {
-        if (orderChannel != OrderChannel.UNKNOWN && orderChannel != appConfiguration.orderChannel) {
+    private fun Order.requireChannel(channel: OrderChannel): Order {
+        if (orderChannel != OrderChannel.UNKNOWN && orderChannel != channel) {
             throw ChannelMismatchException()
         }
         return this
     }
 
-    private fun OrderSummary.requireCurrentChannel() {
-        if (orderChannel != OrderChannel.UNKNOWN && orderChannel != appConfiguration.orderChannel) {
+    private fun OrderSummary.requireChannel(channel: OrderChannel) {
+        if (orderChannel != OrderChannel.UNKNOWN && orderChannel != channel) {
             throw ChannelMismatchException()
         }
     }

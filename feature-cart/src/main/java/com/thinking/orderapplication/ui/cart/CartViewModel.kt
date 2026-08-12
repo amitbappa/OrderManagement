@@ -1,7 +1,11 @@
 package com.thinking.orderapplication.ui.cart
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.thinking.orderapplication.domain.channel.ScreenOrderChannelResolver
+import com.thinking.orderapplication.domain.channel.LegacyMarketScreenOrderChannelResolver
+import com.thinking.orderapplication.domain.channel.ORDER_CHANNEL_ROUTE_ARGUMENT
 import com.thinking.orderapplication.domain.repository.CartRepository
 import com.thinking.orderapplication.domain.common.ApiResult
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -15,7 +19,10 @@ import javax.inject.Inject
 @HiltViewModel
 class CartViewModel @Inject constructor(
     private val cartRepository: CartRepository,
+    savedStateHandle: SavedStateHandle = SavedStateHandle(),
+    channelResolver: ScreenOrderChannelResolver = LegacyMarketScreenOrderChannelResolver,
 ) : ViewModel() {
+    private val channel = channelResolver.resolve(savedStateHandle[ORDER_CHANNEL_ROUTE_ARGUMENT])
     private val _uiState = MutableStateFlow(CartUiState())
     val uiState: StateFlow<CartUiState> = _uiState.asStateFlow()
 
@@ -27,7 +34,7 @@ class CartViewModel @Inject constructor(
         if (hasItemOperation()) return
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            when (val result = cartRepository.getCart()) {
+            when (val result = cartRepository.getCart(channel)) {
                 is ApiResult.Success -> _uiState.update {
                     it.copy(isLoading = false, cart = result.data)
                 }
@@ -47,7 +54,7 @@ class CartViewModel @Inject constructor(
                     operationMessage = null,
                 )
             }
-            when (val result = cartRepository.updateQuantity(cartItemId, quantity)) {
+            when (val result = cartRepository.updateQuantity(channel, cartItemId, quantity)) {
                 is ApiResult.Success -> _uiState.update {
                     it.copy(
                         cart = result.data,
@@ -73,7 +80,7 @@ class CartViewModel @Inject constructor(
                     operationMessage = null,
                 )
             }
-            when (val result = cartRepository.removeItem(cartItemId)) {
+            when (val result = cartRepository.removeItem(channel, cartItemId)) {
                 is ApiResult.Success -> _uiState.update {
                     it.copy(
                         cart = result.data,
@@ -121,7 +128,7 @@ class CartViewModel @Inject constructor(
             )
         }
         viewModelScope.launch {
-            when (val result = cartRepository.clearCart()) {
+            when (val result = cartRepository.clearCart(channel)) {
                 is ApiResult.Success -> _uiState.update {
                     it.copy(
                         cart = result.data,

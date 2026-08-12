@@ -70,7 +70,8 @@ run ./gradlew \
     :feature-checkout:testDebugUnitTest \
     :feature-payment:testDebugUnitTest \
     :app-food:testDebugUnitTest \
-    :app-market:testDebugUnitTest
+    :app-market:testDebugUnitTest \
+    :app-customer:testDebugUnitTest
 FOCUSED_TIME=$((SECONDS - phase_start))
 
 CURRENT_PHASE="Full JVM suite"
@@ -105,12 +106,17 @@ if [[ "$MODE" == "full" ]]; then
     run ./gradlew :app-market:assembleDebug
     run ./gradlew :app-market:assembleRelease
 
+    section "Customer Build"
+    run ./gradlew :app-customer:assembleDebug
+    run ./gradlew :app-customer:assembleRelease
+
     section "Release R8 DTO Verification"
     run "$SCRIPT_DIR/verify-release-r8.sh"
 
     section "Target Tests and Lint After Clean"
     run ./gradlew :app-food:testDebugUnitTest :app-food:lintDebug
     run ./gradlew :app-market:testDebugUnitTest :app-market:lintDebug
+    run ./gradlew :app-customer:testDebugUnitTest :app-customer:lintDebug
     BUILD_TIME=$((SECONDS - phase_start))
 else
     CURRENT_PHASE="Fast debug builds"
@@ -118,6 +124,7 @@ else
     phase_start=$SECONDS
     run ./gradlew :app-food:assembleDebug
     run ./gradlew :app-market:assembleDebug
+    run ./gradlew :app-customer:assembleDebug
     BUILD_TIME=$((SECONDS - phase_start))
 fi
 
@@ -145,12 +152,17 @@ if [[ "$MODE" == "full" ]]; then
         "$(find_release_apk app-food)"
         app-market/build/outputs/apk/debug/app-market-debug.apk
         "$(find_release_apk app-market)"
+        app-customer/build/outputs/apk/debug/app-customer-debug.apk
+        "$(find_release_apk app-customer)"
     )
     for apk in "${apks[@]}"; do
         [[ -f "$apk" ]] || { printf 'Missing APK: %s\n' "$apk" >&2; exit 1; }
         printf 'APK: %s\n' "$REPO_ROOT/$apk"
     done
 fi
+
+mkdir -p build/qa
+printf '%s\n' "$test_count" > build/qa/jvm-test-count.txt
 
 total_time=$((SECONDS - TOTAL_START))
 section "Timing Summary"

@@ -1,7 +1,11 @@
 package com.thinking.orderapplication.ui.order.history
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.thinking.orderapplication.domain.channel.ScreenOrderChannelResolver
+import com.thinking.orderapplication.domain.channel.LegacyMarketScreenOrderChannelResolver
+import com.thinking.orderapplication.domain.channel.ORDER_CHANNEL_ROUTE_ARGUMENT
 import com.thinking.orderapplication.domain.repository.OrderRepository
 import com.thinking.orderapplication.domain.common.ApiResult
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -10,14 +14,23 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 import javax.inject.Inject
 
 @HiltViewModel
 class OrderHistoryViewModel @Inject constructor(
     private val orderRepository: OrderRepository,
+    private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
+    channelResolver: ScreenOrderChannelResolver = LegacyMarketScreenOrderChannelResolver,
 ) : ViewModel() {
-    private val _uiState = MutableStateFlow(OrderHistoryUiState())
+    private val unified = savedStateHandle[UNIFIED_ARGUMENT] ?: false
+    private val channel = if (unified) null else channelResolver.resolve(savedStateHandle[ORDER_CHANNEL_ROUTE_ARGUMENT])
+    private val initialFilter = if (unified) {
+        savedStateHandle.get<String>(FILTER_KEY)?.let { runCatching { OrderFilter.valueOf(it) }.getOrNull() } ?: OrderFilter.ALL
+    } else if (channel == com.thinking.orderapplication.config.OrderChannel.FOOD) OrderFilter.FOOD else OrderFilter.MARKET
+    private val _uiState = MutableStateFlow(OrderHistoryUiState(filter = initialFilter, showFilters = unified))
     val uiState: StateFlow<OrderHistoryUiState> = _uiState.asStateFlow()
+    private var loadJob: Job? = null
 
     init {
         loadFirstPage(isRefresh = false)
@@ -26,6 +39,14 @@ class OrderHistoryViewModel @Inject constructor(
     fun retry() = loadFirstPage(isRefresh = false)
 
     fun refresh() = loadFirstPage(isRefresh = true)
+
+    fun selectFilter(filter: OrderFilter) {
+        if (!unified || filter == _uiState.value.filter) return
+        savedStateHandle[FILTER_KEY] = filter.name
+        loadJob?.cancel()
+        _uiState.value = OrderHistoryUiState(filter = filter, showFilters = true)
+        loadFirstPage(isRefresh = false)
+    }
 
     fun loadNextPage() {
         val state = _uiState.value
@@ -53,9 +74,11 @@ class OrderHistoryViewModel @Inject constructor(
     }
 
     private fun loadPage(page: Int, replace: Boolean) {
-        viewModelScope.launch {
-            when (val result = orderRepository.getMyOrders(page, PAGE_SIZE)) {
+        loadJob = viewModelScope.launch {
+            val requestedFilter = _uiState.value.filter
+            when (val result = orderRepository.getMyOrders(requestedFilter.channel, page, PAGE_SIZE)) {
                 is ApiResult.Success -> _uiState.update { state ->
+                    if (state.filter != requestedFilter) return@update state
                     val orders = if (replace) {
                         result.data.orders
                     } else {
@@ -73,6 +96,7 @@ class OrderHistoryViewModel @Inject constructor(
                 }
 
                 is ApiResult.Error -> _uiState.update {
+                    if (it.filter != requestedFilter) return@update it
                     it.copy(
                         isLoading = false,
                         isRefreshing = false,
@@ -86,5 +110,7 @@ class OrderHistoryViewModel @Inject constructor(
 
     companion object {
         const val PAGE_SIZE = 20
+        const val UNIFIED_ARGUMENT = "unifiedAccountExperience"
+        private const val FILTER_KEY = "orderFilter"
     }
 }

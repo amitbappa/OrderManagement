@@ -3,6 +3,9 @@ package com.thinking.orderapplication.ui.wishlist
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.thinking.orderapplication.domain.channel.ScreenOrderChannelResolver
+import com.thinking.orderapplication.domain.channel.LegacyMarketScreenOrderChannelResolver
+import com.thinking.orderapplication.domain.channel.ORDER_CHANNEL_ROUTE_ARGUMENT
 import com.thinking.orderapplication.domain.repository.WishlistRepository
 import com.thinking.orderapplication.domain.common.ApiResult
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -17,7 +20,9 @@ import javax.inject.Inject
 class ProductWishlistViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: WishlistRepository,
+    channelResolver: ScreenOrderChannelResolver = LegacyMarketScreenOrderChannelResolver,
 ) : ViewModel() {
+    private val channel = channelResolver.resolve(savedStateHandle[ORDER_CHANNEL_ROUTE_ARGUMENT])
     private val productId: Long =
         checkNotNull(savedStateHandle[PRODUCT_ID_KEY])
     private val _uiState = MutableStateFlow(ProductWishlistUiState())
@@ -25,7 +30,7 @@ class ProductWishlistViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            repository.wishlist.collect { wishlist ->
+            repository.wishlist(channel).collect { wishlist ->
                 _uiState.update {
                     it.copy(
                         isLoading = wishlist == null,
@@ -34,14 +39,14 @@ class ProductWishlistViewModel @Inject constructor(
                 }
             }
         }
-        if (repository.wishlist.value == null) {
+        if (repository.wishlist(channel).value == null) {
             refresh()
         }
     }
 
     fun refresh() {
         viewModelScope.launch {
-            when (val result = repository.getWishlist()) {
+            when (val result = repository.getWishlist(channel)) {
                 is ApiResult.Success -> _uiState.update {
                     it.copy(
                         isLoading = false,
@@ -64,9 +69,9 @@ class ProductWishlistViewModel @Inject constructor(
         }
         viewModelScope.launch {
             val result = if (state.isWishlisted) {
-                repository.removeProduct(productId)
+                repository.removeProduct(channel, productId)
             } else {
-                repository.addProduct(productId, selectedVariantId)
+                repository.addProduct(channel, productId, selectedVariantId)
             }
             when (result) {
                 is ApiResult.Success -> _uiState.update {

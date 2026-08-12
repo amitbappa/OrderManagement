@@ -17,13 +17,13 @@ import retrofit2.http.Query
 interface OrderApi {
     @POST("api/checkout/preview")
     suspend fun preview(
-        @Query("channel") channel: String,
+        @Query("channel") channel: String?,
         @Body request: CheckoutRequestDto,
     ): Response<CheckoutPreviewResponseDto>
 
     @POST("api/cart/checkout")
     suspend fun checkout(
-        @Query("channel") channel: String,
+        @Query("channel") channel: String?,
         @Body request: CheckoutRequestDto,
     ): Response<OrderResponseDto>
 
@@ -32,30 +32,30 @@ interface OrderApi {
         @Query("page") page: Int,
         @Query("size") size: Int,
         @Query("sort") sort: String,
-        @Query("channel") channel: String,
+        @Query("channel") channel: String?,
     ): Response<OrderPageResponseDto>
 
     @GET("api/orders/{id}")
     suspend fun getOrderDetails(
         @Path("id") orderId: Long,
-        @Query("channel") channel: String,
+        @Query("channel") channel: String?,
     ): Response<OrderDetailsResponseDto>
 
     @GET("api/orders/{id}/history")
     suspend fun getOrderHistory(
         @Path("id") orderId: Long,
-        @Query("channel") channel: String,
+        @Query("channel") channel: String?,
     ): Response<List<OrderStatusHistoryResponseDto>>
 
     @GET("api/orders/{id}/tracking")
     suspend fun getTracking(
         @Path("id") orderId: Long,
-        @Query("channel") channel: String,
+        @Query("channel") channel: String?,
     ): Response<ShipmentResponseDto>
 
     @retrofit2.http.PUT("api/orders/{id}/cancel")
     suspend fun cancelOrder(
         @Path("id") orderId: Long,
-        @Query("channel") channel: String,
+        @Query("channel") channel: String?,
     ): Response<OrderResponseDto>
 }

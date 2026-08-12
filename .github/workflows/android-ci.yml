@@ -85,6 +85,8 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1'
       - name: Full Android gate
         run: ./scripts/pre-manual-qa.sh
+      - name: Build FoodNest Play-format validation bundle
+        run: ./gradlew :app-customer:bundleRelease
       - name: Create Android artifact evidence
         run: ./scripts/create-ci-artifact-manifest.sh
       - name: Upload Android reports
@@ -103,10 +105,14 @@ jobs:
         with:
           name: android-unsigned-validation-${{ github.sha }}
           path: |
-            app-food/build/outputs/apk/release/*.apk
-            app-market/build/outputs/apk/release/*.apk
-            app-food/build/outputs/mapping/release/mapping.txt
-            app-market/build/outputs/mapping/release/mapping.txt
+            build/ci-artifacts/food-release-unsigned.apk
+            build/ci-artifacts/market-release-unsigned.apk
+            build/ci-artifacts/foodnest-release-unsigned.apk
+            build/ci-artifacts/foodnest-release-unsigned.aab
+            build/ci-artifacts/food-r8-mapping.txt
+            build/ci-artifacts/market-r8-mapping.txt
+            build/ci-artifacts/foodnest-r8-mapping.txt
+            build/ci-artifacts/android-artifacts.sha256
             build/ci-artifacts/android-manifest.txt
           retention-days: 14
           if-no-files-found: error

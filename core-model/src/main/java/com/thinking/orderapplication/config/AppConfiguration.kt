@@ -14,19 +14,29 @@ enum class OrderChannel {
     }
 }
 
-interface AppConfiguration {
+interface OrderChannelProvider {
     val orderChannel: OrderChannel
-    val rawOrderChannel: String
+}
+
+interface AppConfiguration {
     val applicationName: String
 }
 
 data class FixedAppConfiguration(
-    override val orderChannel: OrderChannel,
-    override val rawOrderChannel: String = orderChannel.backendValue,
     override val applicationName: String,
 ) : AppConfiguration
 
+data class FixedOrderChannelProvider(
+    override val orderChannel: OrderChannel,
+) : OrderChannelProvider {
+    init {
+        require(orderChannel == OrderChannel.FOOD || orderChannel == OrderChannel.MARKET)
+    }
+}
+
 val LegacyMarketAppConfiguration: AppConfiguration = FixedAppConfiguration(
-    orderChannel = OrderChannel.MARKET,
     applicationName = "Order Application",
 )
+
+val LegacyMarketOrderChannelProvider: OrderChannelProvider =
+    FixedOrderChannelProvider(OrderChannel.MARKET)

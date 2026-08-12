@@ -29,13 +29,15 @@ class MarketPaymentIsolationTest {
     @After fun tearDown() { Dispatchers.resetMain() }
 
     @Test fun `Market rejects FOOD Order before Payment access`() = runTest(dispatcher) {
-        assertEquals(com.thinking.orderapplication.config.OrderChannel.MARKET, AppConfigurationModule.provideAppConfiguration().orderChannel)
+        assertEquals(com.thinking.orderapplication.config.OrderChannel.MARKET, AppConfigurationModule.provideOrderChannelProvider().orderChannel)
         val orders = mockk<OrderRepository>()
-        coEvery { orders.getOrderDetails(30) } returns ApiResult.Error("The order is not available.", 404)
+        val channel = AppConfigurationModule.provideOrderChannelProvider().orderChannel
+        val resolver = AppConfigurationModule.provideScreenOrderChannelResolver()
+        coEvery { orders.getOrderDetails(30, channel) } returns ApiResult.Error("The order is not available.", 404)
         val payments = mockk<PaymentRepository>(relaxed = true)
         val store = mockk<PaymentSessionStore>(relaxed = true)
 
-        val vm = PaymentViewModel(SavedStateHandle(mapOf("orderId" to 30L)), payments, orders, store)
+        val vm = PaymentViewModel(SavedStateHandle(mapOf("orderId" to 30L)), payments, orders, store, resolver)
         advanceUntilIdle()
 
         assertNull(vm.state.value.payment)

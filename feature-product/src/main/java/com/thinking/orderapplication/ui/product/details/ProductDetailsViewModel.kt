@@ -3,6 +3,9 @@ package com.thinking.orderapplication.ui.product.details
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.thinking.orderapplication.domain.channel.ScreenOrderChannelResolver
+import com.thinking.orderapplication.domain.channel.LegacyMarketScreenOrderChannelResolver
+import com.thinking.orderapplication.domain.channel.ORDER_CHANNEL_ROUTE_ARGUMENT
 import com.thinking.orderapplication.domain.repository.ProductRepository
 import com.thinking.orderapplication.domain.repository.CartRepository
 import com.thinking.orderapplication.domain.common.ApiResult
@@ -19,7 +22,9 @@ class ProductDetailsViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val productRepository: ProductRepository,
     private val cartRepository: CartRepository,
+    channelResolver: ScreenOrderChannelResolver = LegacyMarketScreenOrderChannelResolver,
 ) : ViewModel() {
+    private val channel = channelResolver.resolve(savedStateHandle[ORDER_CHANNEL_ROUTE_ARGUMENT])
     private val productId: Long = checkNotNull(savedStateHandle[PRODUCT_ID_KEY])
     private val initialVariantId: Long? = savedStateHandle.get<Long>(INITIAL_VARIANT_ID_KEY)
         ?.takeIf { it > 0L }
@@ -33,7 +38,7 @@ class ProductDetailsViewModel @Inject constructor(
     fun loadProduct() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            when (val result = productRepository.getProduct(productId)) {
+            when (val result = productRepository.getProduct(productId, channel)) {
                 is ApiResult.Success -> _uiState.update {
                     it.copy(
                         isLoading = false,
@@ -106,7 +111,7 @@ class ProductDetailsViewModel @Inject constructor(
                     addToCartError = null,
                 )
             }
-            when (val result = cartRepository.addToCart(product.id, state.quantity, state.selectedVariantId)) {
+            when (val result = cartRepository.addToCart(channel, product.id, state.quantity, state.selectedVariantId)) {
                 is ApiResult.Success -> _uiState.update {
                     it.copy(
                         isAddingToCart = false,

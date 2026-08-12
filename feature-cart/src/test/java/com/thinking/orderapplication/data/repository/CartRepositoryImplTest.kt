@@ -14,7 +14,9 @@ import org.junit.Test
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.math.BigDecimal
-import com.thinking.orderapplication.config.LegacyMarketAppConfiguration
+import com.thinking.orderapplication.config.OrderChannel
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 
 class CartRepositoryImplTest {
     private lateinit var server: MockWebServer
@@ -30,7 +32,7 @@ class CartRepositoryImplTest {
             .addConverterFactory(GsonConverterFactory.create(gson))
             .build()
             .create(CartApi::class.java)
-        repository = CartRepositoryImpl(api, gson, LegacyMarketAppConfiguration)
+        repository = CartRepositoryImpl(api, gson)
     }
 
     @After
@@ -40,7 +42,7 @@ class CartRepositoryImplTest {
     fun `successful cart retrieval preserves backend totals`() =
         kotlinx.coroutines.test.runTest {
             server.enqueue(jsonResponse(CART_JSON))
-            val result = repository.getCart() as ApiResult.Success
+            val result = repository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Success
             assertEquals(BigDecimal("40.00"), result.data.totalAmount)
             assertEquals(BigDecimal("40.00"), result.data.items.single().total)
         }
@@ -48,16 +50,32 @@ class CartRepositoryImplTest {
     @Test
     fun `empty cart response is successful`() = kotlinx.coroutines.test.runTest {
         server.enqueue(jsonResponse("""{"cartId":null,"items":[],"totalAmount":0}"""))
-        val result = repository.getCart() as ApiResult.Success
+        val result = repository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Success
         assertTrue(result.data.items.isEmpty())
         assertEquals(BigDecimal.ZERO, result.data.totalAmount)
     }
 
     @Test
+    fun `concurrent Food and Market cart reads keep independent query channels`() =
+        kotlinx.coroutines.test.runTest {
+            repeat(2) { server.enqueue(jsonResponse("""{"cartId":null,"items":[],"totalAmount":0}""")) }
+
+            listOf(
+                async { repository.getCart(OrderChannel.FOOD) },
+                async { repository.getCart(OrderChannel.MARKET) },
+            ).awaitAll()
+
+            assertEquals(
+                setOf("/api/cart?channel=FOOD", "/api/cart?channel=MARKET"),
+                setOf(server.takeRequest().path, server.takeRequest().path),
+            )
+        }
+
+    @Test
     fun `cart retrieval API error maps backend message`() =
         kotlinx.coroutines.test.runTest {
             server.enqueue(errorResponse(500, "Something went wrong"))
-            val result = repository.getCart() as ApiResult.Error
+            val result = repository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Error
             assertEquals("Something went wrong", result.message)
             assertEquals(500, result.statusCode)
         }
@@ -65,7 +83,7 @@ class CartRepositoryImplTest {
     @Test
     fun `network error is user safe`() = kotlinx.coroutines.test.runTest {
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
-        val result = repository.getCart() as ApiResult.Error
+        val result = repository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Error
         assertEquals(
             "Unable to reach the server. Check your connection and try again.",
             result.message,
@@ -76,7 +94,7 @@ class CartRepositoryImplTest {
     fun `successful add to cart returns updated cart`() =
         kotlinx.coroutines.test.runTest {
             server.enqueue(jsonResponse(CART_JSON))
-            val result = repository.addToCart(10, 2) as ApiResult.Success
+            val result = repository.addToCart(com.thinking.orderapplication.config.OrderChannel.MARKET, 10, 2) as ApiResult.Success
             assertEquals(2, result.data.items.single().quantity)
         }
 
@@ -84,7 +102,7 @@ class CartRepositoryImplTest {
     fun `add validation error maps backend message`() =
         kotlinx.coroutines.test.runTest {
             server.enqueue(errorResponse(400, "Product and a positive quantity are required"))
-            val result = repository.addToCart(10, 0) as ApiResult.Error
+            val result = repository.addToCart(com.thinking.orderapplication.config.OrderChannel.MARKET, 10, 0) as ApiResult.Error
             assertEquals("Product and a positive quantity are required", result.message)
         }
 
@@ -92,7 +110,7 @@ class CartRepositoryImplTest {
     fun `out of stock response maps backend message`() =
         kotlinx.coroutines.test.runTest {
             server.enqueue(errorResponse(409, "Not enough stock for Keyboard"))
-            val result = repository.addToCart(10, 20) as ApiResult.Error
+            val result = repository.addToCart(com.thinking.orderapplication.config.OrderChannel.MARKET, 10, 20) as ApiResult.Error
             assertEquals("Not enough stock for Keyboard", result.message)
         }
 
@@ -100,21 +118,21 @@ class CartRepositoryImplTest {
     fun `successful quantity update returns authoritative response`() =
         kotlinx.coroutines.test.runTest {
             server.enqueue(jsonResponse(CART_JSON))
-            val result = repository.updateQuantity(4, 2) as ApiResult.Success
+            val result = repository.updateQuantity(com.thinking.orderapplication.config.OrderChannel.MARKET, 4, 2) as ApiResult.Success
             assertEquals(BigDecimal("40.00"), result.data.totalAmount)
         }
 
     @Test
     fun `invalid quantity update maps error`() = kotlinx.coroutines.test.runTest {
         server.enqueue(errorResponse(409, "Not enough stock for Keyboard"))
-        val result = repository.updateQuantity(4, 8) as ApiResult.Error
+        val result = repository.updateQuantity(com.thinking.orderapplication.config.OrderChannel.MARKET, 4, 8) as ApiResult.Error
         assertEquals(409, result.statusCode)
     }
 
     @Test
     fun `successful removal returns empty cart`() = kotlinx.coroutines.test.runTest {
         server.enqueue(jsonResponse("""{"cartId":2,"items":[],"totalAmount":0}"""))
-        val result = repository.removeItem(4) as ApiResult.Success
+        val result = repository.removeItem(com.thinking.orderapplication.config.OrderChannel.MARKET, 4) as ApiResult.Success
         assertTrue(result.data.items.isEmpty())
     }
 
@@ -122,7 +140,7 @@ class CartRepositoryImplTest {
     fun `missing cart item maps not found response`() =
         kotlinx.coroutines.test.runTest {
             server.enqueue(errorResponse(404, "Cart item not found"))
-            val result = repository.removeItem(99) as ApiResult.Error
+            val result = repository.removeItem(com.thinking.orderapplication.config.OrderChannel.MARKET, 99) as ApiResult.Error
             assertEquals("Cart item not found", result.message)
         }
 
@@ -132,7 +150,7 @@ class CartRepositoryImplTest {
             server.enqueue(MockResponse().setResponseCode(204))
             server.enqueue(jsonResponse("""{"cartId":2,"items":[],"totalAmount":0}"""))
 
-            val result = repository.clearCart() as ApiResult.Success
+            val result = repository.clearCart(com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Success
 
             assertTrue(result.data.items.isEmpty())
             val clearRequest = server.takeRequest()
@@ -148,7 +166,7 @@ class CartRepositoryImplTest {
         kotlinx.coroutines.test.runTest {
             server.enqueue(errorResponse(500, "Cart could not be cleared"))
 
-            val result = repository.clearCart() as ApiResult.Error
+            val result = repository.clearCart(com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Error
 
             assertEquals("Cart could not be cleared", result.message)
             assertEquals(1, server.requestCount)

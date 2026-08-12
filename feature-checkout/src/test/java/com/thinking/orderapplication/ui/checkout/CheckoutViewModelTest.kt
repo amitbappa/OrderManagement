@@ -42,34 +42,34 @@ class CheckoutViewModelTest {
 
     @Test
     fun `initial state loads latest backend cart`() = runTest {
-        coEvery { cartRepository.getCart() } returns ApiResult.Success(cart())
+        coEvery { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(cart())
         val viewModel = createViewModel()
         assertTrue(viewModel.uiState.value.isLoading)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         assertEquals(cart(), viewModel.uiState.value.cart)
-        coVerify(exactly = 1) { cartRepository.getCart() }
+        coVerify(exactly = 1) { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) }
     }
 
     @Test
     fun `addresses load default selection and backend preview`() = runTest {
-        coEvery { cartRepository.getCart() } returns ApiResult.Success(cart())
+        coEvery { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(cart())
         val viewModel = createViewModel()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
         assertEquals(3L, viewModel.uiState.value.selectedAddressId)
         assertEquals(preview(), viewModel.uiState.value.preview)
         assertNull(viewModel.uiState.value.addressError)
-        coVerify(atLeast = 1) { orderRepository.preview(3, "") }
+        coVerify(atLeast = 1) { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.MARKET, 3, "") }
     }
 
     @Test
     fun `selecting another address refreshes preview with its id`() = runTest {
         val alternate = address(id = 4, isDefault = false)
         addressFlow.value = listOf(address(), alternate)
-        coEvery { cartRepository.getCart() } returns ApiResult.Success(cart())
+        coEvery { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(cart())
         every { addressRepository.addresses } returns addressFlow
         coEvery { addressRepository.getAddresses() } returns ApiResult.Success(addressFlow.value)
-        coEvery { orderRepository.preview(any(), any()) } returns ApiResult.Success(preview())
+        coEvery { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.MARKET, any(), any()) } returns ApiResult.Success(preview())
         val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
@@ -77,15 +77,15 @@ class CheckoutViewModelTest {
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
         assertEquals(4L, viewModel.uiState.value.selectedAddressId)
-        coVerify(atLeast = 1) { orderRepository.preview(4, "") }
+        coVerify(atLeast = 1) { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.MARKET, 4, "") }
     }
 
     @Test
     fun `preview failure is safe and retryable`() = runTest {
-        coEvery { cartRepository.getCart() } returns ApiResult.Success(cart())
+        coEvery { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(cart())
         every { addressRepository.addresses } returns addressFlow
         coEvery { addressRepository.getAddresses() } returns ApiResult.Success(listOf(address()))
-        coEvery { orderRepository.preview(any(), any()) } returns
+        coEvery { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.MARKET, any(), any()) } returns
             ApiResult.Error("Summary unavailable", 409)
         val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
@@ -95,19 +95,19 @@ class CheckoutViewModelTest {
 
         viewModel.loadPreview()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
-        coVerify(atLeast = 2) { orderRepository.preview(3, "") }
+        coVerify(atLeast = 2) { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.MARKET, 3, "") }
     }
 
     @Test
     fun `empty cart prevents checkout`() = runTest {
-        coEvery { cartRepository.getCart() } returns ApiResult.Success(emptyCart())
+        coEvery { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(emptyCart())
         val viewModel = createViewModel()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
         viewModel.placeOrder()
 
         assertEquals("Your cart is empty.", viewModel.uiState.value.submissionError)
-        coVerify(exactly = 0) { orderRepository.checkout(any()) }
+        coVerify(exactly = 0) { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, any()) }
     }
 
     @Test
@@ -115,7 +115,7 @@ class CheckoutViewModelTest {
         val emptyAddressFlow = MutableStateFlow(emptyList<Address>())
         every { addressRepository.addresses } returns emptyAddressFlow
         coEvery { addressRepository.getAddresses() } returns ApiResult.Success(emptyList())
-        coEvery { cartRepository.getCart() } returns ApiResult.Success(cart())
+        coEvery { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(cart())
         val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
@@ -126,17 +126,17 @@ class CheckoutViewModelTest {
             viewModel.uiState.value.submissionError,
         )
         assertNull(viewModel.uiState.value.createdOrder)
-        coVerify(exactly = 0) { orderRepository.checkout(any()) }
+        coVerify(exactly = 0) { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, any()) }
     }
 
     @Test
     fun `submission exposes loading and prevents duplicate taps`() = runTest {
-        coEvery { cartRepository.getCart() } returnsMany listOf(
+        coEvery { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returnsMany listOf(
             ApiResult.Success(cart()),
             ApiResult.Success(emptyCart()),
         )
         val releaseCheckout = CompletableDeferred<Unit>()
-        coEvery { orderRepository.checkout(3) } coAnswers {
+        coEvery { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3) } coAnswers {
             releaseCheckout.await()
             ApiResult.Success(order())
         }
@@ -148,18 +148,18 @@ class CheckoutViewModelTest {
         runCurrent()
 
         assertTrue(viewModel.uiState.value.isPlacingOrder)
-        coVerify(exactly = 1) { orderRepository.checkout(3) }
+        coVerify(exactly = 1) { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3) }
         releaseCheckout.complete(Unit)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
     }
 
     @Test
     fun `successful order stores response and refreshes cart`() = runTest {
-        coEvery { cartRepository.getCart() } returnsMany listOf(
+        coEvery { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returnsMany listOf(
             ApiResult.Success(cart()),
             ApiResult.Success(emptyCart()),
         )
-        coEvery { orderRepository.checkout(3) } returns ApiResult.Success(order())
+        coEvery { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3) } returns ApiResult.Success(order())
         val viewModel = createViewModel()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
@@ -169,17 +169,49 @@ class CheckoutViewModelTest {
         assertEquals(order(), viewModel.uiState.value.createdOrder)
         assertTrue(viewModel.uiState.value.cart?.items?.isEmpty() == true)
         assertFalse(viewModel.uiState.value.isPlacingOrder)
-        coVerify(exactly = 2) { cartRepository.getCart() }
+        coVerify(exactly = 2) { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) }
+    }
+
+    @Test
+    fun `checkout freezes its explicit channel for preview and submission`() = runTest {
+        var selected = com.thinking.orderapplication.config.OrderChannel.FOOD
+        val resolver = object : com.thinking.orderapplication.domain.channel.ScreenOrderChannelResolver {
+            override fun resolve(routeValue: String?) = selected
+        }
+        every { addressRepository.addresses } returns addressFlow
+        coEvery { addressRepository.getAddresses() } returns ApiResult.Success(listOf(address()))
+        coEvery { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.FOOD) } returnsMany listOf(
+            ApiResult.Success(cart()),
+            ApiResult.Success(emptyCart()),
+        )
+        coEvery { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.FOOD, any(), any()) } returns ApiResult.Success(preview())
+        coEvery { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.FOOD, 3) } returns ApiResult.Success(order())
+
+        val viewModel = CheckoutViewModel(
+            cartRepository,
+            orderRepository,
+            addressRepository,
+            androidx.lifecycle.SavedStateHandle(),
+            resolver,
+        )
+        selected = com.thinking.orderapplication.config.OrderChannel.MARKET
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        viewModel.placeOrder()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        coVerify(atLeast = 1) { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.FOOD, 3, "") }
+        coVerify(exactly = 1) { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.FOOD, 3) }
+        coVerify(exactly = 0) { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, any()) }
     }
 
     @Test
     fun `stock conflict refreshes cart and shows error`() = runTest {
         val updatedCart = cart(quantity = 1, total = "20.00")
-        coEvery { cartRepository.getCart() } returnsMany listOf(
+        coEvery { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returnsMany listOf(
             ApiResult.Success(cart()),
             ApiResult.Success(updatedCart),
         )
-        coEvery { orderRepository.checkout(3) } returns
+        coEvery { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3) } returns
             ApiResult.Error("Not enough stock for Keyboard", 409)
         val viewModel = createViewModel()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
@@ -197,8 +229,8 @@ class CheckoutViewModelTest {
 
     @Test
     fun `network checkout error keeps reviewed cart`() = runTest {
-        coEvery { cartRepository.getCart() } returns ApiResult.Success(cart())
-        coEvery { orderRepository.checkout(3) } returns
+        coEvery { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(cart())
+        coEvery { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3) } returns
             ApiResult.Error("Unable to reach the server.", null)
         val viewModel = createViewModel()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
@@ -209,17 +241,17 @@ class CheckoutViewModelTest {
         assertEquals(cart(), viewModel.uiState.value.cart)
         assertEquals("Unable to reach the server.", viewModel.uiState.value.submissionError)
         assertNull(viewModel.uiState.value.createdOrder)
-        coVerify(exactly = 1) { cartRepository.getCart() }
+        coVerify(exactly = 1) { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) }
     }
 
     @Test
     fun `backend validation failure refreshes cart and never creates success`() = runTest {
         val refreshedCart = cart(quantity = 1, total = "20.00")
-        coEvery { cartRepository.getCart() } returnsMany listOf(
+        coEvery { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returnsMany listOf(
             ApiResult.Success(cart()),
             ApiResult.Success(refreshedCart),
         )
-        coEvery { orderRepository.checkout(3) } returns
+        coEvery { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3) } returns
             ApiResult.Error("Store is not accepting orders", 400)
         val viewModel = createViewModel()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
@@ -235,7 +267,7 @@ class CheckoutViewModelTest {
     private fun createViewModel(): CheckoutViewModel {
         every { addressRepository.addresses } returns addressFlow
         coEvery { addressRepository.getAddresses() } returns ApiResult.Success(listOf(address()))
-        coEvery { orderRepository.preview(any(), any()) } returns ApiResult.Success(preview())
+        coEvery { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.MARKET, any(), any()) } returns ApiResult.Success(preview())
         return CheckoutViewModel(cartRepository, orderRepository, addressRepository)
     }
 

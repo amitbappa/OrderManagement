@@ -25,6 +25,7 @@ dependencyResolutionManagement {
 rootProject.name = "OrderApplication"
 include(":app-food")
 include(":app-market")
+include(":app-customer")
 include(":core-model")
 include(":core-domain")
 include(":core-auth")
@@ -41,4 +42,5 @@ include(":feature-wishlist")
 include(":feature-review")
 include(":feature-checkout")
 include(":feature-payment")
+include(":feature-home")
 include(":app-navigation")

@@ -195,8 +195,8 @@ fun AppNavHost(
         composable(AppRoute.ORDERS) {
             OrderHistoryRoute(
                 onBack = navController::popBackStack,
-                onOrderClick = { orderId ->
-                    navController.navigate(AppRoute.orderDetails(orderId))
+                onOrderClick = { order ->
+                    navController.navigate(AppRoute.orderDetails(order.id))
                 },
                 onContinueShopping = {
                     navController.navigate(AppRoute.STORES) {
@@ -244,8 +244,8 @@ fun AppNavHost(
                         launchSingleTop = true
                     }
                 },
-                onProductClick = { productId, selectedVariantId ->
-                    navController.navigate(AppRoute.productDetails(productId, selectedVariantId))
+                onProductClick = { item ->
+                    navController.navigate(AppRoute.productDetails(item.productId, item.selectedVariantId))
                 },
                 onViewCart = { navController.navigate(AppRoute.CART) },
             )
