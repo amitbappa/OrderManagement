@@ -1,7 +1,7 @@
 package com.thinking.orderapplication.data.repository
 
 import com.google.gson.Gson
-import com.thinking.orderapplication.config.AppConfiguration
+import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.data.remote.api.CartApi
 import com.thinking.orderapplication.data.remote.dto.AddToCartRequestDto
 import com.thinking.orderapplication.data.remote.dto.CartResponseDto
@@ -17,19 +17,14 @@ import javax.inject.Inject
 class CartRepositoryImpl @Inject constructor(
     private val cartApi: CartApi,
     private val gson: Gson,
-    private val appConfiguration: AppConfiguration,
 ) : CartRepository {
-    private val channel get() = appConfiguration.orderChannel.backendValue
-    suspend fun addToCart(productId: Long, quantity: Int): ApiResult<Cart> =
-        addToCart(productId, quantity, null)
+    override suspend fun getCart(channel: OrderChannel): ApiResult<Cart> =
+        execute { cartApi.getCart(channel.backendValue) }
 
-    override suspend fun getCart(): ApiResult<Cart> =
-        execute { cartApi.getCart(channel) }
-
-    override suspend fun addToCart(productId: Long, quantity: Int, variantId: Long?): ApiResult<Cart> =
+    override suspend fun addToCart(channel: OrderChannel, productId: Long, quantity: Int, variantId: Long?): ApiResult<Cart> =
         execute {
             cartApi.addToCart(
-                channel,
+                channel.backendValue,
                 AddToCartRequestDto(
                     productId = productId,
                     quantity = quantity,
@@ -39,20 +34,20 @@ class CartRepositoryImpl @Inject constructor(
             )
         }
 
-    override suspend fun updateQuantity(cartItemId: Long, quantity: Int): ApiResult<Cart> =
+    override suspend fun updateQuantity(channel: OrderChannel, cartItemId: Long, quantity: Int): ApiResult<Cart> =
         execute {
-            cartApi.updateQuantity(cartItemId, quantity, channel)
+            cartApi.updateQuantity(cartItemId, quantity, channel.backendValue)
         }
 
-    override suspend fun removeItem(cartItemId: Long): ApiResult<Cart> =
+    override suspend fun removeItem(channel: OrderChannel, cartItemId: Long): ApiResult<Cart> =
         execute {
-            cartApi.removeItem(cartItemId, channel)
+            cartApi.removeItem(cartItemId, channel.backendValue)
         }
 
-    override suspend fun clearCart(): ApiResult<Cart> = try {
-        val response = cartApi.clearCart(channel)
+    override suspend fun clearCart(channel: OrderChannel): ApiResult<Cart> = try {
+        val response = cartApi.clearCart(channel.backendValue)
         if (response.isSuccessful) {
-            getCart()
+            getCart(channel)
         } else {
             ApiResult.Error(
                 parseError(response) ?: defaultMessage(response.code()),

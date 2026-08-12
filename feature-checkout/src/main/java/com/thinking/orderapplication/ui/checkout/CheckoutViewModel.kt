@@ -1,7 +1,11 @@
 package com.thinking.orderapplication.ui.checkout
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.thinking.orderapplication.domain.channel.ScreenOrderChannelResolver
+import com.thinking.orderapplication.domain.channel.LegacyMarketScreenOrderChannelResolver
+import com.thinking.orderapplication.domain.channel.ORDER_CHANNEL_ROUTE_ARGUMENT
 import com.thinking.orderapplication.domain.repository.CartRepository
 import com.thinking.orderapplication.domain.repository.OrderRepository
 import com.thinking.orderapplication.domain.repository.AddressRepository
@@ -19,7 +23,11 @@ class CheckoutViewModel @Inject constructor(
     private val cartRepository: CartRepository,
     private val orderRepository: OrderRepository,
     private val addressRepository: AddressRepository,
+    savedStateHandle: SavedStateHandle = SavedStateHandle(),
+    channelResolver: ScreenOrderChannelResolver = LegacyMarketScreenOrderChannelResolver,
 ) : ViewModel() {
+    // Freeze the channel for this checkout ViewModel's entire lifetime.
+    private val channel = channelResolver.resolve(savedStateHandle[ORDER_CHANNEL_ROUTE_ARGUMENT])
     private val _uiState = MutableStateFlow(CheckoutUiState())
     val uiState: StateFlow<CheckoutUiState> = _uiState.asStateFlow()
 
@@ -70,7 +78,7 @@ class CheckoutViewModel @Inject constructor(
         if (_uiState.value.cart?.items.isNullOrEmpty()) return
         viewModelScope.launch {
             _uiState.update { it.copy(isPreviewLoading = true, previewError = null) }
-            when (val result = orderRepository.preview(addressId, _uiState.value.deliveryInstructions)) {
+            when (val result = orderRepository.preview(channel, addressId, _uiState.value.deliveryInstructions)) {
                 is ApiResult.Success -> _uiState.update {
                     it.copy(isPreviewLoading = false, preview = result.data, previewError = null)
                 }
@@ -85,7 +93,7 @@ class CheckoutViewModel @Inject constructor(
         if (_uiState.value.isPlacingOrder) return
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, loadError = null) }
-            when (val result = cartRepository.getCart()) {
+            when (val result = cartRepository.getCart(channel)) {
                 is ApiResult.Success -> _uiState.update {
                     it.copy(isLoading = false, cart = result.data)
                 }.also { loadPreview() }
@@ -117,11 +125,12 @@ class CheckoutViewModel @Inject constructor(
 
         viewModelScope.launch {
             when (val result = orderRepository.checkout(
+                channel,
                 addressId,
                 state.deliveryInstructions.trim().takeIf(String::isNotEmpty),
             )) {
                 is ApiResult.Success -> {
-                    val refreshedCart = when (val cartResult = cartRepository.getCart()) {
+                    val refreshedCart = when (val cartResult = cartRepository.getCart(channel)) {
                         is ApiResult.Success -> cartResult.data
                         is ApiResult.Error -> null
                     }
@@ -135,7 +144,7 @@ class CheckoutViewModel @Inject constructor(
                 }
                 is ApiResult.Error -> {
                     val refreshedCart = if (result.statusCode in setOf(400, 404, 409)) {
-                        when (val cartResult = cartRepository.getCart()) {
+                        when (val cartResult = cartRepository.getCart(channel)) {
                             is ApiResult.Success -> cartResult.data
                             is ApiResult.Error -> state.cart
                         }

@@ -1,6 +1,7 @@
 package com.thinking.orderapplication.ui.wishlist
 
 import com.thinking.orderapplication.MainDispatcherRule
+import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.model.Cart
 import com.thinking.orderapplication.domain.model.Wishlist
 import com.thinking.orderapplication.domain.model.WishlistItem
@@ -22,6 +23,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.math.BigDecimal
+import androidx.lifecycle.SavedStateHandle
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class WishlistViewModelTest {
@@ -33,15 +35,63 @@ class WishlistViewModelTest {
     private val sharedState = MutableStateFlow<Wishlist?>(null)
 
     @Test
+    fun `unified all composes tagged channel results and removes duplicates`() = runTest {
+        val food = wishlist(channel = OrderChannel.FOOD)
+        val market = wishlist(channel = OrderChannel.MARKET)
+        coEvery { repository.getWishlist(OrderChannel.FOOD) } returns ApiResult.Success(food.copy(items = food.items + food.items))
+        coEvery { repository.getWishlist(OrderChannel.MARKET) } returns ApiResult.Success(market)
+        val viewModel = WishlistViewModel(repository, cartRepository, unifiedState())
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(WishlistFilter.ALL, viewModel.uiState.value.filter)
+        assertEquals(listOf(OrderChannel.FOOD, OrderChannel.MARKET), viewModel.uiState.value.wishlist?.items?.map { it.orderChannel }?.sortedBy { it.name })
+        assertEquals(2, viewModel.uiState.value.wishlist?.totalItems)
+    }
+
+    @Test
+    fun `unified all reports partial failure instead of incomplete data`() = runTest {
+        coEvery { repository.getWishlist(OrderChannel.FOOD) } returns ApiResult.Success(wishlist(channel = OrderChannel.FOOD))
+        coEvery { repository.getWishlist(OrderChannel.MARKET) } returns ApiResult.Error("offline")
+        val viewModel = WishlistViewModel(repository, cartRepository, unifiedState())
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(null, viewModel.uiState.value.wishlist)
+        assertEquals("Could not load the complete wishlist. Please retry.", viewModel.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun `unified rapid filter switching finishes on market and item channel controls cart`() = runTest {
+        coEvery { repository.getWishlist(any()) } answers { ApiResult.Success(wishlist(channel = firstArg())) }
+        coEvery { cartRepository.addToCart(OrderChannel.MARKET, 5, 1, 12) } returns ApiResult.Success(Cart(null, emptyList(), BigDecimal.ZERO))
+        val state = unifiedState()
+        val viewModel = WishlistViewModel(repository, cartRepository, state)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        viewModel.selectFilter(WishlistFilter.FOOD)
+        viewModel.selectFilter(WishlistFilter.MARKET)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(WishlistFilter.MARKET, viewModel.uiState.value.filter)
+        assertEquals("MARKET", state.get<String>("wishlistFilter"))
+
+        val item = wishlist(channel = OrderChannel.MARKET, selectedVariantId = 12).items.single()
+        viewModel.addToCart(item)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        coVerify { cartRepository.addToCart(OrderChannel.MARKET, 5, 1, 12) }
+    }
+
+    private fun unifiedState(filter: String? = null) = SavedStateHandle(buildMap<String, Any> {
+        put(WishlistViewModel.UNIFIED_ARGUMENT, true)
+        filter?.let { put("wishlistFilter", it) }
+    })
+
+    @Test
     fun `initial load succeeds and empty response is not an error`() = runTest {
-        every { repository.wishlist } returns sharedState
-        coEvery { repository.getWishlist() } returns ApiResult.Success(wishlist())
+        every { repository.wishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns sharedState
+        coEvery { repository.getWishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(wishlist())
         val viewModel = WishlistViewModel(repository, cartRepository)
         assertTrue(viewModel.uiState.value.isLoading)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         assertEquals(wishlist(), viewModel.uiState.value.wishlist)
 
-        coEvery { repository.getWishlist() } returns ApiResult.Success(emptyWishlist())
+        coEvery { repository.getWishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(emptyWishlist())
         viewModel.loadWishlist(refresh = true)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         assertTrue(viewModel.uiState.value.wishlist?.items?.isEmpty() == true)
@@ -49,8 +99,8 @@ class WishlistViewModelTest {
 
     @Test
     fun `load error retries successfully`() = runTest {
-        every { repository.wishlist } returns sharedState
-        coEvery { repository.getWishlist() } returnsMany listOf(
+        every { repository.wishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns sharedState
+        coEvery { repository.getWishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) } returnsMany listOf(
             ApiResult.Error("Unable to reach the server."),
             ApiResult.Success(wishlist()),
         )
@@ -65,21 +115,21 @@ class WishlistViewModelTest {
 
     @Test
     fun `remove exposes item loading prevents duplicates and produces empty state`() = runTest {
-        every { repository.wishlist } returns sharedState
-        coEvery { repository.getWishlist() } returns ApiResult.Success(wishlist())
+        every { repository.wishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns sharedState
+        coEvery { repository.getWishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(wishlist())
         val release = CompletableDeferred<Unit>()
-        coEvery { repository.removeProduct(5) } coAnswers {
+        coEvery { repository.removeProduct(OrderChannel.MARKET, 5) } coAnswers {
             release.await()
             ApiResult.Success(emptyWishlist())
         }
         val viewModel = WishlistViewModel(repository, cartRepository)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
-        viewModel.removeProduct(5)
-        viewModel.removeProduct(5)
+        viewModel.removeProduct(wishlist().items.single())
+        viewModel.removeProduct(wishlist().items.single())
         runCurrent()
-        assertEquals(5L, viewModel.uiState.value.removingProductId)
-        coVerify(exactly = 1) { repository.removeProduct(5) }
+        assertEquals(OrderChannel.MARKET to 5L, viewModel.uiState.value.removingItem)
+        coVerify(exactly = 1) { repository.removeProduct(OrderChannel.MARKET, 5) }
         release.complete(Unit)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         assertTrue(viewModel.uiState.value.wishlist?.items?.isEmpty() == true)
@@ -87,25 +137,25 @@ class WishlistViewModelTest {
 
     @Test
     fun `remove failure preserves the visible wishlist`() = runTest {
-        every { repository.wishlist } returns sharedState
-        coEvery { repository.getWishlist() } returns ApiResult.Success(wishlist())
-        coEvery { repository.removeProduct(5) } returns ApiResult.Error("Unable to remove")
+        every { repository.wishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns sharedState
+        coEvery { repository.getWishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(wishlist())
+        coEvery { repository.removeProduct(OrderChannel.MARKET, 5) } returns ApiResult.Error("Unable to remove")
         val viewModel = WishlistViewModel(repository, cartRepository)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
-        viewModel.removeProduct(5)
+        viewModel.removeProduct(wishlist().items.single())
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
         assertEquals(wishlist(), viewModel.uiState.value.wishlist)
         assertEquals("Unable to remove", viewModel.uiState.value.errorMessage)
-        assertEquals(null, viewModel.uiState.value.removingProductId)
+        assertEquals(null, viewModel.uiState.value.removingItem)
     }
 
     @Test
     fun `duplicate add error is represented by product wishlist state`() = runTest {
-        every { repository.wishlist } returns sharedState
-        coEvery { repository.getWishlist() } returns ApiResult.Success(emptyWishlist())
-        coEvery { repository.addProduct(5, null) } returns
+        every { repository.wishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns sharedState
+        coEvery { repository.getWishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(emptyWishlist())
+        coEvery { repository.addProduct(com.thinking.orderapplication.config.OrderChannel.MARKET, 5, null) } returns
             ApiResult.Error("Product is already in the wishlist", 409)
         val viewModel = ProductWishlistViewModel(savedState(), repository)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
@@ -121,9 +171,9 @@ class WishlistViewModelTest {
 
     @Test
     fun `product wishlist add uses its saved Product ID`() = runTest {
-        every { repository.wishlist } returns sharedState
-        coEvery { repository.getWishlist() } returns ApiResult.Success(emptyWishlist())
-        coEvery { repository.addProduct(5, null) } returns ApiResult.Success(wishlist())
+        every { repository.wishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns sharedState
+        coEvery { repository.getWishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(emptyWishlist())
+        coEvery { repository.addProduct(com.thinking.orderapplication.config.OrderChannel.MARKET, 5, null) } returns ApiResult.Success(wishlist())
         val viewModel = ProductWishlistViewModel(savedState(), repository)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
@@ -131,14 +181,14 @@ class WishlistViewModelTest {
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
         assertTrue(viewModel.uiState.value.isWishlisted)
-        coVerify(exactly = 1) { repository.addProduct(5, null) }
+        coVerify(exactly = 1) { repository.addProduct(com.thinking.orderapplication.config.OrderChannel.MARKET, 5, null) }
     }
 
     @Test
     fun `product wishlist add forwards selected Large variant ID`() = runTest {
-        every { repository.wishlist } returns sharedState
-        coEvery { repository.getWishlist() } returns ApiResult.Success(emptyWishlist())
-        coEvery { repository.addProduct(5, 12) } returns ApiResult.Success(
+        every { repository.wishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns sharedState
+        coEvery { repository.getWishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(emptyWishlist())
+        coEvery { repository.addProduct(com.thinking.orderapplication.config.OrderChannel.MARKET, 5, 12) } returns ApiResult.Success(
             wishlist(selectedVariantId = 12, selectedVariantName = "Large"),
         )
         val viewModel = ProductWishlistViewModel(savedState(), repository)
@@ -147,15 +197,15 @@ class WishlistViewModelTest {
         viewModel.toggle(12)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
-        coVerify(exactly = 1) { repository.addProduct(5, 12) }
+        coVerify(exactly = 1) { repository.addProduct(com.thinking.orderapplication.config.OrderChannel.MARKET, 5, 12) }
     }
 
     @Test
     fun `product wishlist prevents duplicate toggle requests`() = runTest {
-        every { repository.wishlist } returns sharedState
-        coEvery { repository.getWishlist() } returns ApiResult.Success(emptyWishlist())
+        every { repository.wishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns sharedState
+        coEvery { repository.getWishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(emptyWishlist())
         val release = CompletableDeferred<Unit>()
-        coEvery { repository.addProduct(5, null) } coAnswers {
+        coEvery { repository.addProduct(com.thinking.orderapplication.config.OrderChannel.MARKET, 5, null) } coAnswers {
             release.await()
             ApiResult.Success(wishlist())
         }
@@ -165,7 +215,7 @@ class WishlistViewModelTest {
         viewModel.toggle(null)
         viewModel.toggle(null)
         runCurrent()
-        coVerify(exactly = 1) { repository.addProduct(5, null) }
+        coVerify(exactly = 1) { repository.addProduct(com.thinking.orderapplication.config.OrderChannel.MARKET, 5, null) }
 
         release.complete(Unit)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
@@ -175,8 +225,8 @@ class WishlistViewModelTest {
     @Test
     fun `product wishlist remove uses its saved Product ID`() = runTest {
         sharedState.value = wishlist()
-        every { repository.wishlist } returns sharedState
-        coEvery { repository.removeProduct(5) } returns ApiResult.Success(emptyWishlist())
+        every { repository.wishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns sharedState
+        coEvery { repository.removeProduct(OrderChannel.MARKET, 5) } returns ApiResult.Success(emptyWishlist())
         val viewModel = ProductWishlistViewModel(savedState(), repository)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
@@ -184,14 +234,14 @@ class WishlistViewModelTest {
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
         assertFalse(viewModel.uiState.value.isWishlisted)
-        coVerify(exactly = 1) { repository.removeProduct(5) }
+        coVerify(exactly = 1) { repository.removeProduct(OrderChannel.MARKET, 5) }
     }
 
     @Test
     fun `product wishlist failure stays local and preserves wishlist state`() = runTest {
         sharedState.value = wishlist()
-        every { repository.wishlist } returns sharedState
-        coEvery { repository.removeProduct(5) } returns ApiResult.Error("Offline")
+        every { repository.wishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns sharedState
+        coEvery { repository.removeProduct(OrderChannel.MARKET, 5) } returns ApiResult.Error("Offline")
         val viewModel = ProductWishlistViewModel(savedState(), repository)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
@@ -204,8 +254,8 @@ class WishlistViewModelTest {
 
     @Test
     fun `product details observes shared repository synchronization`() = runTest {
-        every { repository.wishlist } returns sharedState
-        coEvery { repository.getWishlist() } returns ApiResult.Success(emptyWishlist())
+        every { repository.wishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns sharedState
+        coEvery { repository.getWishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(emptyWishlist())
         val viewModel = ProductWishlistViewModel(savedState(), repository)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         assertFalse(viewModel.uiState.value.isWishlisted)
@@ -221,10 +271,10 @@ class WishlistViewModelTest {
 
     @Test
     fun `add to cart reuses cart repository with quantity one and keeps wishlist`() = runTest {
-        every { repository.wishlist } returns sharedState
+        every { repository.wishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns sharedState
         val selectedWishlist = wishlist(selectedVariantId = 12, selectedVariantName = "Large")
-        coEvery { repository.getWishlist() } returns ApiResult.Success(selectedWishlist)
-        coEvery { cartRepository.addToCart(5, 1, 12) } returns ApiResult.Success(
+        coEvery { repository.getWishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(selectedWishlist)
+        coEvery { cartRepository.addToCart(com.thinking.orderapplication.config.OrderChannel.MARKET, 5, 1, 12) } returns ApiResult.Success(
             Cart(null, emptyList(), BigDecimal("55000.00")),
         )
         val viewModel = WishlistViewModel(repository, cartRepository)
@@ -235,8 +285,8 @@ class WishlistViewModelTest {
 
         assertEquals("Added to cart.", viewModel.uiState.value.successMessage)
         assertEquals(1, viewModel.uiState.value.wishlist?.items?.size)
-        coVerify(exactly = 1) { cartRepository.addToCart(5, 1, 12) }
-        coVerify(exactly = 0) { repository.removeProduct(any()) }
+        coVerify(exactly = 1) { cartRepository.addToCart(com.thinking.orderapplication.config.OrderChannel.MARKET, 5, 1, 12) }
+        coVerify(exactly = 0) { repository.removeProduct(any(), any()) }
     }
 
     private fun savedState() = androidx.lifecycle.SavedStateHandle(
@@ -251,14 +301,14 @@ class WishlistViewModelTest {
             stock = 0,
             inStock = false,
         )
-        every { repository.wishlist } returns sharedState
-        coEvery { repository.getWishlist() } returns ApiResult.Success(unavailable)
+        every { repository.wishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns sharedState
+        coEvery { repository.getWishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(unavailable)
         val viewModel = WishlistViewModel(repository, cartRepository)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
         viewModel.addToCart(unavailable.items.single())
 
-        coVerify(exactly = 0) { cartRepository.addToCart(any(), any(), any()) }
+        coVerify(exactly = 0) { cartRepository.addToCart(com.thinking.orderapplication.config.OrderChannel.MARKET, any(), any(), any()) }
     }
 
     private fun wishlist(
@@ -266,6 +316,7 @@ class WishlistViewModelTest {
         selectedVariantName: String? = null,
         stock: Int = 10,
         inStock: Boolean = true,
+        channel: OrderChannel = OrderChannel.MARKET,
     ) = Wishlist(
         1,
         2,
@@ -280,6 +331,7 @@ class WishlistViewModelTest {
                 true,
                 inStock,
                 "2026-07-30T16:30:00",
+                orderChannel = channel,
                 selectedVariantId = selectedVariantId,
                 selectedVariantName = selectedVariantName,
             ),

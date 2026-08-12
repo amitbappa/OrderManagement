@@ -78,7 +78,7 @@ verify_module() {
 }
 
 if (( $# == 0 )); then
-    modules=(app-food app-market)
+    modules=(app-food app-market app-customer)
 else
     modules=("$@")
 fi

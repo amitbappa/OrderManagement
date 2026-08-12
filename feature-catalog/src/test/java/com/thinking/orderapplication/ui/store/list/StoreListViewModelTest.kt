@@ -1,6 +1,7 @@
 package com.thinking.orderapplication.ui.store.list
 
 import com.thinking.orderapplication.MainDispatcherRule
+import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.model.Store
 import com.thinking.orderapplication.domain.model.StoreType
 import com.thinking.orderapplication.domain.repository.StoreRepository
@@ -21,7 +22,7 @@ class StoreListViewModelTest {
     private val repository: StoreRepository = mockk()
 
     @Test fun `loads stores and retries after failure`() = runTest {
-        coEvery { repository.getStores() } returnsMany listOf(
+        coEvery { repository.getStores(OrderChannel.MARKET) } returnsMany listOf(
             ApiResult.Error("Offline"), ApiResult.Success(listOf(store())),
         )
         val viewModel = StoreListViewModel(repository)

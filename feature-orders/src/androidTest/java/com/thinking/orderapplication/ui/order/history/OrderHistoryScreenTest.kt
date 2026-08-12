@@ -25,7 +25,7 @@ class OrderHistoryScreenTest {
                         isLoading = false,
                     ),
                     onBack = {},
-                    onOrderClick = { openedId = it },
+                    onOrderClick = { openedId = it.id },
                     onContinueShopping = {},
                     onRetry = {},
                     onRefresh = {},

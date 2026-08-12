@@ -1,6 +1,7 @@
 package com.thinking.orderapplication.ui.payment
 
 import androidx.lifecycle.SavedStateHandle
+import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.data.local.PaymentSessionStore
 import com.thinking.orderapplication.domain.model.*
 import com.thinking.orderapplication.domain.repository.*
@@ -20,7 +21,7 @@ class PaymentViewModelTest {
 
     @Before fun setUp() {
         Dispatchers.setMain(dispatcher)
-        coEvery { orders.getOrderDetails(30) } returns ApiResult.Success(order("CREATED"))
+        coEvery { orders.getOrderDetails(30, OrderChannel.MARKET) } returns ApiResult.Success(order("CREATED"))
         coEvery { store.save(any(), any()) } just Runs
         coEvery { store.clear() } just Runs
     }
@@ -47,7 +48,7 @@ class PaymentViewModelTest {
         Assert.assertEquals(pending, vm.state.value.payment)
         Assert.assertFalse(vm.state.value.isInitializing)
         coVerify(exactly = 1) { payments.initialize(30) }
-        coVerify(exactly = 1) { orders.getOrderDetails(30) }
+        coVerify(exactly = 1) { orders.getOrderDetails(30, OrderChannel.MARKET) }
     }
 
     @Test fun `initialization failure has no false Payment success`() = runTest(dispatcher) {
@@ -112,7 +113,7 @@ class PaymentViewModelTest {
         val successful = payment(PaymentStatus.SUCCESS, "CONFIRMED")
         coEvery { payments.getForOrder(30) } returnsMany listOf(ApiResult.Success(pending), ApiResult.Success(successful))
         coEvery { payments.process(10, SandboxPaymentScenario.SANDBOX_SUCCESS) } returns ApiResult.Success(successful)
-        coEvery { orders.getOrderDetails(30) } returns ApiResult.Success(order("CONFIRMED"))
+        coEvery { orders.getOrderDetails(30, OrderChannel.MARKET) } returns ApiResult.Success(order("CONFIRMED"))
         val vm = viewModel(); advanceUntilIdle(); vm.select(SandboxPaymentScenario.SANDBOX_SUCCESS)
         vm.process(); advanceUntilIdle()
 
@@ -127,7 +128,7 @@ class PaymentViewModelTest {
         val failed = payment(PaymentStatus.FAILED)
         coEvery { payments.getForOrder(30) } returnsMany listOf(ApiResult.Success(pending), ApiResult.Success(failed))
         coEvery { payments.process(10, SandboxPaymentScenario.SANDBOX_FAILURE) } returns ApiResult.Success(failed)
-        coEvery { orders.getOrderDetails(30) } returns ApiResult.Success(order("CREATED"))
+        coEvery { orders.getOrderDetails(30, OrderChannel.MARKET) } returns ApiResult.Success(order("CREATED"))
         val vm = viewModel(); advanceUntilIdle(); vm.select(SandboxPaymentScenario.SANDBOX_FAILURE)
         vm.process(); advanceUntilIdle()
 
@@ -151,7 +152,7 @@ class PaymentViewModelTest {
         val pending = payment(PaymentStatus.PENDING)
         val failed = payment(PaymentStatus.FAILED)
         coEvery { payments.getForOrder(30) } returnsMany listOf(ApiResult.Success(pending), ApiResult.Success(failed))
-        coEvery { orders.getOrderDetails(30) } returns ApiResult.Success(order("CREATED"))
+        coEvery { orders.getOrderDetails(30, OrderChannel.MARKET) } returns ApiResult.Success(order("CREATED"))
         val vm = viewModel(); advanceUntilIdle(); vm.refresh(); advanceUntilIdle()
 
         Assert.assertEquals(PaymentStatus.FAILED, vm.state.value.payment?.status)
@@ -236,7 +237,7 @@ class PaymentViewModelTest {
     }
 
     @Test fun `wrong channel Order is rejected before Payment access or mutation`() = runTest(dispatcher) {
-        coEvery { orders.getOrderDetails(30) } returns ApiResult.Error(
+        coEvery { orders.getOrderDetails(30, OrderChannel.MARKET) } returns ApiResult.Error(
             "This order is not available in this application.",
             404,
         )

@@ -3,6 +3,9 @@ package com.thinking.orderapplication.ui.store.catalog
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.thinking.orderapplication.domain.channel.ScreenOrderChannelResolver
+import com.thinking.orderapplication.domain.channel.LegacyMarketScreenOrderChannelResolver
+import com.thinking.orderapplication.domain.channel.ORDER_CHANNEL_ROUTE_ARGUMENT
 import com.thinking.orderapplication.domain.repository.ProductRepository
 import com.thinking.orderapplication.domain.repository.StoreRepository
 import com.thinking.orderapplication.domain.common.ApiResult
@@ -19,7 +22,9 @@ class StoreCatalogViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val storeRepository: StoreRepository,
     private val productRepository: ProductRepository,
+    channelResolver: ScreenOrderChannelResolver = LegacyMarketScreenOrderChannelResolver,
 ) : ViewModel() {
+    private val channel = channelResolver.resolve(savedStateHandle[ORDER_CHANNEL_ROUTE_ARGUMENT])
     private val storeId: Long = checkNotNull(savedStateHandle[STORE_ID_KEY])
     private val _uiState = MutableStateFlow(StoreCatalogUiState())
     val uiState = _uiState.asStateFlow()
@@ -28,9 +33,9 @@ class StoreCatalogViewModel @Inject constructor(
 
     fun loadCatalog() = viewModelScope.launch {
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-        val store = async { storeRepository.getStore(storeId) }
-        val categories = async { storeRepository.getCategories(storeId) }
-        val products = async { productRepository.getStoreProducts(storeId) }
+        val store = async { storeRepository.getStore(storeId, channel) }
+        val categories = async { storeRepository.getCategories(storeId, channel) }
+        val products = async { productRepository.getStoreProducts(storeId, channel) }
         val storeResult = store.await()
         val categoryResult = categories.await()
         val productResult = products.await()
@@ -69,7 +74,7 @@ class StoreCatalogViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingMore = true) }
             when (val result = productRepository.getStoreProducts(
-                storeId, state.selectedCategoryId, state.currentPage + 1,
+                storeId, channel, state.selectedCategoryId, state.currentPage + 1,
             )) {
                 is ApiResult.Success -> _uiState.update {
                     it.copy(
@@ -86,7 +91,7 @@ class StoreCatalogViewModel @Inject constructor(
 
     private fun loadProducts(categoryId: Long?) = viewModelScope.launch {
         _uiState.update { it.copy(isLoading = true, products = emptyList(), errorMessage = null) }
-        when (val result = productRepository.getStoreProducts(storeId, categoryId)) {
+        when (val result = productRepository.getStoreProducts(storeId, channel, categoryId)) {
             is ApiResult.Success -> _uiState.update {
                 it.copy(
                     isLoading = false,

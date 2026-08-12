@@ -1,6 +1,7 @@
 package com.thinking.orderapplication.ui.product.list
 
 import com.thinking.orderapplication.MainDispatcherRule
+import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.model.Product
 import com.thinking.orderapplication.domain.repository.ProductRepository
 import com.thinking.orderapplication.domain.common.ApiResult
@@ -25,7 +26,7 @@ class ProductListViewModelTest {
 
     @Test
     fun `initial state is loading`() = runTest {
-        coEvery { repository.getProducts() } returns ApiResult.Success(emptyList())
+        coEvery { repository.getProducts(OrderChannel.MARKET) } returns ApiResult.Success(emptyList())
 
         val viewModel = ProductListViewModel(repository)
 
@@ -34,7 +35,7 @@ class ProductListViewModelTest {
 
     @Test
     fun `successful load exposes products`() = runTest {
-        coEvery { repository.getProducts() } returns ApiResult.Success(listOf(product()))
+        coEvery { repository.getProducts(OrderChannel.MARKET) } returns ApiResult.Success(listOf(product()))
         val viewModel = ProductListViewModel(repository)
 
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
@@ -46,7 +47,7 @@ class ProductListViewModelTest {
 
     @Test
     fun `empty response exposes empty success state`() = runTest {
-        coEvery { repository.getProducts() } returns ApiResult.Success(emptyList())
+        coEvery { repository.getProducts(OrderChannel.MARKET) } returns ApiResult.Success(emptyList())
         val viewModel = ProductListViewModel(repository)
 
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
@@ -58,7 +59,7 @@ class ProductListViewModelTest {
 
     @Test
     fun `error load exposes retryable error`() = runTest {
-        coEvery { repository.getProducts() } returns ApiResult.Error("Server unavailable", 500)
+        coEvery { repository.getProducts(OrderChannel.MARKET) } returns ApiResult.Error("Server unavailable", 500)
         val viewModel = ProductListViewModel(repository)
 
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
@@ -70,7 +71,7 @@ class ProductListViewModelTest {
 
     @Test
     fun `retry loads products again`() = runTest {
-        coEvery { repository.getProducts() } returnsMany listOf(
+        coEvery { repository.getProducts(OrderChannel.MARKET) } returnsMany listOf(
             ApiResult.Error("Server unavailable", 500),
             ApiResult.Success(listOf(product())),
         )
@@ -82,7 +83,7 @@ class ProductListViewModelTest {
 
         assertEquals(1, viewModel.uiState.value.products.size)
         assertEquals(null, viewModel.uiState.value.errorMessage)
-        coVerify(exactly = 2) { repository.getProducts() }
+        coVerify(exactly = 2) { repository.getProducts(OrderChannel.MARKET) }
     }
 
     private fun product() = Product(

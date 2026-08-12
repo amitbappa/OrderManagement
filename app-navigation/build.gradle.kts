@@ -21,6 +21,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core-model"))
     implementation(project(":core-auth"))
     implementation(project(":core-domain"))
     implementation(project(":feature-auth"))
@@ -34,6 +35,7 @@ dependencies {
     implementation(project(":feature-review"))
     implementation(project(":feature-checkout"))
     implementation(project(":feature-payment"))
+    implementation(project(":feature-home"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui)

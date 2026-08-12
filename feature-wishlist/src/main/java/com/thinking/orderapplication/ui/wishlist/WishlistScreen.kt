@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
@@ -14,6 +15,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.FilterChip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -27,8 +29,8 @@ import com.thinking.orderapplication.ui.common.ErrorContent
 fun WishlistRoute(
     onBack: () -> Unit,
     onContinueShopping: () -> Unit,
-    onProductClick: (Long, Long?) -> Unit,
-    onViewCart: () -> Unit,
+    onProductClick: (com.thinking.orderapplication.domain.model.WishlistItem) -> Unit,
+    onViewCart: (com.thinking.orderapplication.config.OrderChannel?) -> Unit,
     viewModel: WishlistViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -42,6 +44,7 @@ fun WishlistRoute(
         onRefresh = { viewModel.loadWishlist(refresh = true) },
         onRemove = viewModel::removeProduct,
         onAddToCart = viewModel::addToCart,
+        onFilterSelected = viewModel::selectFilter,
     )
 }
 
@@ -51,22 +54,30 @@ fun WishlistScreen(
     state: WishlistUiState,
     onBack: () -> Unit,
     onContinueShopping: () -> Unit,
-    onProductClick: (Long, Long?) -> Unit,
-    onViewCart: () -> Unit,
+    onProductClick: (com.thinking.orderapplication.domain.model.WishlistItem) -> Unit,
+    onViewCart: (com.thinking.orderapplication.config.OrderChannel?) -> Unit,
     onRetry: () -> Unit,
     onRefresh: () -> Unit,
-    onRemove: (Long) -> Unit,
+    onRemove: (com.thinking.orderapplication.domain.model.WishlistItem) -> Unit,
     onAddToCart: (com.thinking.orderapplication.domain.model.WishlistItem) -> Unit,
+    onFilterSelected: (WishlistFilter) -> Unit = {},
 ) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Wishlist") },
+                title = {
+                    androidx.compose.foundation.layout.Column {
+                        Text("Wishlist")
+                        if (state.showFilters) WishlistFilters(state.filter, onFilterSelected)
+                    }
+                },
                 navigationIcon = {
                     TextButton(onClick = onBack) { Text("Back") }
                 },
                 actions = {
-                    TextButton(onClick = onViewCart) { Text("Cart") }
+                    if (!state.showFilters || state.filter != WishlistFilter.ALL) {
+                        TextButton(onClick = { onViewCart(state.filter.channel) }) { Text("Cart") }
+                    }
                     TextButton(
                         onClick = onRefresh,
                         enabled = !state.isRefreshing && !state.isLoading,
@@ -116,18 +127,31 @@ fun WishlistScreen(
                 }
                 items(
                     items = state.wishlist?.items.orEmpty(),
-                    key = { it.id },
+                    key = { "${it.orderChannel.name}:${it.id}" },
                 ) { item ->
                     WishlistItemCard(
                         item = item,
-                        isRemoving = state.removingProductId == item.productId,
-                        isAddingToCart = state.addingToCartProductId == item.productId,
-                        onOpenProduct = { onProductClick(item.productId, item.selectedVariantId) },
-                        onRemove = { onRemove(item.productId) },
+                        isRemoving = state.removingItem == (item.orderChannel to item.productId),
+                        isAddingToCart = state.addingToCartItem == (item.orderChannel to item.productId),
+                        onOpenProduct = { onProductClick(item) },
+                        onRemove = { onRemove(item) },
                         onAddToCart = { onAddToCart(item) },
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun WishlistFilters(selected: WishlistFilter, onSelected: (WishlistFilter) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        WishlistFilter.entries.forEach { filter ->
+            FilterChip(
+                selected = selected == filter,
+                onClick = { onSelected(filter) },
+                label = { Text(filter.name.lowercase().replaceFirstChar(Char::uppercase)) },
+            )
         }
     }
 }

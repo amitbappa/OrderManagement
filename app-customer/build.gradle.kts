@@ -1,0 +1,83 @@
+import com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.hilt)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.google.services)
+    alias(libs.plugins.firebase.crashlytics)
+}
+
+fun buildConfigString(value: String): String = "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+
+val debugApiBaseUrl = providers.environmentVariable("ORDER_DEBUG_API_BASE_URL")
+    .orElse(providers.gradleProperty("ORDER_DEBUG_API_BASE_URL"))
+    .orElse("http://192.168.1.186:8080/")
+    .get()
+val releaseApiBaseUrl = providers.environmentVariable("ORDER_API_BASE_URL")
+    .orElse(providers.gradleProperty("ORDER_API_BASE_URL"))
+    .orElse("https://release-api-not-configured.invalid/")
+    .get()
+val crashlyticsMappingUploadEnabled = providers
+    .environmentVariable("CRASHLYTICS_MAPPING_UPLOAD_ENABLED")
+    .orElse(providers.gradleProperty("CRASHLYTICS_MAPPING_UPLOAD_ENABLED"))
+    .map(String::toBooleanStrict)
+    .orElse(false)
+    .get()
+require(debugApiBaseUrl.endsWith('/')) { "ORDER_DEBUG_API_BASE_URL must end with '/'" }
+require(releaseApiBaseUrl.startsWith("https://") && releaseApiBaseUrl.endsWith('/')) {
+    "ORDER_API_BASE_URL must be an HTTPS URL ending with '/'"
+}
+
+android {
+    namespace = "com.thinking.customerorder.dev"
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
+    defaultConfig {
+        applicationId = "com.creativemind.woodenapple"
+        minSdk = 27
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1-dev"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "APPLICATION_NAME", "\"FoodNest\"")
+    }
+    buildTypes {
+        debug {
+            buildConfigField("String", "API_BASE_URL", buildConfigString(debugApiBaseUrl))
+            manifestPlaceholders["usesCleartextTraffic"] = true
+            manifestPlaceholders["crashlyticsCollectionEnabled"] = false
+            configure<CrashlyticsExtension> { mappingFileUploadEnabled = false }
+        }
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), rootProject.file("proguard-rules.pro"))
+            buildConfigField("String", "API_BASE_URL", buildConfigString(releaseApiBaseUrl))
+            manifestPlaceholders["usesCleartextTraffic"] = false
+            manifestPlaceholders["crashlyticsCollectionEnabled"] = true
+            configure<CrashlyticsExtension> {
+                mappingFileUploadEnabled = crashlyticsMappingUploadEnabled
+            }
+        }
+    }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_11; targetCompatibility = JavaVersion.VERSION_11 }
+    buildFeatures { compose = true; buildConfig = true }
+    lint { checkTestSources = false }
+}
+
+dependencies {
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.crashlytics)
+    implementation(project(":core-model")); implementation(project(":core-domain")); implementation(project(":core-auth"))
+    implementation(project(":core-network")); implementation(project(":core-ui")); implementation(project(":app-navigation"))
+    implementation(project(":feature-home")); implementation(project(":feature-auth")); implementation(project(":feature-catalog"))
+    implementation(project(":feature-product")); implementation(project(":feature-cart")); implementation(project(":feature-checkout"))
+    implementation(project(":feature-address")); implementation(project(":feature-profile")); implementation(project(":feature-orders"))
+    implementation(project(":feature-wishlist")); implementation(project(":feature-review")); implementation(project(":feature-payment"))
+    implementation(platform(libs.androidx.compose.bom)); implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.compose.material3); implementation(libs.androidx.compose.ui); implementation(libs.androidx.core.ktx)
+    implementation(libs.hilt.android); ksp(libs.hilt.compiler)
+    testImplementation(libs.junit); testImplementation(libs.kotlinx.coroutines.test); testImplementation(libs.mockk)
+    debugImplementation(libs.androidx.compose.ui.tooling)
+}

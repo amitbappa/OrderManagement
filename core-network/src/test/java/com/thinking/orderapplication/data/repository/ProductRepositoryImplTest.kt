@@ -42,7 +42,7 @@ class ProductRepositoryImplTest {
     fun `successful product list maps domain products`() = kotlinx.coroutines.test.runTest {
         server.enqueue(jsonResponse("[$PRODUCT_JSON]"))
 
-        val result = repository.getProducts() as ApiResult.Success
+        val result = repository.getProducts(com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Success
 
         assertEquals(1, result.data.size)
         assertEquals("Keyboard", result.data.single().name)
@@ -52,7 +52,7 @@ class ProductRepositoryImplTest {
     fun `empty product list is successful`() = kotlinx.coroutines.test.runTest {
         server.enqueue(jsonResponse("[]"))
 
-        val result = repository.getProducts() as ApiResult.Success
+        val result = repository.getProducts(com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Success
 
         assertTrue(result.data.isEmpty())
     }
@@ -61,7 +61,7 @@ class ProductRepositoryImplTest {
     fun `product list API error uses backend message`() = kotlinx.coroutines.test.runTest {
         server.enqueue(errorResponse(500, "Something went wrong"))
 
-        val result = repository.getProducts() as ApiResult.Error
+        val result = repository.getProducts(com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Error
 
         assertEquals(500, result.statusCode)
         assertEquals("Something went wrong", result.message)
@@ -71,7 +71,7 @@ class ProductRepositoryImplTest {
     fun `product list network error is safe`() = kotlinx.coroutines.test.runTest {
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
 
-        val result = repository.getProducts() as ApiResult.Error
+        val result = repository.getProducts(com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Error
 
         assertEquals(
             "Unable to reach the server. Check your connection and try again.",
@@ -83,7 +83,7 @@ class ProductRepositoryImplTest {
     fun `successful product details maps product`() = kotlinx.coroutines.test.runTest {
         server.enqueue(jsonResponse(PRODUCT_JSON))
 
-        val result = repository.getProduct(10) as ApiResult.Success
+        val result = repository.getProduct(10, com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Success
 
         assertEquals(10L, result.data.id)
         assertEquals("4999.00", result.data.price.toPlainString())
@@ -93,7 +93,7 @@ class ProductRepositoryImplTest {
     fun `product not found response is handled`() = kotlinx.coroutines.test.runTest {
         server.enqueue(errorResponse(404, "Product not found"))
 
-        val result = repository.getProduct(404) as ApiResult.Error
+        val result = repository.getProduct(404, com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Error
 
         assertEquals(404, result.statusCode)
         assertEquals("Product not found", result.message)
@@ -103,7 +103,7 @@ class ProductRepositoryImplTest {
     fun `product details generic backend error is handled`() = kotlinx.coroutines.test.runTest {
         server.enqueue(errorResponse(500, "Something went wrong"))
 
-        val result = repository.getProduct(10) as ApiResult.Error
+        val result = repository.getProduct(10, com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Error
 
         assertEquals(500, result.statusCode)
         assertEquals("Something went wrong", result.message)
@@ -113,7 +113,7 @@ class ProductRepositoryImplTest {
     fun `store catalog maps page content and metadata`() = kotlinx.coroutines.test.runTest {
         server.enqueue(jsonResponse("""{"content":[$PRODUCT_JSON],"number":0,"size":20,"totalElements":1,"totalPages":1,"first":true,"last":true,"empty":false}"""))
 
-        val result = repository.getStoreProducts(1, 2) as ApiResult.Success
+        val result = repository.getStoreProducts(1, OrderChannel.MARKET, 2) as ApiResult.Success
 
         assertEquals("Keyboard", result.data.products.single().name)
         assertEquals(1L, result.data.totalElements)
@@ -123,24 +123,24 @@ class ProductRepositoryImplTest {
     @Test
     fun `wrong and unresolved Product ownership is rejected`() = kotlinx.coroutines.test.runTest {
         server.enqueue(jsonResponse(PRODUCT_JSON.replace("MARKET", "FOOD")))
-        assertEquals(404, (repository.getProduct(10) as ApiResult.Error).statusCode)
+        assertEquals(404, (repository.getProduct(10, com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Error).statusCode)
         server.enqueue(jsonResponse(PRODUCT_JSON.replace(",\"orderChannel\": \"MARKET\"", "")))
-        assertEquals(404, (repository.getProduct(10) as ApiResult.Error).statusCode)
+        assertEquals(404, (repository.getProduct(10, com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Error).statusCode)
     }
 
     @Test
     fun `food accepts food Product and rejects market Product`() = kotlinx.coroutines.test.runTest {
-        val food = ProductRepositoryImpl(api(), Gson(), FixedAppConfiguration(OrderChannel.FOOD, applicationName = "Food"))
+        val food = ProductRepositoryImpl(api(), Gson())
         server.enqueue(jsonResponse(PRODUCT_JSON.replace("MARKET", "FOOD")))
-        assertEquals(10L, (food.getProduct(10) as ApiResult.Success).data.id)
+        assertEquals(10L, (food.getProduct(10, OrderChannel.FOOD) as ApiResult.Success).data.id)
         server.enqueue(jsonResponse(PRODUCT_JSON))
-        assertEquals(404, (food.getProduct(10) as ApiResult.Error).statusCode)
+        assertEquals(404, (food.getProduct(10, OrderChannel.FOOD) as ApiResult.Error).statusCode)
     }
 
     @Test
     fun `wrong channel store catalog is rejected defensively`() = kotlinx.coroutines.test.runTest {
         server.enqueue(jsonResponse("""{"content":[${PRODUCT_JSON.replace("MARKET", "FOOD")}],"number":0,"size":20,"totalElements":1,"totalPages":1,"first":true,"last":true,"empty":false}"""))
-        assertEquals(404, (repository.getStoreProducts(1) as ApiResult.Error).statusCode)
+        assertEquals(404, (repository.getStoreProducts(1, com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Error).statusCode)
     }
 
     private fun api() = Retrofit.Builder().baseUrl(server.url("/"))

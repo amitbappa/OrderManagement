@@ -6,13 +6,14 @@ import com.thinking.orderapplication.domain.model.CheckoutPreview
 import com.thinking.orderapplication.domain.model.OrderStatusHistoryEntry
 import com.thinking.orderapplication.domain.model.ShipmentTracking
 import com.thinking.orderapplication.domain.common.ApiResult
+import com.thinking.orderapplication.config.OrderChannel
 
 interface OrderRepository {
-    suspend fun preview(addressId: Long, deliveryInstructions: String? = null): ApiResult<CheckoutPreview>
-    suspend fun checkout(addressId: Long, deliveryInstructions: String? = null): ApiResult<Order>
-    suspend fun getMyOrders(page: Int, size: Int): ApiResult<OrderPage>
-    suspend fun getOrderDetails(orderId: Long): ApiResult<Order>
-    suspend fun getOrderHistory(orderId: Long): ApiResult<List<OrderStatusHistoryEntry>>
-    suspend fun getTracking(orderId: Long): ApiResult<ShipmentTracking>
-    suspend fun cancelOrder(orderId: Long): ApiResult<Order>
+    suspend fun preview(channel: OrderChannel, addressId: Long, deliveryInstructions: String? = null): ApiResult<CheckoutPreview>
+    suspend fun checkout(channel: OrderChannel, addressId: Long, deliveryInstructions: String? = null): ApiResult<Order>
+    suspend fun getMyOrders(channel: OrderChannel?, page: Int, size: Int): ApiResult<OrderPage>
+    suspend fun getOrderDetails(orderId: Long, channel: OrderChannel? = null): ApiResult<Order>
+    suspend fun getOrderHistory(orderId: Long, channel: OrderChannel? = null): ApiResult<List<OrderStatusHistoryEntry>>
+    suspend fun getTracking(orderId: Long, channel: OrderChannel? = null): ApiResult<ShipmentTracking>
+    suspend fun cancelOrder(orderId: Long, channel: OrderChannel? = null): ApiResult<Order>
 }

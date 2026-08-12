@@ -2,6 +2,7 @@ package com.thinking.orderapplication.ui.order.details
 
 import androidx.lifecycle.SavedStateHandle
 import com.thinking.orderapplication.MainDispatcherRule
+import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.model.Order
 import com.thinking.orderapplication.domain.model.OrderItem
 import com.thinking.orderapplication.domain.repository.OrderRepository
@@ -33,7 +34,7 @@ class OrderDetailsViewModelTest {
 
     @Test
     fun `details loading becomes success`() = runTest {
-        coEvery { repository.getOrderDetails(7) } returns ApiResult.Success(order())
+        coEvery { repository.getOrderDetails(7, OrderChannel.MARKET) } returns ApiResult.Success(order())
 
         val viewModel = createViewModel()
         assertTrue(viewModel.uiState.value.isLoading)
@@ -46,7 +47,7 @@ class OrderDetailsViewModelTest {
     @Test
     fun `not found and forbidden states retain HTTP status`() = runTest {
         listOf(404, 403).forEach { status ->
-            coEvery { repository.getOrderDetails(7) } returns
+            coEvery { repository.getOrderDetails(7, OrderChannel.MARKET) } returns
                 ApiResult.Error("Safe error", status)
             val viewModel = createViewModel()
             mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
@@ -57,7 +58,7 @@ class OrderDetailsViewModelTest {
 
     @Test
     fun `network error can be retried`() = runTest {
-        coEvery { repository.getOrderDetails(7) } returnsMany listOf(
+        coEvery { repository.getOrderDetails(7, OrderChannel.MARKET) } returnsMany listOf(
             ApiResult.Error("Unable to reach the server."),
             ApiResult.Success(order()),
         )
@@ -69,16 +70,16 @@ class OrderDetailsViewModelTest {
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
         assertEquals(order(), viewModel.uiState.value.order)
-        coVerify(exactly = 2) { repository.getOrderDetails(7) }
+        coVerify(exactly = 2) { repository.getOrderDetails(7, OrderChannel.MARKET) }
     }
 
     @Test
     fun `related backend history and tracking are represented`() = runTest {
         val history = listOf(OrderStatusHistoryEntry(OrderStatus.CONFIRMED, "CONFIRMED", "2026-07-30T21:00:00"))
         val tracking = com.thinking.orderapplication.domain.model.ShipmentTracking(2, 7, "TRACK-7", "Carrier", null, null)
-        coEvery { repository.getOrderDetails(7) } returns ApiResult.Success(order())
-        coEvery { repository.getOrderHistory(7) } returns ApiResult.Success(history)
-        coEvery { repository.getTracking(7) } returns ApiResult.Success(tracking)
+        coEvery { repository.getOrderDetails(7, OrderChannel.MARKET) } returns ApiResult.Success(order())
+        coEvery { repository.getOrderHistory(7, OrderChannel.MARKET) } returns ApiResult.Success(history)
+        coEvery { repository.getTracking(7, OrderChannel.MARKET) } returns ApiResult.Success(tracking)
         coEvery { paymentRepository.getForOrder(7) } returns ApiResult.Error("Payment not found", 404)
 
         val viewModel = OrderDetailsViewModel(
@@ -94,9 +95,9 @@ class OrderDetailsViewModelTest {
 
     @Test
     fun `cancellation waits for backend prevents duplicates and preserves Order on failure`() = runTest {
-        coEvery { repository.getOrderDetails(7) } returns ApiResult.Success(order())
+        coEvery { repository.getOrderDetails(7, OrderChannel.MARKET) } returns ApiResult.Success(order())
         val release = CompletableDeferred<Unit>()
-        coEvery { repository.cancelOrder(7) } coAnswers {
+        coEvery { repository.cancelOrder(7, OrderChannel.MARKET) } coAnswers {
             release.await()
             ApiResult.Error("Cancellation failed", 409)
         }
@@ -108,7 +109,7 @@ class OrderDetailsViewModelTest {
         runCurrent()
         assertTrue(viewModel.uiState.value.isCancelling)
         assertEquals(order(), viewModel.uiState.value.order)
-        coVerify(exactly = 1) { repository.cancelOrder(7) }
+        coVerify(exactly = 1) { repository.cancelOrder(7, OrderChannel.MARKET) }
 
         release.complete(Unit)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
@@ -119,8 +120,8 @@ class OrderDetailsViewModelTest {
     @Test
     fun `successful cancellation replaces Order and delivered Order never calls backend`() = runTest {
         val cancelled = order().copy(status = "CANCELLED", mappedStatus = OrderStatus.CANCELLED)
-        coEvery { repository.getOrderDetails(7) } returns ApiResult.Success(order())
-        coEvery { repository.cancelOrder(7) } returns ApiResult.Success(cancelled)
+        coEvery { repository.getOrderDetails(7, OrderChannel.MARKET) } returns ApiResult.Success(order())
+        coEvery { repository.cancelOrder(7, OrderChannel.MARKET) } returns ApiResult.Success(cancelled)
         val viewModel = createViewModel()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         viewModel.cancelOrder()
@@ -128,16 +129,16 @@ class OrderDetailsViewModelTest {
         assertEquals(cancelled, viewModel.uiState.value.order)
 
         val delivered = order().copy(status = "DELIVERED", mappedStatus = OrderStatus.DELIVERED)
-        coEvery { repository.getOrderDetails(7) } returns ApiResult.Success(delivered)
+        coEvery { repository.getOrderDetails(7, OrderChannel.MARKET) } returns ApiResult.Success(delivered)
         val terminal = createViewModel()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         terminal.cancelOrder()
-        coVerify(exactly = 1) { repository.cancelOrder(7) }
+        coVerify(exactly = 1) { repository.cancelOrder(7, OrderChannel.MARKET) }
     }
 
     private fun createViewModel(): OrderDetailsViewModel {
-        coEvery { repository.getOrderHistory(7) } returns ApiResult.Success(emptyList())
-        coEvery { repository.getTracking(7) } returns ApiResult.Error("Tracking unavailable", 404)
+        coEvery { repository.getOrderHistory(7, OrderChannel.MARKET) } returns ApiResult.Success(emptyList())
+        coEvery { repository.getTracking(7, OrderChannel.MARKET) } returns ApiResult.Error("Tracking unavailable", 404)
         coEvery { paymentRepository.getForOrder(7) } returns ApiResult.Error("Payment not found", 404)
         return OrderDetailsViewModel(
             SavedStateHandle(mapOf(OrderDetailsViewModel.ORDER_ID_KEY to 7L)),

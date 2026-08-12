@@ -2,7 +2,7 @@ package com.thinking.orderapplication.data.repository
 
 import com.google.gson.Gson
 import com.thinking.orderapplication.data.remote.api.WishlistApi
-import com.thinking.orderapplication.config.AppConfiguration
+import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.data.remote.dto.ErrorResponseDto
 import com.thinking.orderapplication.data.remote.dto.WishlistResponseDto
 import com.thinking.orderapplication.data.remote.dto.AddWishlistProductRequestDto
@@ -20,27 +20,30 @@ import javax.inject.Inject
 class WishlistRepositoryImpl @Inject constructor(
     private val api: WishlistApi,
     private val gson: Gson,
-    private val appConfiguration: AppConfiguration,
 ) : WishlistRepository {
-    private val _wishlist = MutableStateFlow<Wishlist?>(null)
-    override val wishlist: StateFlow<Wishlist?> = _wishlist.asStateFlow()
+    private val wishlists = OrderChannel.entries
+        .filter { it != OrderChannel.UNKNOWN }
+        .associateWith { MutableStateFlow<Wishlist?>(null) }
 
-    override suspend fun getWishlist(): ApiResult<Wishlist> =
-        execute { api.getWishlist(appConfiguration.orderChannel.backendValue) }
+    override fun wishlist(channel: OrderChannel): StateFlow<Wishlist?> = state(channel).asStateFlow()
 
-    override suspend fun addProduct(productId: Long, variantId: Long?): ApiResult<Wishlist> =
-        execute {
+    override suspend fun getWishlist(channel: OrderChannel): ApiResult<Wishlist> =
+        execute(channel) { api.getWishlist(channel.backendValue) }
+
+    override suspend fun addProduct(channel: OrderChannel, productId: Long, variantId: Long?): ApiResult<Wishlist> =
+        execute(channel) {
             api.addProduct(
                 productId,
-                appConfiguration.orderChannel.backendValue,
+                channel.backendValue,
                 AddWishlistProductRequestDto(variantId),
             )
         }
 
-    override suspend fun removeProduct(productId: Long): ApiResult<Wishlist> =
-        execute { api.removeProduct(productId) }
+    override suspend fun removeProduct(channel: OrderChannel, productId: Long): ApiResult<Wishlist> =
+        execute(channel) { api.removeProduct(productId) }
 
     private suspend fun execute(
+        requestedChannel: OrderChannel?,
         request: suspend () -> Response<WishlistResponseDto>,
     ): ApiResult<Wishlist> {
         return try {
@@ -49,11 +52,12 @@ class WishlistRepositoryImpl @Inject constructor(
             when {
                 response.isSuccessful && body != null -> {
                     val mapped = body.toDomain()
-                    val items = mapped.items.filter {
-                        it.orderChannel == appConfiguration.orderChannel
+                    val items = if (requestedChannel == null) mapped.items else mapped.items.filter {
+                        it.orderChannel == requestedChannel
                     }
                     val wishlist = mapped.copy(items = items, totalItems = items.size)
-                    _wishlist.value = wishlist
+                    if (requestedChannel != null) state(requestedChannel).value = wishlist
+                    else updateKnownChannelStates(mapped)
                     ApiResult.Success(wishlist)
                 }
                 response.isSuccessful -> ApiResult.Error(
@@ -69,6 +73,16 @@ class WishlistRepositoryImpl @Inject constructor(
             ApiResult.Error("Unable to reach the server. Check your connection and try again.")
         } catch (_: Exception) {
             ApiResult.Error("Something went wrong. Please try again.")
+        }
+    }
+
+    private fun state(channel: OrderChannel): MutableStateFlow<Wishlist?> =
+        requireNotNull(wishlists[channel]) { "A concrete FOOD or MARKET channel is required" }
+
+    private fun updateKnownChannelStates(wishlist: Wishlist) {
+        wishlists.forEach { (channel, state) ->
+            val items = wishlist.items.filter { it.orderChannel == channel }
+            state.value = wishlist.copy(items = items, totalItems = items.size)
         }
     }
 

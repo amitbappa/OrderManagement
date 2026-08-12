@@ -1,6 +1,9 @@
 package com.thinking.orderapplication.ui.payment
 
 import androidx.lifecycle.*
+import com.thinking.orderapplication.domain.channel.ScreenOrderChannelResolver
+import com.thinking.orderapplication.domain.channel.LegacyMarketScreenOrderChannelResolver
+import com.thinking.orderapplication.domain.channel.ORDER_CHANNEL_ROUTE_ARGUMENT
 import com.thinking.orderapplication.data.local.PaymentSessionStore
 import com.thinking.orderapplication.domain.model.*
 import com.thinking.orderapplication.domain.repository.*
@@ -16,7 +19,9 @@ class PaymentViewModel @Inject constructor(
     private val payments: PaymentRepository,
     private val orders: OrderRepository,
     private val store: PaymentSessionStore,
+    channelResolver: ScreenOrderChannelResolver = LegacyMarketScreenOrderChannelResolver,
 ) : ViewModel() {
+    private val channel = channelResolver.resolve(savedStateHandle[ORDER_CHANNEL_ROUTE_ARGUMENT])
     private val orderId: Long = checkNotNull(savedStateHandle[ORDER_ID_KEY])
     private val _state = MutableStateFlow(PaymentUiState())
     val state: StateFlow<PaymentUiState> = _state.asStateFlow()
@@ -65,7 +70,7 @@ class PaymentViewModel @Inject constructor(
         _state.update { it.copy(isRefreshing = true, errorMessage = null) }
         when (val paymentResult = payments.getForOrder(orderId)) {
             is ApiResult.Success -> {
-                val orderResult = orders.getOrderDetails(orderId)
+                val orderResult = orders.getOrderDetails(orderId, channel)
                 val confirmed = paymentResult.data.status == PaymentStatus.SUCCESS &&
                     orderResult is ApiResult.Success && orderResult.data.status == "CONFIRMED"
                 accept(paymentResult.data, confirmed)
@@ -93,7 +98,7 @@ class PaymentViewModel @Inject constructor(
 
     private suspend fun validateOrder(): Boolean {
         if (orderValidated) return true
-        return when (val result = orders.getOrderDetails(orderId)) {
+        return when (val result = orders.getOrderDetails(orderId, channel)) {
             is ApiResult.Success -> {
                 orderValidated = true
                 true

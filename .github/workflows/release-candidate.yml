@@ -65,6 +65,14 @@ jobs:
         run: |
           set -euo pipefail
           ./scripts/create-ci-artifact-manifest.sh
+          test_count="$({
+            find target -type f -path '*/TEST-*.xml' -print0 |
+              xargs -0 -r grep -h -o '<testcase '
+          } | wc -l)"
+          {
+            printf 'backend_validation_gate=PASS\n'
+            printf 'backend_test_count=%s\n' "$test_count"
+          } >> target/ci-artifacts/backend-manifest.txt
       - name: Upload backend candidate
         uses: actions/upload-artifact@v4
         with:
@@ -114,16 +122,21 @@ jobs:
             export ORDER_API_BASE_URL="$STAGING_API_URL"
           fi
           ./scripts/pre-manual-qa.sh
+          ./gradlew :app-customer:bundleRelease
           ./scripts/create-ci-artifact-manifest.sh
       - name: Upload Android candidate
         uses: actions/upload-artifact@v4
         with:
           name: release-candidate-android-${{ github.run_id }}
           path: |
-            app-food/build/outputs/apk/release/*.apk
-            app-market/build/outputs/apk/release/*.apk
-            app-food/build/outputs/mapping/release/mapping.txt
-            app-market/build/outputs/mapping/release/mapping.txt
+            build/ci-artifacts/food-release-unsigned.apk
+            build/ci-artifacts/market-release-unsigned.apk
+            build/ci-artifacts/foodnest-release-unsigned.apk
+            build/ci-artifacts/foodnest-release-unsigned.aab
+            build/ci-artifacts/food-r8-mapping.txt
+            build/ci-artifacts/market-r8-mapping.txt
+            build/ci-artifacts/foodnest-r8-mapping.txt
+            build/ci-artifacts/android-artifacts.sha256
             build/ci-artifacts/android-manifest.txt
           retention-days: 30
           if-no-files-found: error

@@ -32,12 +32,12 @@ class FoodChannelConfigurationTest {
     @Test fun `food configuration and Store repository always request FOOD`() =
         kotlinx.coroutines.test.runTest {
             val configuration = AppConfigurationModule.provideAppConfiguration()
-            assertEquals(OrderChannel.FOOD, configuration.orderChannel)
+            assertEquals(OrderChannel.FOOD, AppConfigurationModule.provideOrderChannelProvider().orderChannel)
             assertEquals("Food Order", configuration.applicationName)
             server.enqueue(storeResponse("FOOD", "RESTAURANT"))
-            val repository = StoreRepositoryImpl(api(), Gson(), configuration)
+            val repository = StoreRepositoryImpl(api(), Gson())
 
-            val result = repository.getStores() as ApiResult.Success
+            val result = repository.getStores(OrderChannel.FOOD) as ApiResult.Success
 
             assertEquals("/api/stores?channel=FOOD", server.takeRequest().path)
             assertEquals(OrderChannel.FOOD, result.data.single().orderChannel)
@@ -45,32 +45,32 @@ class FoodChannelConfigurationTest {
 
     @Test fun `food checkout and Order history always request FOOD`() = kotlinx.coroutines.test.runTest {
         val configuration = AppConfigurationModule.provideAppConfiguration()
-        val repository = OrderRepositoryImpl(orderApi(), Gson(), configuration)
+        val repository = OrderRepositoryImpl(orderApi(), Gson())
         server.enqueue(orderResponse("FOOD", "FOOD_ORDER"))
-        repository.checkout(3)
+        repository.checkout(OrderChannel.FOOD, 3)
         assertEquals("/api/cart/checkout?channel=FOOD", server.takeRequest().path)
         server.enqueue(orderPage("FOOD", "FOOD_ORDER"))
-        repository.getMyOrders(0, 20)
+        repository.getMyOrders(OrderChannel.FOOD, 0, 20)
         assertEquals(true, server.takeRequest().path!!.contains("channel=FOOD"))
     }
 
     @Test fun `food Cart mutations and failed checkout keep fixed FOOD channel`() = kotlinx.coroutines.test.runTest {
         val configuration = AppConfigurationModule.provideAppConfiguration()
         val gson = Gson()
-        val cart = CartRepositoryImpl(service(CartApi::class.java), gson, configuration)
+        val cart = CartRepositoryImpl(service(CartApi::class.java), gson)
         repeat(3) { server.enqueue(json("""{"cartId":1,"items":[],"totalAmount":0}""")) }
 
-        cart.addToCart(5, 1, 9)
+        cart.addToCart(OrderChannel.FOOD, 5, 1, 9)
         assertEquals("/api/cart/items?channel=FOOD", server.takeRequest().path)
-        cart.updateQuantity(4, 2)
+        cart.updateQuantity(OrderChannel.FOOD, 4, 2)
         assertEquals("/api/cart/items/4?quantity=2&channel=FOOD", server.takeRequest().path)
-        cart.removeItem(4)
+        cart.removeItem(OrderChannel.FOOD, 4)
         assertEquals("/api/cart/items/4?channel=FOOD", server.takeRequest().path)
 
-        val orders = OrderRepositoryImpl(orderApi(), gson, configuration)
+        val orders = OrderRepositoryImpl(orderApi(), gson)
         server.enqueue(MockResponse().setResponseCode(409).setHeader("Content-Type", "application/json")
             .setBody("""{"message":"Cart conflict","status":409}"""))
-        assertEquals(409, (orders.checkout(3) as ApiResult.Error).statusCode)
+        assertEquals(409, (orders.checkout(OrderChannel.FOOD, 3) as ApiResult.Error).statusCode)
         assertEquals("/api/cart/checkout?channel=FOOD", server.takeRequest().path)
     }
 
@@ -78,12 +78,11 @@ class FoodChannelConfigurationTest {
         val repository = CartRepositoryImpl(
             service(CartApi::class.java),
             Gson(),
-            AppConfigurationModule.provideAppConfiguration(),
         )
         server.enqueue(MockResponse().setResponseCode(204))
         server.enqueue(json("""{"cartId":1,"items":[],"totalAmount":0,"orderChannel":"FOOD"}"""))
 
-        val result = repository.clearCart() as ApiResult.Success
+        val result = repository.clearCart(OrderChannel.FOOD) as ApiResult.Success
 
         assertEquals(emptyList<Any>(), result.data.items)
         assertEquals("/api/cart?channel=FOOD", server.takeRequest().path)
@@ -91,34 +90,34 @@ class FoodChannelConfigurationTest {
     }
 
     @Test fun `food rejects MARKET Order history response`() = kotlinx.coroutines.test.runTest {
-        val repository = OrderRepositoryImpl(orderApi(), Gson(), AppConfigurationModule.provideAppConfiguration())
+        val repository = OrderRepositoryImpl(orderApi(), Gson())
         server.enqueue(orderPage("MARKET", "MARKET_ORDER"))
 
-        assertEquals(404, (repository.getMyOrders(0, 20) as ApiResult.Error).statusCode)
+        assertEquals(404, (repository.getMyOrders(OrderChannel.FOOD, 0, 20) as ApiResult.Error).statusCode)
         assertEquals(true, server.takeRequest().path!!.contains("channel=FOOD"))
     }
 
     @Test fun `food Wishlist Cart and detail isolation use fixed FOOD`() = kotlinx.coroutines.test.runTest {
         val configuration = AppConfigurationModule.provideAppConfiguration()
         val gson = Gson()
-        val wishlist = WishlistRepositoryImpl(service(WishlistApi::class.java), gson, configuration)
+        val wishlist = WishlistRepositoryImpl(service(WishlistApi::class.java), gson)
         server.enqueue(json("""{"wishlistId":1,"userId":2,"items":[{"wishlistItemId":4,"productId":5,"productName":"Market item","description":null,"price":10,"stock":1,"active":true,"inStock":true,"addedAt":null,"orderChannel":"MARKET"}],"totalItems":1}"""))
-        assertEquals(emptyList<Any>(), (wishlist.getWishlist() as ApiResult.Success).data.items)
+        assertEquals(emptyList<Any>(), (wishlist.getWishlist(OrderChannel.FOOD) as ApiResult.Success).data.items)
         assertEquals("/api/wishlist?channel=FOOD", server.takeRequest().path)
 
-        val cart = CartRepositoryImpl(service(CartApi::class.java), gson, configuration)
+        val cart = CartRepositoryImpl(service(CartApi::class.java), gson)
         server.enqueue(json("""{"cartId":null,"items":[],"totalAmount":0}"""))
-        cart.getCart()
+        cart.getCart(OrderChannel.FOOD)
         assertEquals("/api/cart?channel=FOOD", server.takeRequest().path)
 
-        val products = ProductRepositoryImpl(service(ProductApi::class.java), gson, configuration)
+        val products = ProductRepositoryImpl(service(ProductApi::class.java), gson)
         server.enqueue(json(product("MARKET")))
-        assertEquals(404, (products.getProduct(5) as ApiResult.Error).statusCode)
+        assertEquals(404, (products.getProduct(5, OrderChannel.FOOD) as ApiResult.Error).statusCode)
         assertEquals("/api/products/5?channel=FOOD", server.takeRequest().path)
 
-        val stores = StoreRepositoryImpl(api(), gson, configuration)
+        val stores = StoreRepositoryImpl(api(), gson)
         server.enqueue(storeDetail("MARKET", "GROCERY"))
-        assertEquals(404, (stores.getStore(1) as ApiResult.Error).statusCode)
+        assertEquals(404, (stores.getStore(1, OrderChannel.FOOD) as ApiResult.Error).statusCode)
         assertEquals("/api/stores/1?channel=FOOD", server.takeRequest().path)
     }
 

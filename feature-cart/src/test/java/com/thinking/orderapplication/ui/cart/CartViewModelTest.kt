@@ -29,14 +29,14 @@ class CartViewModelTest {
 
     @Test
     fun `initial state is loading`() = runTest {
-        coEvery { repository.getCart() } returns ApiResult.Success(emptyCart())
+        coEvery { repository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(emptyCart())
         val viewModel = CartViewModel(repository)
         assertTrue(viewModel.uiState.value.isLoading)
     }
 
     @Test
     fun `loaded state contains backend cart`() = runTest {
-        coEvery { repository.getCart() } returns ApiResult.Success(cart())
+        coEvery { repository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(cart())
         val viewModel = CartViewModel(repository)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         assertFalse(viewModel.uiState.value.isLoading)
@@ -45,7 +45,7 @@ class CartViewModelTest {
 
     @Test
     fun `empty cart remains successful loaded state`() = runTest {
-        coEvery { repository.getCart() } returns ApiResult.Success(emptyCart())
+        coEvery { repository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(emptyCart())
         val viewModel = CartViewModel(repository)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         assertTrue(viewModel.uiState.value.cart?.items?.isEmpty() == true)
@@ -54,7 +54,7 @@ class CartViewModelTest {
 
     @Test
     fun `load error exposes error state`() = runTest {
-        coEvery { repository.getCart() } returns ApiResult.Error("Server unavailable", 500)
+        coEvery { repository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Error("Server unavailable", 500)
         val viewModel = CartViewModel(repository)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         assertEquals("Server unavailable", viewModel.uiState.value.errorMessage)
@@ -63,9 +63,9 @@ class CartViewModelTest {
 
     @Test
     fun `quantity update exposes item loading then backend response`() = runTest {
-        coEvery { repository.getCart() } returns ApiResult.Success(cart())
+        coEvery { repository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(cart())
         val releaseUpdate = CompletableDeferred<Unit>()
-        coEvery { repository.updateQuantity(4, 3) } coAnswers {
+        coEvery { repository.updateQuantity(com.thinking.orderapplication.config.OrderChannel.MARKET, 4, 3) } coAnswers {
             releaseUpdate.await()
             ApiResult.Success(cart(quantity = 3, itemTotal = "60.00", cartTotal = "60.00"))
         }
@@ -85,8 +85,8 @@ class CartViewModelTest {
 
     @Test
     fun `failed update keeps confirmed cart and shows error`() = runTest {
-        coEvery { repository.getCart() } returns ApiResult.Success(cart())
-        coEvery { repository.updateQuantity(4, 8) } returns
+        coEvery { repository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(cart())
+        coEvery { repository.updateQuantity(com.thinking.orderapplication.config.OrderChannel.MARKET, 4, 8) } returns
             ApiResult.Error("Not enough stock for Keyboard", 409)
         val viewModel = CartViewModel(repository)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
@@ -100,9 +100,9 @@ class CartViewModelTest {
 
     @Test
     fun `removal exposes item loading then empty backend response`() = runTest {
-        coEvery { repository.getCart() } returns ApiResult.Success(cart())
+        coEvery { repository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(cart())
         val releaseRemoval = CompletableDeferred<Unit>()
-        coEvery { repository.removeItem(4) } coAnswers {
+        coEvery { repository.removeItem(com.thinking.orderapplication.config.OrderChannel.MARKET, 4) } coAnswers {
             releaseRemoval.await()
             ApiResult.Success(emptyCart(id = 2))
         }
@@ -117,14 +117,14 @@ class CartViewModelTest {
 
         assertNull(viewModel.uiState.value.removingItemId)
         assertTrue(viewModel.uiState.value.cart?.items?.isEmpty() == true)
-        coVerify(exactly = 1) { repository.removeItem(4) }
+        coVerify(exactly = 1) { repository.removeItem(com.thinking.orderapplication.config.OrderChannel.MARKET, 4) }
     }
 
     @Test
     fun `clear Cart confirmation loads once and updates only after backend success`() = runTest {
-        coEvery { repository.getCart() } returns ApiResult.Success(cart())
+        coEvery { repository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(cart())
         val releaseClear = CompletableDeferred<Unit>()
-        coEvery { repository.clearCart() } coAnswers {
+        coEvery { repository.clearCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } coAnswers {
             releaseClear.await()
             ApiResult.Success(emptyCart(id = 2))
         }
@@ -139,7 +139,7 @@ class CartViewModelTest {
 
         assertTrue(viewModel.uiState.value.isClearingCart)
         assertEquals(1, viewModel.uiState.value.cart?.items?.size)
-        coVerify(exactly = 1) { repository.clearCart() }
+        coVerify(exactly = 1) { repository.clearCart(com.thinking.orderapplication.config.OrderChannel.MARKET) }
 
         releaseClear.complete(Unit)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
@@ -150,7 +150,7 @@ class CartViewModelTest {
 
     @Test
     fun `empty Cart ignores clear action`() = runTest {
-        coEvery { repository.getCart() } returns ApiResult.Success(emptyCart())
+        coEvery { repository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(emptyCart())
         val viewModel = CartViewModel(repository)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
@@ -159,13 +159,13 @@ class CartViewModelTest {
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
         assertFalse(viewModel.uiState.value.isClearConfirmationVisible)
-        coVerify(exactly = 0) { repository.clearCart() }
+        coVerify(exactly = 0) { repository.clearCart(com.thinking.orderapplication.config.OrderChannel.MARKET) }
     }
 
     @Test
     fun `clear failure preserves Cart and retry succeeds`() = runTest {
-        coEvery { repository.getCart() } returns ApiResult.Success(cart())
-        coEvery { repository.clearCart() } returnsMany listOf(
+        coEvery { repository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(cart())
+        coEvery { repository.clearCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returnsMany listOf(
             ApiResult.Error("Unable to clear the cart.", 500),
             ApiResult.Success(emptyCart(id = 2)),
         )
@@ -183,12 +183,12 @@ class CartViewModelTest {
         viewModel.confirmClearCart()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         assertTrue(viewModel.uiState.value.cart?.items?.isEmpty() == true)
-        coVerify(exactly = 2) { repository.clearCart() }
+        coVerify(exactly = 2) { repository.clearCart(com.thinking.orderapplication.config.OrderChannel.MARKET) }
     }
 
     @Test
     fun `clear confirmation can be cancelled without repository request`() = runTest {
-        coEvery { repository.getCart() } returns ApiResult.Success(cart())
+        coEvery { repository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(cart())
         val viewModel = CartViewModel(repository)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
@@ -196,7 +196,7 @@ class CartViewModelTest {
         viewModel.dismissClearCart()
 
         assertFalse(viewModel.uiState.value.isClearConfirmationVisible)
-        coVerify(exactly = 0) { repository.clearCart() }
+        coVerify(exactly = 0) { repository.clearCart(com.thinking.orderapplication.config.OrderChannel.MARKET) }
     }
 
     private fun cart(

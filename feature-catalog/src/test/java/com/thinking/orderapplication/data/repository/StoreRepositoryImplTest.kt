@@ -3,7 +3,6 @@ package com.thinking.orderapplication.data.repository
 import com.google.gson.Gson
 import com.thinking.orderapplication.data.remote.api.StoreApi
 import com.thinking.orderapplication.domain.model.StoreType
-import com.thinking.orderapplication.config.FixedAppConfiguration
 import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.common.ApiResult
 import okhttp3.mockwebserver.MockResponse
@@ -14,6 +13,8 @@ import org.junit.Before
 import org.junit.Test
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 
 class StoreRepositoryImplTest {
     private lateinit var server: MockWebServer
@@ -30,26 +31,41 @@ class StoreRepositoryImplTest {
 
     @Test fun `store list success maps domain`() = kotlinx.coroutines.test.runTest {
         server.enqueue(json(200, "[$STORE]"))
-        val result = repository.getStores() as ApiResult.Success
+        val result = repository.getStores(com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Success
         assertEquals(StoreType.MARKET, result.data.single().type)
     }
 
+    @Test fun `concurrent Food and Market store reads keep independent query channels`() =
+        kotlinx.coroutines.test.runTest {
+            repeat(2) { server.enqueue(json(200, "[]")) }
+
+            listOf(
+                async { repository.getStores(OrderChannel.FOOD) },
+                async { repository.getStores(OrderChannel.MARKET) },
+            ).awaitAll()
+
+            assertEquals(
+                setOf("/api/stores?channel=FOOD", "/api/stores?channel=MARKET"),
+                setOf(server.takeRequest().path, server.takeRequest().path),
+            )
+        }
+
     @Test fun `category list uses backend response`() = kotlinx.coroutines.test.runTest {
         server.enqueue(json(200, """[{"id":4,"storeId":1,"storeName":"Market","orderChannel":"MARKET","name":"Fruit","description":null,"imageUrl":null,"displayOrder":1,"active":true,"createdAt":null,"updatedAt":null}]"""))
-        val result = repository.getCategories(1) as ApiResult.Success
+        val result = repository.getCategories(1, com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Success
         assertEquals("Fruit", result.data.single().name)
     }
 
     @Test fun `store failure preserves readable backend message`() = kotlinx.coroutines.test.runTest {
         server.enqueue(json(404, """{"message":"Store not found","status":404,"timestamp":"2026-08-01T00:00:00"}"""))
-        val result = repository.getStore(99) as ApiResult.Error
+        val result = repository.getStore(99, com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Error
         assertEquals("Store not found", result.message)
     }
 
     @Test fun `repository does not expose a Store from another channel`() = kotlinx.coroutines.test.runTest {
         server.enqueue(json(200, "[$STORE]".replace("MARKET", "FOOD")))
 
-        val result = repository.getStores() as ApiResult.Success
+        val result = repository.getStores(com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Success
 
         assertEquals(emptyList<com.thinking.orderapplication.domain.model.Store>(), result.data)
     }
@@ -57,35 +73,35 @@ class StoreRepositoryImplTest {
     @Test fun `market accepts all market Store types and rejects Restaurant`() = kotlinx.coroutines.test.runTest {
         for (type in listOf("MARKET", "GROCERY", "MEAT_SHOP", "FISH_MARKET")) {
             server.enqueue(json(200, STORE.replace("\"type\":\"MARKET\"", "\"type\":\"$type\"")))
-            assertEquals(type, (repository.getStore(1) as ApiResult.Success).data.type.name)
+            assertEquals(type, (repository.getStore(1, com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Success).data.type.name)
         }
         server.enqueue(json(200, STORE.replace("MARKET", "RESTAURANT")))
-        assertEquals(404, (repository.getStore(1) as ApiResult.Error).statusCode)
+        assertEquals(404, (repository.getStore(1, com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Error).statusCode)
     }
 
     @Test fun `food accepts Restaurant and rejects every market Store type`() = kotlinx.coroutines.test.runTest {
-        val food = StoreRepositoryImpl(api(), Gson(), FixedAppConfiguration(OrderChannel.FOOD, applicationName = "Food"))
+        val food = StoreRepositoryImpl(api(), Gson())
         server.enqueue(json(200, STORE.replace("MARKET", "RESTAURANT")))
-        assertEquals(StoreType.RESTAURANT, (food.getStore(1) as ApiResult.Success).data.type)
+        assertEquals(StoreType.RESTAURANT, (food.getStore(1, com.thinking.orderapplication.config.OrderChannel.FOOD) as ApiResult.Success).data.type)
         for (type in listOf("MARKET", "GROCERY", "MEAT_SHOP", "FISH_MARKET")) {
             server.enqueue(json(200, STORE.replace("\"type\":\"MARKET\"", "\"type\":\"$type\"")))
-            assertEquals(404, (food.getStore(1) as ApiResult.Error).statusCode)
+            assertEquals(404, (food.getStore(1, com.thinking.orderapplication.config.OrderChannel.FOOD) as ApiResult.Error).statusCode)
         }
     }
 
     @Test fun `unresolved category ownership is rejected`() = kotlinx.coroutines.test.runTest {
         server.enqueue(json(200, """[{"id":4,"storeId":1,"storeName":"Market","name":"Fruit","description":null,"imageUrl":null,"displayOrder":1,"active":true,"createdAt":null,"updatedAt":null}]"""))
-        assertEquals(404, (repository.getCategories(1) as ApiResult.Error).statusCode)
+        assertEquals(404, (repository.getCategories(1, com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Error).statusCode)
     }
 
     @Test fun `food listing sends immutable FOOD channel`() = kotlinx.coroutines.test.runTest {
-        val food = StoreRepositoryImpl(api(), Gson(), FixedAppConfiguration(OrderChannel.FOOD, applicationName = "Food"))
+        val food = StoreRepositoryImpl(api(), Gson())
         val restaurant = STORE
             .replace("\"type\":\"MARKET\"", "\"type\":\"RESTAURANT\"")
             .replace("\"orderChannel\":\"MARKET\"", "\"orderChannel\":\"FOOD\"")
         server.enqueue(json(200, "[$restaurant]"))
 
-        val result = food.getStores() as ApiResult.Success
+        val result = food.getStores(com.thinking.orderapplication.config.OrderChannel.FOOD) as ApiResult.Success
 
         assertEquals(StoreType.RESTAURANT, result.data.single().type)
         assertEquals("/api/stores?channel=FOOD", server.takeRequest().path)
@@ -94,7 +110,7 @@ class StoreRepositoryImplTest {
     @Test fun `authentication failure remains a repository error`() = kotlinx.coroutines.test.runTest {
         server.enqueue(json(401, """{"message":"Session expired","status":401}"""))
 
-        val result = repository.getStores() as ApiResult.Error
+        val result = repository.getStores(com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Error
 
         assertEquals(401, result.statusCode)
         assertEquals("Session expired", result.message)
@@ -103,7 +119,7 @@ class StoreRepositoryImplTest {
     @Test fun `unknown Store type is rejected by detail isolation`() = kotlinx.coroutines.test.runTest {
         server.enqueue(json(200, STORE.replace("\"type\":\"MARKET\"", "\"type\":\"FUTURE_STORE\"")))
 
-        val result = repository.getStore(1) as ApiResult.Error
+        val result = repository.getStore(1, com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Error
 
         assertEquals(404, result.statusCode)
     }

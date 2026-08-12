@@ -11,39 +11,38 @@ import com.thinking.orderapplication.domain.common.ApiResult
 import retrofit2.Response
 import java.io.IOException
 import javax.inject.Inject
-import com.thinking.orderapplication.config.AppConfiguration
-import com.thinking.orderapplication.config.LegacyMarketAppConfiguration
+import com.thinking.orderapplication.config.OrderChannel
 
 class ProductRepositoryImpl @Inject constructor(
     private val productApi: ProductApi,
     private val gson: Gson,
-    private val appConfiguration: AppConfiguration = LegacyMarketAppConfiguration,
 ) : ProductRepository {
-    override suspend fun getProducts(): ApiResult<List<Product>> =
+    override suspend fun getProducts(channel: OrderChannel): ApiResult<List<Product>> =
         safeApiCall(
-            request = { productApi.getProducts(appConfiguration.orderChannel.backendValue) },
+            request = { productApi.getProducts(channel.backendValue) },
             transform = { products ->
                 products.map { it.toDomain() }
-                    .filter { it.orderChannel == appConfiguration.orderChannel }
+                    .filter { it.orderChannel == channel }
             },
         )
 
-    override suspend fun getProduct(id: Long): ApiResult<Product> =
+    override suspend fun getProduct(id: Long, channel: OrderChannel): ApiResult<Product> =
         safeApiCall(
-            request = { productApi.getProduct(id, appConfiguration.orderChannel.backendValue) },
-            transform = { dto -> dto.toDomain().requireCurrentChannel() },
+            request = { productApi.getProduct(id, channel.backendValue) },
+            transform = { dto -> dto.toDomain().requireChannel(channel) },
         )
 
     override suspend fun getStoreProducts(
         storeId: Long,
+        channel: OrderChannel,
         categoryId: Long?,
         page: Int,
         size: Int,
     ): ApiResult<ProductPage> = safeApiCall(
-        request = { productApi.getStoreProducts(storeId, appConfiguration.orderChannel.backendValue, categoryId, page, size) },
+        request = { productApi.getStoreProducts(storeId, channel.backendValue, categoryId, page, size) },
         transform = { dto ->
             dto.toDomain().also { result ->
-                if (result.products.any { it.orderChannel != appConfiguration.orderChannel }) {
+                if (result.products.any { it.orderChannel != channel }) {
                     throw ChannelMismatchException()
                 }
             }
@@ -88,8 +87,8 @@ class ProductRepositoryImpl @Inject constructor(
         else -> "The server could not complete the request."
     }
 
-    private fun Product.requireCurrentChannel(): Product {
-        if (orderChannel != appConfiguration.orderChannel) throw ChannelMismatchException()
+    private fun Product.requireChannel(channel: OrderChannel): Product {
+        if (orderChannel != channel) throw ChannelMismatchException()
         return this
     }
 

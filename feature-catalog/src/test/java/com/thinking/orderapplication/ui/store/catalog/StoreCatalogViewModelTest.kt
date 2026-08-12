@@ -2,6 +2,7 @@ package com.thinking.orderapplication.ui.store.catalog
 
 import androidx.lifecycle.SavedStateHandle
 import com.thinking.orderapplication.MainDispatcherRule
+import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.model.Category
 import com.thinking.orderapplication.domain.model.Product
 import com.thinking.orderapplication.domain.model.ProductPage
@@ -28,10 +29,10 @@ class StoreCatalogViewModelTest {
     private val products: ProductRepository = mockk()
 
     @Test fun `loads catalog and category selection calls backend identifier`() = runTest {
-        coEvery { stores.getStore(1) } returns ApiResult.Success(store())
-        coEvery { stores.getCategories(1) } returns ApiResult.Success(listOf(category()))
-        coEvery { products.getStoreProducts(1, null, 0, 20) } returns ApiResult.Success(page(product()))
-        coEvery { products.getStoreProducts(1, 4, 0, 20) } returns ApiResult.Success(page(product()))
+        coEvery { stores.getStore(1, OrderChannel.MARKET) } returns ApiResult.Success(store())
+        coEvery { stores.getCategories(1, OrderChannel.MARKET) } returns ApiResult.Success(listOf(category()))
+        coEvery { products.getStoreProducts(1, OrderChannel.MARKET, null, 0, 20) } returns ApiResult.Success(page(product()))
+        coEvery { products.getStoreProducts(1, OrderChannel.MARKET, 4, 0, 20) } returns ApiResult.Success(page(product()))
         val viewModel = createViewModel()
         dispatcher.testDispatcher.scheduler.advanceUntilIdle()
 
@@ -40,13 +41,13 @@ class StoreCatalogViewModelTest {
         dispatcher.testDispatcher.scheduler.advanceUntilIdle()
 
         assertEquals(4L, viewModel.uiState.value.selectedCategoryId)
-        coVerify(exactly = 1) { products.getStoreProducts(1, 4, 0, 20) }
+        coVerify(exactly = 1) { products.getStoreProducts(1, OrderChannel.MARKET, 4, 0, 20) }
     }
 
     @Test fun `empty page is an empty catalog not an error`() = runTest {
-        coEvery { stores.getStore(1) } returns ApiResult.Success(store())
-        coEvery { stores.getCategories(1) } returns ApiResult.Success(emptyList())
-        coEvery { products.getStoreProducts(1, null, 0, 20) } returns ApiResult.Success(page())
+        coEvery { stores.getStore(1, OrderChannel.MARKET) } returns ApiResult.Success(store())
+        coEvery { stores.getCategories(1, OrderChannel.MARKET) } returns ApiResult.Success(emptyList())
+        coEvery { products.getStoreProducts(1, OrderChannel.MARKET, null, 0, 20) } returns ApiResult.Success(page())
         val viewModel = createViewModel()
         dispatcher.testDispatcher.scheduler.advanceUntilIdle()
 

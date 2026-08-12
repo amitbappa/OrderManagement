@@ -13,7 +13,7 @@ import org.junit.Test
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.math.BigDecimal
-import com.thinking.orderapplication.config.LegacyMarketAppConfiguration
+import com.thinking.orderapplication.config.OrderChannel
 
 class OrderRepositoryImplTest {
     private lateinit var server: MockWebServer
@@ -29,7 +29,7 @@ class OrderRepositoryImplTest {
             .addConverterFactory(GsonConverterFactory.create(gson))
             .build()
             .create(OrderApi::class.java)
-        repository = OrderRepositoryImpl(api, gson, LegacyMarketAppConfiguration)
+        repository = OrderRepositoryImpl(api, gson)
     }
 
     @After
@@ -39,7 +39,7 @@ class OrderRepositoryImplTest {
     fun `successful checkout maps authoritative order response`() =
         kotlinx.coroutines.test.runTest {
             server.enqueue(jsonResponse(ORDER_JSON))
-            val result = repository.checkout(3) as ApiResult.Success
+            val result = repository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3) as ApiResult.Success
             assertEquals("ORD-123", result.data.orderNumber)
             assertEquals(BigDecimal("40.00"), result.data.totalAmount)
             assertEquals("/api/cart/checkout?channel=MARKET", server.takeRequest().path)
@@ -48,14 +48,14 @@ class OrderRepositoryImplTest {
     @Test
     fun `empty cart checkout maps backend error`() = kotlinx.coroutines.test.runTest {
         server.enqueue(errorResponse(400, "Cart is empty"))
-        val result = repository.checkout(3) as ApiResult.Error
+        val result = repository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3) as ApiResult.Error
         assertEquals("Cart is empty", result.message)
     }
 
     @Test
     fun `out of stock checkout maps conflict`() = kotlinx.coroutines.test.runTest {
         server.enqueue(errorResponse(409, "Not enough stock for Keyboard"))
-        val result = repository.checkout(3) as ApiResult.Error
+        val result = repository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3) as ApiResult.Error
         assertEquals(409, result.statusCode)
         assertEquals("Not enough stock for Keyboard", result.message)
     }
@@ -63,7 +63,7 @@ class OrderRepositoryImplTest {
     @Test
     fun `inactive product checkout maps backend error`() = kotlinx.coroutines.test.runTest {
         server.enqueue(errorResponse(400, "Keyboard is not available"))
-        val result = repository.checkout(3) as ApiResult.Error
+        val result = repository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3) as ApiResult.Error
         assertEquals("Keyboard is not available", result.message)
     }
 
@@ -71,14 +71,14 @@ class OrderRepositoryImplTest {
     fun `unauthorized checkout has safe message when body is empty`() =
         kotlinx.coroutines.test.runTest {
             server.enqueue(MockResponse().setResponseCode(401))
-            val result = repository.checkout(3) as ApiResult.Error
+            val result = repository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3) as ApiResult.Error
             assertEquals("Your session has expired. Please log in again.", result.message)
         }
 
     @Test
     fun `network checkout failure is safe`() = kotlinx.coroutines.test.runTest {
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
-        val result = repository.checkout(3) as ApiResult.Error
+        val result = repository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3) as ApiResult.Error
         assertEquals(
             "Unable to reach the server. Check your connection and try again.",
             result.message,
@@ -88,7 +88,7 @@ class OrderRepositoryImplTest {
     @Test
     fun `malformed success response is handled safely`() = kotlinx.coroutines.test.runTest {
         server.enqueue(jsonResponse("""{"id":"not-a-number"}"""))
-        val result = repository.checkout(3) as ApiResult.Error
+        val result = repository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3) as ApiResult.Error
         assertEquals("Something went wrong. Please try again.", result.message)
     }
 
@@ -96,7 +96,7 @@ class OrderRepositoryImplTest {
     fun `successful history maps Spring page response`() = kotlinx.coroutines.test.runTest {
         server.enqueue(jsonResponse(ORDER_PAGE_JSON))
 
-        val result = repository.getMyOrders(1, 20) as ApiResult.Success
+        val result = repository.getMyOrders(com.thinking.orderapplication.config.OrderChannel.MARKET, 1, 20) as ApiResult.Success
 
         assertEquals(7L, result.data.orders.single().id)
         assertEquals(1, result.data.page)
@@ -106,9 +106,24 @@ class OrderRepositoryImplTest {
     }
 
     @Test
+    fun `All Food and Market order lists preserve optional channel semantics`() =
+        kotlinx.coroutines.test.runTest {
+            repeat(3) { server.enqueue(jsonResponse(ORDER_PAGE_JSON)) }
+
+            repository.getMyOrders(null, 0, 20)
+            repository.getMyOrders(OrderChannel.FOOD, 0, 20)
+            repository.getMyOrders(OrderChannel.MARKET, 0, 20)
+
+            val paths = List(3) { server.takeRequest().path.orEmpty() }
+            assertEquals(false, paths[0].contains("channel="))
+            assertEquals(true, paths[1].contains("channel=FOOD"))
+            assertEquals(true, paths[2].contains("channel=MARKET"))
+        }
+
+    @Test
     fun `explicit response from another channel is rejected`() = kotlinx.coroutines.test.runTest {
         server.enqueue(jsonResponse(ORDER_JSON.replace("MARKET", "FOOD")))
-        val result = repository.checkout(3)
+        val result = repository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3)
         assertEquals(404, (result as ApiResult.Error).statusCode)
         assertEquals("This order is not available in this application.", result.message)
     }
@@ -136,7 +151,7 @@ class OrderRepositoryImplTest {
             ),
         )
 
-        val result = repository.getMyOrders(0, 20) as ApiResult.Success
+        val result = repository.getMyOrders(com.thinking.orderapplication.config.OrderChannel.MARKET, 0, 20) as ApiResult.Success
 
         assertEquals(emptyList<Any>(), result.data.orders)
         assertEquals(true, result.data.isLast)
@@ -145,11 +160,11 @@ class OrderRepositoryImplTest {
     @Test
     fun `history API and network failures are safe`() = kotlinx.coroutines.test.runTest {
         server.enqueue(errorResponse(500, "Something went wrong"))
-        val apiError = repository.getMyOrders(0, 20) as ApiResult.Error
+        val apiError = repository.getMyOrders(com.thinking.orderapplication.config.OrderChannel.MARKET, 0, 20) as ApiResult.Error
         assertEquals("Something went wrong", apiError.message)
 
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
-        val networkError = repository.getMyOrders(0, 20) as ApiResult.Error
+        val networkError = repository.getMyOrders(com.thinking.orderapplication.config.OrderChannel.MARKET, 0, 20) as ApiResult.Error
         assertEquals(
             "Unable to reach the server. Check your connection and try again.",
             networkError.message,

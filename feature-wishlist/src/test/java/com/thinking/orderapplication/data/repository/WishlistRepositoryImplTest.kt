@@ -34,7 +34,6 @@ class WishlistRepositoryImplTest {
                 .build()
                 .create(WishlistApi::class.java),
             gson,
-            LegacyMarketAppConfiguration,
         )
     }
 
@@ -43,23 +42,23 @@ class WishlistRepositoryImplTest {
 
     @Test
     fun `successful and empty wishlist update shared backend state`() = runTest {
-        assertNull(repository.wishlist.value)
+        assertNull(repository.wishlist(com.thinking.orderapplication.config.OrderChannel.MARKET).value)
         server.enqueue(jsonResponse(WISHLIST_JSON))
-        val loaded = repository.getWishlist() as ApiResult.Success
+        val loaded = repository.getWishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Success
         assertEquals(5L, loaded.data.items.single().productId)
-        assertEquals(loaded.data, repository.wishlist.value)
+        assertEquals(loaded.data, repository.wishlist(com.thinking.orderapplication.config.OrderChannel.MARKET).value)
 
         server.enqueue(jsonResponse(EMPTY_WISHLIST_JSON))
-        val empty = repository.removeProduct(5) as ApiResult.Success
+        val empty = repository.removeProduct(OrderChannel.MARKET, 5) as ApiResult.Success
         assertEquals(emptyList<Any>(), empty.data.items)
-        assertEquals(empty.data, repository.wishlist.value)
+        assertEquals(empty.data, repository.wishlist(com.thinking.orderapplication.config.OrderChannel.MARKET).value)
     }
 
     @Test
     fun `successful add updates state and failed mutation preserves it`() = runTest {
         server.enqueue(jsonResponse(WISHLIST_JSON))
-        val added = repository.addProduct(5, 12) as ApiResult.Success
-        assertEquals(added.data, repository.wishlist.value)
+        val added = repository.addProduct(com.thinking.orderapplication.config.OrderChannel.MARKET, 5, 12) as ApiResult.Success
+        assertEquals(added.data, repository.wishlist(com.thinking.orderapplication.config.OrderChannel.MARKET).value)
         val request = server.takeRequest()
         assertEquals("/api/wishlist/products/5?channel=MARKET", request.path)
         assertEquals(true, request.body.readUtf8().contains("\"variantId\":12"))
@@ -68,10 +67,10 @@ class WishlistRepositoryImplTest {
         assertEquals(java.math.BigDecimal("725.00"), added.data.items.single().price)
 
         server.enqueue(errorResponse(500, "Unable to update wishlist"))
-        val error = repository.removeProduct(5) as ApiResult.Error
+        val error = repository.removeProduct(OrderChannel.MARKET, 5) as ApiResult.Error
 
         assertEquals("Unable to update wishlist", error.message)
-        assertEquals(added.data, repository.wishlist.value)
+        assertEquals(added.data, repository.wishlist(com.thinking.orderapplication.config.OrderChannel.MARKET).value)
     }
 
     @Test
@@ -79,12 +78,12 @@ class WishlistRepositoryImplTest {
         server.enqueue(errorResponse(500, "Something went wrong"))
         assertEquals(
             "Something went wrong",
-            (repository.getWishlist() as ApiResult.Error).message,
+            (repository.getWishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Error).message,
         )
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
         assertEquals(
             "Unable to reach the server. Check your connection and try again.",
-            (repository.getWishlist() as ApiResult.Error).message,
+            (repository.getWishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Error).message,
         )
     }
 
@@ -97,7 +96,7 @@ class WishlistRepositoryImplTest {
             Triple(401, "Unauthorized", 401),
         ).forEach { (status, message, expected) ->
             server.enqueue(errorResponse(status, message))
-            val error = repository.addProduct(5, null) as ApiResult.Error
+            val error = repository.addProduct(com.thinking.orderapplication.config.OrderChannel.MARKET, 5, null) as ApiResult.Error
             assertEquals(expected, error.statusCode)
             assertEquals(message, error.message)
         }
@@ -106,7 +105,7 @@ class WishlistRepositoryImplTest {
     @Test
     fun `remove maps item not found response`() = runTest {
         server.enqueue(errorResponse(404, "Product is not present in the wishlist"))
-        val error = repository.removeProduct(5) as ApiResult.Error
+        val error = repository.removeProduct(OrderChannel.MARKET, 5) as ApiResult.Error
         assertEquals(404, error.statusCode)
         assertEquals("Product is not present in the wishlist", error.message)
     }
@@ -114,18 +113,33 @@ class WishlistRepositoryImplTest {
     @Test
     fun `malformed response is safe and does not replace state`() = runTest {
         server.enqueue(jsonResponse("""{"wishlistId":"bad"}"""))
-        val error = repository.getWishlist() as ApiResult.Error
+        val error = repository.getWishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Error
         assertEquals("Something went wrong. Please try again.", error.message)
-        assertNull(repository.wishlist.value)
+        assertNull(repository.wishlist(com.thinking.orderapplication.config.OrderChannel.MARKET).value)
     }
 
     @Test
     fun `market excludes food and unresolved wishlist products`() = runTest {
         server.enqueue(jsonResponse(WISHLIST_JSON.replace("MARKET", "FOOD")))
 
-        val wrongChannel = repository.getWishlist() as ApiResult.Success
+        val wrongChannel = repository.getWishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Success
 
         assertEquals(emptyList<Any>(), wrongChannel.data.items)
+        assertEquals("/api/wishlist?channel=MARKET", server.takeRequest().path)
+    }
+
+    @Test
+    fun `Food and Market wishlist states are isolated by explicit channel`() = runTest {
+        val foodJson = WISHLIST_JSON.replace("MARKET", "FOOD")
+        server.enqueue(jsonResponse(foodJson))
+        server.enqueue(jsonResponse(WISHLIST_JSON))
+
+        repository.getWishlist(OrderChannel.FOOD)
+        repository.getWishlist(OrderChannel.MARKET)
+
+        assertEquals(OrderChannel.FOOD, repository.wishlist(OrderChannel.FOOD).value!!.items.single().orderChannel)
+        assertEquals(OrderChannel.MARKET, repository.wishlist(OrderChannel.MARKET).value!!.items.single().orderChannel)
+        assertEquals("/api/wishlist?channel=FOOD", server.takeRequest().path)
         assertEquals("/api/wishlist?channel=MARKET", server.takeRequest().path)
     }
 
@@ -137,11 +151,10 @@ class WishlistRepositoryImplTest {
                 .addConverterFactory(GsonConverterFactory.create(gson)).build()
                 .create(WishlistApi::class.java),
             gson,
-            FixedAppConfiguration(OrderChannel.FOOD, applicationName = "Food Order"),
         )
         server.enqueue(jsonResponse(WISHLIST_JSON))
 
-        val result = foodRepository.getWishlist() as ApiResult.Success
+        val result = foodRepository.getWishlist(com.thinking.orderapplication.config.OrderChannel.FOOD) as ApiResult.Success
 
         assertEquals(emptyList<Any>(), result.data.items)
         assertEquals("/api/wishlist?channel=FOOD", server.takeRequest().path)
