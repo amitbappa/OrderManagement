@@ -66,7 +66,7 @@ jobs:
           set -euo pipefail
           ./scripts/create-ci-artifact-manifest.sh
           test_count="$({
-            find target/surefire-reports target/failsafe-reports -type f -name 'TEST-*.xml' -print0 2>/dev/null |
+            find target -type f -path '*/TEST-*.xml' -print0 |
               xargs -0 -r grep -h -o '<testcase '
           } | wc -l)"
           {
