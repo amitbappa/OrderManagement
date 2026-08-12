@@ -17,7 +17,7 @@ val debugApiBaseUrl = providers.environmentVariable("ORDER_DEBUG_API_BASE_URL")
     .get()
 val releaseApiBaseUrl = providers.environmentVariable("ORDER_API_BASE_URL")
     .orElse(providers.gradleProperty("ORDER_API_BASE_URL"))
-    .orElse("https://nevertheless-angela-analysis-rubber.trycloudflare.com/")
+    .orElse("https://release-api-not-configured.invalid/")
     .get()
 val crashlyticsMappingUploadEnabled = providers
     .environmentVariable("CRASHLYTICS_MAPPING_UPLOAD_ENABLED")
