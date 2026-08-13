@@ -16,4 +16,8 @@ data class ProfileUiState(
     val phoneError: String? = null,
     val isSaving: Boolean = false,
     val successMessage: String? = null,
+    val deletionState: AccountDeletionUiState = AccountDeletionUiState.Idle,
+    val deletionError: String? = null,
 )
+
+enum class AccountDeletionUiState { Idle, Confirming, Submitting, Success }

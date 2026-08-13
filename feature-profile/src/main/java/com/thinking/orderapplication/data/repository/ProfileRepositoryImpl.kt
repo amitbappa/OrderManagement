@@ -5,6 +5,7 @@ import com.thinking.orderapplication.data.remote.api.ProfileApi
 import com.thinking.orderapplication.data.remote.dto.ErrorResponseDto
 import com.thinking.orderapplication.data.remote.dto.ProfileResponseDto
 import com.thinking.orderapplication.data.remote.dto.UpdateProfileRequestDto
+import com.thinking.orderapplication.data.remote.dto.DeleteAccountRequestDto
 import com.thinking.orderapplication.data.remote.mapper.toDomain
 import com.thinking.orderapplication.domain.model.UserProfile
 import com.thinking.orderapplication.domain.repository.ProfileRepository
@@ -31,6 +32,27 @@ class ProfileRepositoryImpl @Inject constructor(
         phone: String,
     ): ApiResult<UserProfile> = execute {
         api.updateProfile(UpdateProfileRequestDto(name, email, phone))
+    }
+
+    override suspend fun deleteAccount(currentPassword: String): ApiResult<Unit> = try {
+        val response = api.deleteAccount(DeleteAccountRequestDto(currentPassword))
+        if (response.isSuccessful) {
+            _profile.value = null
+            ApiResult.Success(Unit)
+        } else {
+            ApiResult.Error(
+                parseError(response) ?: when (response.code()) {
+                    400, 403 -> "Current password is incorrect."
+                    401 -> "Your session has expired. Please log in again."
+                    else -> "The account could not be deleted. Please try again."
+                },
+                response.code(),
+            )
+        }
+    } catch (_: IOException) {
+        ApiResult.Error("Unable to reach the server. Check your connection and try again.")
+    } catch (_: Exception) {
+        ApiResult.Error("Something went wrong. Please try again.")
     }
 
     private suspend fun execute(

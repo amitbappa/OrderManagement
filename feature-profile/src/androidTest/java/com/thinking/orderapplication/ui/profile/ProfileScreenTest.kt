@@ -42,6 +42,7 @@ class ProfileScreenTest {
                 onEmail = {},
                 onPhone = {},
                 onSave = {},
+                onDeleteAccount = { callbacks += "delete" },
             )
         }
 
@@ -50,7 +51,8 @@ class ProfileScreenTest {
         composeRule.onNodeWithText("Order history").performClick()
         composeRule.onNodeWithText("Wishlist").performClick()
         composeRule.onNodeWithText("Logout").performClick()
+        composeRule.onNodeWithText("Delete account").performClick()
 
-        assertEquals(listOf("addresses", "orders", "wishlist", "logout"), callbacks)
+        assertEquals(listOf("addresses", "orders", "wishlist", "logout", "delete"), callbacks)
     }
 }

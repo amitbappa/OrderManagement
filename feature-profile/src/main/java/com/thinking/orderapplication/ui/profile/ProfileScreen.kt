@@ -26,7 +26,18 @@ fun ProfileRoute(
         onRetry = { viewModel.loadProfile() }, onRefresh = { viewModel.loadProfile(true) },
         onEdit = viewModel::startEditing, onCancel = viewModel::cancelEditing,
         onName = viewModel::updateName, onEmail = viewModel::updateEmail,
-        onPhone = viewModel::updatePhone, onSave = viewModel::saveProfile)
+        onPhone = viewModel::updatePhone, onSave = viewModel::saveProfile,
+        onDeleteAccount = viewModel::beginAccountDeletion)
+    if (state.deletionState == AccountDeletionUiState.Confirming ||
+        state.deletionState == AccountDeletionUiState.Submitting
+    ) {
+        DeleteAccountDialog(
+            submitting = state.deletionState == AccountDeletionUiState.Submitting,
+            error = state.deletionError,
+            onDismiss = viewModel::cancelAccountDeletion,
+            onConfirm = viewModel::deleteAccount,
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -46,6 +57,7 @@ fun ProfileScreen(
     onEmail: (String) -> Unit,
     onPhone: (String) -> Unit,
     onSave: () -> Unit,
+    onDeleteAccount: () -> Unit = {},
 ) {
     Scaffold(topBar = { TopAppBar(title = { Text("Profile") }, navigationIcon = { TextButton(onClick = onBack) { Text("Back") } }, actions = { TextButton(onClick = onRefresh) { Text("Refresh") } }) }) { padding ->
         when {
@@ -71,7 +83,48 @@ fun ProfileScreen(
                 Button(onClick = onOrders, modifier = Modifier.fillMaxWidth()) { Text("Order history") }
                 Button(onClick = onWishlist, modifier = Modifier.fillMaxWidth()) { Text("Wishlist") }
                 TextButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) { Text("Logout") }
+                TextButton(
+                    onClick = onDeleteAccount,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Delete account") }
             }
         }
     }
+}
+
+@Composable
+private fun DeleteAccountDialog(
+    submitting: Boolean,
+    error: String?,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var password by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = { if (!submitting) { password = ""; onDismiss() } },
+        title = { Text("Delete FoodNest account?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("This deletes your shared Food and Market login. Carts, wishlist, addresses, and reviews will be removed. Some detached transaction records may be retained for order, business, or legal obligations. Your previous account cannot be restored.")
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Current password") },
+                    enabled = !submitting,
+                    singleLine = true,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                )
+                error?.let { ErrorContent(it) }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { val submitted = password; password = ""; onConfirm(submitted) },
+                enabled = !submitting,
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+            ) { Text(if (submitting) "Deleting…" else "Permanently delete") }
+        },
+        dismissButton = { TextButton(onClick = { password = ""; onDismiss() }, enabled = !submitting) { Text("Cancel") } },
+    )
 }
