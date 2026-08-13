@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="datastore/auth.preferences_pb" />
+        <exclude domain="file" path="datastore/payment_session.preferences_pb" />
+        <exclude domain="file" path="datastore/active_order_channel.preferences_pb" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="datastore/auth.preferences_pb" />
+        <exclude domain="file" path="datastore/payment_session.preferences_pb" />
+        <exclude domain="file" path="datastore/active_order_channel.preferences_pb" />
+    </device-transfer>
+</data-extraction-rules>
