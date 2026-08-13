@@ -235,4 +235,30 @@ rg -q 'authRepository\.logout\(\)' app-navigation/src/main/java/com/thinking/ord
     fail 'Ordinary logout no longer has its distinct token-only path'
 pass 'P — Account deletion is self-scoped, ephemeral-password, and full-local-reset'
 
+# Guard Q: FoodNest account/session DataStores cannot return through backup or device transfer.
+customer_manifest='app-customer/src/main/AndroidManifest.xml'
+legacy_backup_rules='app-customer/src/main/res/xml/backup_rules.xml'
+modern_backup_rules='app-customer/src/main/res/xml/data_extraction_rules.xml'
+rg -q 'android:allowBackup="true"' "$customer_manifest" ||
+    fail 'FoodNest explicit backup capability is missing'
+rg -q 'android:fullBackupContent="@xml/backup_rules"' "$customer_manifest" ||
+    fail 'FoodNest Android 11-and-lower backup rules are not attached'
+rg -q 'android:dataExtractionRules="@xml/data_extraction_rules"' "$customer_manifest" ||
+    fail 'FoodNest Android 12+ extraction rules are not attached'
+[[ -f $legacy_backup_rules && -f $modern_backup_rules ]] ||
+    fail 'FoodNest backup rule resources are missing'
+for pair in \
+    'auth datastore/auth.preferences_pb' \
+    'payment_session datastore/payment_session.preferences_pb' \
+    'active_order_channel datastore/active_order_channel.preferences_pb'; do
+    read -r store file <<< "$pair"
+    rg -q "preferencesDataStore\\(name =? ?\"$store\"|preferencesDataStore\\(\"$store\"" core-auth/src/main --glob '*.kt' ||
+        fail "Expected DataStore declaration is missing: $store"
+    [[ $(rg -c "<exclude domain=\"file\" path=\"$file\"" "$legacy_backup_rules") -eq 1 ]] ||
+        fail "$file is not excluded exactly once from legacy backup/transfer"
+    [[ $(rg -c "<exclude domain=\"file\" path=\"$file\"" "$modern_backup_rules") -eq 2 ]] ||
+        fail "$file is not excluded from both cloud backup and device transfer"
+done
+pass 'Q — FoodNest account/session DataStores are excluded from backup and transfer'
+
 printf 'ARCHITECTURE GUARDS: PASS\n'
