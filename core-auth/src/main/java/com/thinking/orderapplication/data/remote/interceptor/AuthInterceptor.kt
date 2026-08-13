@@ -1,6 +1,7 @@
 package com.thinking.orderapplication.data.remote.interceptor
 
 import com.thinking.orderapplication.data.local.TokenStorage
+import com.thinking.orderapplication.domain.auth.AccountLocalStateReset
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
 import okhttp3.Response
@@ -8,6 +9,7 @@ import javax.inject.Inject
 
 class AuthInterceptor @Inject constructor(
     private val tokenManager: TokenStorage,
+    private val accountLocalStateReset: AccountLocalStateReset,
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
@@ -30,7 +32,7 @@ class AuthInterceptor @Inject constructor(
         if (!isPublicAuthRequest && !isPublicProductRequest && !token.isNullOrBlank() &&
             response.code == HTTP_UNAUTHORIZED
         ) {
-            runBlocking { tokenManager.clearToken() }
+            runBlocking { accountLocalStateReset.clearAccountState() }
         }
         return response
     }

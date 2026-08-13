@@ -1,6 +1,7 @@
 package com.thinking.orderapplication.data.remote.interceptor
 
 import com.thinking.orderapplication.data.local.TokenStorage
+import com.thinking.orderapplication.domain.auth.AccountLocalStateReset
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.Flow
@@ -132,7 +133,7 @@ class AuthInterceptorTest {
     }
 
     private fun client(storage: TokenStorage) = OkHttpClient.Builder()
-        .addInterceptor(AuthInterceptor(storage))
+        .addInterceptor(AuthInterceptor(storage, AccountLocalStateReset { storage.clearToken() }))
         .build()
 
     private fun protectedRequest() = Request.Builder().url(server.url("/api/cart")).get().build()

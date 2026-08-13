@@ -5,6 +5,7 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
+import com.thinking.orderapplication.domain.auth.AccountLocalStateReset
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -12,4 +13,10 @@ abstract class AuthStorageModule {
     @Binds
     @Singleton
     abstract fun bindTokenStorage(manager: TokenManager): TokenStorage
+
+    @Binds
+    @Singleton
+    abstract fun bindAccountLocalStateReset(
+        implementation: AccountLocalStateResetImpl,
+    ): AccountLocalStateReset
 }

@@ -83,6 +83,27 @@ class ProfileRepositoryImplTest {
         )
     }
 
+    @Test
+    fun `account deletion uses authenticated self endpoint and maps success password and network errors`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(204))
+        assertEquals(ApiResult.Success(Unit), repository.deleteAccount("current-secret"))
+        val success = server.takeRequest()
+        assertEquals("DELETE", success.method)
+        assertEquals("/api/users/me", success.path)
+        assertEquals("{\"currentPassword\":\"current-secret\"}", success.body.readUtf8())
+
+        server.enqueue(error(400, "Current password is incorrect"))
+        val wrong = repository.deleteAccount("wrong") as ApiResult.Error
+        assertEquals(400, wrong.statusCode)
+        assertEquals("Current password is incorrect", wrong.message)
+
+        server.shutdown()
+        assertEquals(
+            "Unable to reach the server. Check your connection and try again.",
+            (repository.deleteAccount("secret") as ApiResult.Error).message,
+        )
+    }
+
     private fun json(body: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(body)
     private fun error(code: Int, message: String) = MockResponse().setResponseCode(code)
         .setHeader("Content-Type", "application/json")

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.thinking.orderapplication.domain.repository.ProfileRepository
 import com.thinking.orderapplication.domain.common.ApiResult
+import com.thinking.orderapplication.domain.auth.AccountLocalStateReset
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,6 +16,7 @@ import javax.inject.Inject
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
     private val repository: ProfileRepository,
+    private val accountLocalStateReset: AccountLocalStateReset,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(ProfileUiState())
     val uiState: StateFlow<ProfileUiState> = _uiState.asStateFlow()
@@ -71,6 +73,36 @@ class ProfileViewModel @Inject constructor(
                     it.copy(isSaving = false, isEditing = false, profile = result.data, successMessage = "Profile updated.")
                 }
                 is ApiResult.Error -> _uiState.update { it.copy(isSaving = false, errorMessage = result.message) }
+            }
+        }
+    }
+
+    fun beginAccountDeletion() = _uiState.update {
+        it.copy(deletionState = AccountDeletionUiState.Confirming, deletionError = null)
+    }
+
+    fun cancelAccountDeletion() {
+        if (_uiState.value.deletionState != AccountDeletionUiState.Submitting) {
+            _uiState.update { it.copy(deletionState = AccountDeletionUiState.Idle, deletionError = null) }
+        }
+    }
+
+    fun deleteAccount(currentPassword: String) {
+        if (_uiState.value.deletionState == AccountDeletionUiState.Submitting) return
+        if (currentPassword.isBlank()) {
+            _uiState.update { it.copy(deletionError = "Current password is required.") }
+            return
+        }
+        _uiState.update { it.copy(deletionState = AccountDeletionUiState.Submitting, deletionError = null) }
+        viewModelScope.launch {
+            when (val result = repository.deleteAccount(currentPassword)) {
+                is ApiResult.Success -> {
+                    accountLocalStateReset.clearAccountState()
+                    _uiState.update { it.copy(deletionState = AccountDeletionUiState.Success) }
+                }
+                is ApiResult.Error -> _uiState.update {
+                    it.copy(deletionState = AccountDeletionUiState.Confirming, deletionError = result.message)
+                }
             }
         }
     }

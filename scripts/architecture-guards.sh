@@ -213,4 +213,26 @@ if rg -n 'uploadCrashlyticsMapping|firebase-analytics|play-services-measurement'
 fi
 pass 'O — Hosted CI retains unsigned three-target/FoodNest evidence without Crashlytics upload'
 
+# Guard P: account deletion is self-scoped and performs a stronger local reset than logout.
+rg -q '@HTTP\(method = "DELETE", path = "api/users/me", hasBody = true\)' \
+    core-network/src/main/java/com/thinking/orderapplication/data/remote/api/ProfileApi.kt ||
+    fail 'Account deletion is not bound to the authenticated self endpoint'
+if rg -n '(deleteAccount|DeleteAccount).*(userId|email|phone)|(userId|email|phone).*(deleteAccount|DeleteAccount)' \
+    core-domain core-network feature-profile --glob '*.kt' >/dev/null; then
+    fail 'Account deletion accepts an arbitrary identity target'
+fi
+if rg -n '(SavedStateHandle|preferencesDataStore|DataStore).*password|password.*(SavedStateHandle|preferencesDataStore|DataStore)' \
+    core-* feature-* app-navigation --glob '*.kt' >/dev/null; then
+    fail 'Password persistence detected'
+fi
+rg -q 'tokenStorage\.clearToken\(\)' core-auth/src/main/java/com/thinking/orderapplication/data/local/AccountLocalStateResetImpl.kt ||
+    fail 'Account deletion reset does not clear authentication'
+rg -q 'paymentSessionStore\.clear\(\)' core-auth/src/main/java/com/thinking/orderapplication/data/local/AccountLocalStateResetImpl.kt ||
+    fail 'Account deletion reset does not clear pending payment state'
+rg -q 'activeOrderChannel\.clear\(\)' core-auth/src/main/java/com/thinking/orderapplication/data/local/AccountLocalStateResetImpl.kt ||
+    fail 'Account deletion reset does not clear active channel state'
+rg -q 'authRepository\.logout\(\)' app-navigation/src/main/java/com/thinking/orderapplication/ui/navigation/SessionViewModel.kt ||
+    fail 'Ordinary logout no longer has its distinct token-only path'
+pass 'P — Account deletion is self-scoped, ephemeral-password, and full-local-reset'
+
 printf 'ARCHITECTURE GUARDS: PASS\n'

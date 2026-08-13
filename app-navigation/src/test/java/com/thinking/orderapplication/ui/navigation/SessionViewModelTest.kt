@@ -3,6 +3,7 @@ package com.thinking.orderapplication.ui.navigation
 import com.thinking.orderapplication.MainDispatcherRule
 import com.thinking.orderapplication.data.local.TokenStorage
 import com.thinking.orderapplication.data.remote.interceptor.AuthInterceptor
+import com.thinking.orderapplication.domain.auth.AccountLocalStateReset
 import com.thinking.orderapplication.domain.repository.AuthRepository
 import io.mockk.coEvery
 import io.mockk.mockk
@@ -73,7 +74,9 @@ class SessionViewModelTest {
         server.start()
         try {
             server.enqueue(MockResponse().setResponseCode(401))
-            val client = OkHttpClient.Builder().addInterceptor(AuthInterceptor(storage)).build()
+            val client = OkHttpClient.Builder()
+                .addInterceptor(AuthInterceptor(storage, AccountLocalStateReset { storage.clearToken() }))
+                .build()
             client.newCall(Request.Builder().url(server.url("/api/profile")).build()).execute().use {
                 assertEquals(401, it.code)
             }
