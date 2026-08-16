@@ -9,6 +9,8 @@ import com.thinking.orderapplication.domain.channel.ORDER_CHANNEL_ROUTE_ARGUMENT
 import com.thinking.orderapplication.domain.repository.OrderRepository
 import com.thinking.orderapplication.domain.repository.PaymentRepository
 import com.thinking.orderapplication.domain.common.ApiResult
+import com.thinking.orderapplication.domain.model.OrderStatus
+import com.thinking.orderapplication.domain.model.StoreFulfillmentStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -78,9 +80,10 @@ class OrderDetailsViewModel @Inject constructor(
     fun cancelOrder() {
         val order = _uiState.value.order ?: return
         if (_uiState.value.isCancelling || order.mappedStatus !in setOf(
-                com.thinking.orderapplication.domain.model.OrderStatus.CREATED,
-                com.thinking.orderapplication.domain.model.OrderStatus.CONFIRMED,
-            )) return
+                OrderStatus.CREATED,
+                OrderStatus.CONFIRMED,
+            ) || (order.storeFulfillmentStatus != StoreFulfillmentStatus.LEGACY_UNTRACKED
+                && order.storeFulfillmentStatus != StoreFulfillmentStatus.PENDING_ACCEPTANCE)) return
         _uiState.update { it.copy(isCancelling = true, operationMessage = null) }
         viewModelScope.launch {
             when (val result = orderRepository.cancelOrder(orderId, channel)) {

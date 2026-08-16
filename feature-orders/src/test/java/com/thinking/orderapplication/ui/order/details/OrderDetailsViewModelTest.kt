@@ -9,6 +9,7 @@ import com.thinking.orderapplication.domain.repository.OrderRepository
 import com.thinking.orderapplication.domain.repository.PaymentRepository
 import com.thinking.orderapplication.domain.model.OrderStatusHistoryEntry
 import com.thinking.orderapplication.domain.model.OrderStatus
+import com.thinking.orderapplication.domain.model.StoreFulfillmentStatus
 import com.thinking.orderapplication.domain.common.ApiResult
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -134,6 +135,19 @@ class OrderDetailsViewModelTest {
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         terminal.cancelOrder()
         coVerify(exactly = 1) { repository.cancelOrder(7, OrderChannel.MARKET) }
+    }
+
+    @Test
+    fun `store-accepted order cannot be cancelled from customer UI`() = runTest {
+        val preparing = order().copy(storeFulfillmentStatus = StoreFulfillmentStatus.PREPARING)
+        coEvery { repository.getOrderDetails(7, OrderChannel.MARKET) } returns ApiResult.Success(preparing)
+        val viewModel = createViewModel()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.cancelOrder()
+
+        coVerify(exactly = 0) { repository.cancelOrder(7, OrderChannel.MARKET) }
+        assertEquals(preparing, viewModel.uiState.value.order)
     }
 
     private fun createViewModel(): OrderDetailsViewModel {
