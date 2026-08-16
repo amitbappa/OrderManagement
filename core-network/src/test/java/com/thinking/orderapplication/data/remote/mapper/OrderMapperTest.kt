@@ -31,6 +31,16 @@ class OrderMapperTest {
     }
 
     @Test
+    fun `store fulfillment status maps and unknown values are safe`() {
+        val tracked = OrderResponseDto(1, "ORD-1", "CREATED", BigDecimal.TEN, null, storeFulfillmentStatus = "PREPARING").toDomain()
+        val legacy = OrderResponseDto(2, "ORD-2", "DELIVERED", BigDecimal.TEN, null, storeFulfillmentStatus = "LEGACY_UNTRACKED").toDomain()
+        val unknown = OrderResponseDto(3, "ORD-3", "CREATED", BigDecimal.TEN, null, storeFulfillmentStatus = "FUTURE_STATE").toDomain()
+        assertEquals(com.thinking.orderapplication.domain.model.StoreFulfillmentStatus.PREPARING, tracked.storeFulfillmentStatus)
+        assertEquals(com.thinking.orderapplication.domain.model.StoreFulfillmentStatus.LEGACY_UNTRACKED, legacy.storeFulfillmentStatus)
+        assertEquals(com.thinking.orderapplication.domain.model.StoreFulfillmentStatus.UNKNOWN, unknown.storeFulfillmentStatus)
+    }
+
+    @Test
     fun `history page maps backend pagination and money fields`() {
         val page = OrderPageResponseDto(
             content = listOf(

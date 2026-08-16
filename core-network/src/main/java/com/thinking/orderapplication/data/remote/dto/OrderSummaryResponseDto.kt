@@ -15,4 +15,5 @@ data class OrderSummaryResponseDto(
     val orderChannel: String? = null,
     val payableAmount: BigDecimal? = null,
     val estimatedPreparationMinutes: Int? = null,
+    val storeFulfillmentStatus: String? = null,
 )
