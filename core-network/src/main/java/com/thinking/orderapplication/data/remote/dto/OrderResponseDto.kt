@@ -24,4 +24,5 @@ data class OrderResponseDto(
     val payableAmount: BigDecimal? = null,
     val deliveryInstructions: String? = null,
     val estimatedPreparationMinutes: Int? = null,
+    val storeFulfillmentStatus: String? = null,
 )

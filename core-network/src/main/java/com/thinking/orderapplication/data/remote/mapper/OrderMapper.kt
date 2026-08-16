@@ -32,7 +32,7 @@ fun OrderResponseDto.toDomain(): Order = Order(
     storeId, storeName, enumOrUnknown(storeType, StoreType.UNKNOWN), storeType,
     shippingAddress?.toDomain(),
     fields(status, totalAmount, itemTotal, optionTotal, deliveryFee, handlingFee, tax, discount, payableAmount),
-    deliveryInstructions, estimatedPreparationMinutes,
+    deliveryInstructions, estimatedPreparationMinutes, StoreFulfillmentStatus.fromBackendValue(storeFulfillmentStatus),
 )
 
 private fun OrderItemResponseDto.toDomain(): OrderItem = OrderItem(
@@ -50,13 +50,14 @@ fun OrderDetailsResponseDto.toDomain(): Order = Order(
     storeId, storeName, enumOrUnknown(storeType, StoreType.UNKNOWN), storeType,
     shippingAddress?.toDomain(),
     fields(status, totalAmount, itemTotal, optionTotal, deliveryFee, handlingFee, tax, discount, payableAmount),
-    deliveryInstructions, estimatedPreparationMinutes,
+    deliveryInstructions, estimatedPreparationMinutes, StoreFulfillmentStatus.fromBackendValue(storeFulfillmentStatus),
 )
 
 fun OrderSummaryResponseDto.toDomain(): OrderSummary = OrderSummary(
     id, orderNumber, status, totalAmount, createdAt,
     enumOrUnknown(status, OrderStatus.UNKNOWN), OrderChannel.fromBackendValue(orderChannel), orderChannel,
     enumOrUnknown(orderType, OrderType.UNKNOWN), storeName, payableAmount ?: totalAmount,
+    StoreFulfillmentStatus.fromBackendValue(storeFulfillmentStatus),
 )
 
 fun OrderPageResponseDto.toDomain(): OrderPage = OrderPage(

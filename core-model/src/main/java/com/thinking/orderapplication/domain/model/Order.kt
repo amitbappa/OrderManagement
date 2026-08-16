@@ -47,6 +47,7 @@ data class Order(
     val priceBreakdown: OrderPriceBreakdown? = null,
     val deliveryInstructions: String? = null,
     val estimatedPreparationMinutes: Int? = null,
+    val storeFulfillmentStatus: StoreFulfillmentStatus = StoreFulfillmentStatus.LEGACY_UNTRACKED,
 )
 
 data class OrderItem(
@@ -78,6 +79,7 @@ data class OrderSummary(
     val orderType: OrderType = OrderType.UNKNOWN,
     val storeName: String? = null,
     val payableAmount: BigDecimal = totalAmount,
+    val storeFulfillmentStatus: StoreFulfillmentStatus = StoreFulfillmentStatus.LEGACY_UNTRACKED,
 )
 
 data class OrderPage(

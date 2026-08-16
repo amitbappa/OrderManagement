@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import com.thinking.orderapplication.domain.model.OrderSummary
 import com.thinking.orderapplication.ui.order.formatOrderDate
 import com.thinking.orderapplication.ui.order.formatOrderStatus
+import com.thinking.orderapplication.ui.order.customerFulfillmentLabel
 
 @Composable
 fun OrderHistoryCard(
@@ -40,6 +41,9 @@ fun OrderHistoryCard(
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(top = 8.dp),
             )
+            customerFulfillmentLabel(order.storeFulfillmentStatus, order.mappedStatus)?.let {
+                Text("Store progress: $it", modifier = Modifier.padding(top = 6.dp))
+            }
             Text(
                 text = "Payable: ${order.payableAmount.toPlainString()}",
                 style = MaterialTheme.typography.titleSmall,
