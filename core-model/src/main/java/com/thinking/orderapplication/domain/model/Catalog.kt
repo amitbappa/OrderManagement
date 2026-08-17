@@ -58,7 +58,8 @@ data class ProductVariant(
     val available: Boolean,
     val createdAt: String?,
     val updatedAt: String?,
-    val currency: String = java.util.Currency.getInstance(java.util.Locale.getDefault()).currencyCode,
+    val currency: String = runCatching { java.util.Currency.getInstance(java.util.Locale.getDefault()).currencyCode }
+        .getOrElse { java.util.Currency.getInstance(java.util.Locale("en", "IN")).currencyCode },
 ) {
     val canOrder: Boolean get() = active && available && stock > 0
 
@@ -76,7 +77,8 @@ data class ProductVariant(
 }
 
 private fun currencyCodeSymbol(code: String): String = code.trim().uppercase().let { normalized ->
-    java.util.Currency.getInstance(normalized).getSymbol(java.util.Locale.getDefault())
+    runCatching { java.util.Currency.getInstance(normalized).getSymbol(java.util.Locale.getDefault()) }
+        .getOrElse { java.util.Currency.getInstance(normalized).getSymbol(java.util.Locale("en", "IN")) }
         .takeIf { symbol: String -> symbol.isNotBlank() && symbol != normalized } ?: normalized
 }
 
