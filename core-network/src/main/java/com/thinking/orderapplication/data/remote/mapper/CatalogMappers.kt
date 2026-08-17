@@ -34,6 +34,7 @@ fun StoreResponseDto.toDomain(): Store = Store(
     updatedAt = updatedAt,
     orderChannel = OrderChannel.fromBackendValue(orderChannel),
     rawOrderChannel = orderChannel,
+    currency = currency,
 )
 
 fun CategoryResponseDto.toDomain(): Category = Category(

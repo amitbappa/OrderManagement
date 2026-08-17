@@ -18,6 +18,7 @@ data class StoreResponseDto(
     val createdAt: String?,
     val updatedAt: String?,
     val orderChannel: String? = null,
+    val currency: String = "INR",
 )
 
 data class CategoryResponseDto(
