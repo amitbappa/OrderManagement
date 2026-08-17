@@ -105,6 +105,7 @@ android {
 }
 
 dependencies {
+    implementation("com.razorpay:checkout:1.6.41")
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.crashlytics)
     implementation(project(":core-model"))

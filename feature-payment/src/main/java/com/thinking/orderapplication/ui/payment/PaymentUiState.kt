@@ -11,4 +11,6 @@ data class PaymentUiState(
     val selectedScenario: SandboxPaymentScenario? = null,
     val errorMessage: String? = null,
     val orderConfirmed: Boolean = false,
+    val razorpayCheckout: RazorpayCheckout? = null,
+    val isVerifying: Boolean = false,
 )

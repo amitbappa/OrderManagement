@@ -12,9 +12,19 @@ import com.thinking.orderapplication.BuildConfig
 import com.thinking.orderapplication.ui.navigation.AppNavHost
 import com.thinking.orderapplication.ui.navigation.AppNavigationConfig
 import dagger.hilt.android.AndroidEntryPoint
+import com.razorpay.Checkout
+import com.razorpay.PaymentResultWithDataListener
+import com.razorpay.PaymentData
+import org.json.JSONObject
+import com.thinking.orderapplication.ui.payment.RazorpayCheckoutHost
 
 @AndroidEntryPoint
-class FoodMainActivity : ComponentActivity() {
+class FoodMainActivity : ComponentActivity(), RazorpayCheckoutHost, PaymentResultWithDataListener {
+    private var success: ((String, String, String) -> Unit)? = null
+    private var failure: ((Int, String) -> Unit)? = null
+    override fun launchRazorpay(options: JSONObject, onSuccess: (String, String, String) -> Unit, onFailure: (Int, String) -> Unit) { success = onSuccess; failure = onFailure; Checkout().open(this, options) }
+    override fun onPaymentSuccess(paymentId: String, data: PaymentData) { success?.invoke(paymentId, data.orderId.orEmpty(), data.signature.orEmpty()); success = null; failure = null }
+    override fun onPaymentError(code: Int, response: String, data: PaymentData) { failure?.invoke(code, response); success = null; failure = null }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

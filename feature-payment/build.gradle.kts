@@ -36,6 +36,7 @@ dependencies {
     implementation(libs.retrofit)
     implementation(libs.retrofit.converter.gson)
     implementation(libs.kotlinx.coroutines.android)
+    implementation("com.razorpay:checkout:1.6.41")
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
