@@ -75,6 +75,27 @@ class OrderDetailsViewModelTest {
     }
 
     @Test
+    fun `refresh tracking also refreshes order and fulfillment state`() = runTest {
+        val delivered = order().copy(
+            status = "DELIVERED",
+            mappedStatus = OrderStatus.DELIVERED,
+            storeFulfillmentStatus = StoreFulfillmentStatus.READY_FOR_PICKUP,
+        )
+        coEvery { repository.getOrderDetails(7, OrderChannel.MARKET) } returnsMany listOf(
+            ApiResult.Success(order()),
+            ApiResult.Success(delivered),
+        )
+        val viewModel = createViewModel()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.refreshTracking()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(delivered, viewModel.uiState.value.order)
+        coVerify(exactly = 2) { repository.getOrderDetails(7, OrderChannel.MARKET) }
+    }
+
+    @Test
     fun `related backend history and tracking are represented`() = runTest {
         val history = listOf(OrderStatusHistoryEntry(OrderStatus.CONFIRMED, "CONFIRMED", "2026-07-30T21:00:00"))
         val tracking = com.thinking.orderapplication.domain.model.ShipmentTracking(2, 7, "TRACK-7", "Carrier", null, null)

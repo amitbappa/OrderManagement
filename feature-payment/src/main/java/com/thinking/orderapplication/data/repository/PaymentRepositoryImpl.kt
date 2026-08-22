@@ -15,6 +15,11 @@ class PaymentRepositoryImpl @Inject constructor(private val api: PaymentApi, pri
     override suspend fun process(paymentId: Long, scenario: SandboxPaymentScenario) = execute { api.process(paymentId, SandboxPaymentRequestDto(scenario.name)) }
     override suspend fun getForOrder(orderId: Long) = execute { api.getForOrder(orderId) }
     override suspend fun retry(paymentId: Long) = execute { api.retry(paymentId) }
+    override suspend fun initializeRazorpay(orderId: Long) = try {
+        val response = api.initializeRazorpay(orderId); val body = response.body()
+        if (response.isSuccessful && body != null) ApiResult.Success(body.toDomain()) else ApiResult.Error("Razorpay checkout could not be initialized.", response.code())
+    } catch (_: Exception) { ApiResult.Error("Unable to initialize Razorpay checkout. Refresh before retrying.") }
+    override suspend fun verifyRazorpay(orderId: Long, paymentId: String, providerOrderId: String, signature: String) = execute { api.verifyRazorpay(orderId, RazorpayVerificationRequestDto(paymentId, providerOrderId, signature)) }
 
     private suspend fun execute(call: suspend () -> retrofit2.Response<PaymentResponseDto>): ApiResult<Payment> = try {
         val response = call(); val body = response.body()

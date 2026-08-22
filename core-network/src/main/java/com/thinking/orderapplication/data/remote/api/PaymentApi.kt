@@ -13,4 +13,8 @@ interface PaymentApi {
     suspend fun getForOrder(@Path("orderId") orderId: Long): Response<PaymentResponseDto>
     @POST("api/payments/{paymentId}/retry")
     suspend fun retry(@Path("paymentId") paymentId: Long): Response<PaymentResponseDto>
+    @POST("api/orders/{orderId}/payments/razorpay")
+    suspend fun initializeRazorpay(@Path("orderId") orderId: Long): Response<RazorpayCheckoutResponseDto>
+    @POST("api/orders/{orderId}/payments/razorpay/verify")
+    suspend fun verifyRazorpay(@Path("orderId") orderId: Long, @Body body: RazorpayVerificationRequestDto): Response<PaymentResponseDto>
 }

@@ -2,8 +2,8 @@ package com.thinking.orderapplication.domain.model
 
 import java.math.BigDecimal
 
-enum class PaymentMethod { SANDBOX }
-enum class PaymentStatus { PENDING, SUCCESS, FAILED }
+enum class PaymentMethod { SANDBOX, RAZORPAY }
+enum class PaymentStatus { PENDING, SUCCESS, FAILED, REFUND_PENDING, REFUNDED, REFUND_FAILED }
 enum class SandboxPaymentScenario { SANDBOX_SUCCESS, SANDBOX_FAILURE, SANDBOX_PENDING }
 
 data class Payment(
@@ -18,4 +18,14 @@ data class Payment(
     val orderStatus: String,
     val createdAt: String?,
     val updatedAt: String?,
+)
+
+data class RazorpayCheckout(
+    val paymentId: Long,
+    val paymentReference: String,
+    val keyId: String,
+    val providerOrderId: String,
+    val amountMinor: Long,
+    val amount: BigDecimal,
+    val currency: String,
 )

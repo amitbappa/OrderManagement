@@ -98,7 +98,7 @@ class OrderDetailsViewModel @Inject constructor(
         }
     }
 
-    fun refreshTracking() = loadRelatedData()
+    fun refreshTracking() = loadOrder()
 
     companion object {
         const val ORDER_ID_KEY = "orderId"

@@ -197,7 +197,7 @@ private fun OrderContent(
         state.operationMessage?.let { ErrorContent(it, Modifier.padding(top = 12.dp)) }
         if (showResumePayment && order.status == "CREATED") {
             Button(onClick = { onResumePayment(order.id) }, modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) {
-                Text("Resume Test Payment")
+                Text("Resume payment")
             }
         }
     }

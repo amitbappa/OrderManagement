@@ -25,6 +25,7 @@ data class Store(
     val updatedAt: String?,
     val orderChannel: OrderChannel = OrderChannel.UNKNOWN,
     val rawOrderChannel: String? = null,
+    val currency: String = "INR",
 )
 
 data class Category(
@@ -57,6 +58,8 @@ data class ProductVariant(
     val available: Boolean,
     val createdAt: String?,
     val updatedAt: String?,
+    val currency: String = runCatching { java.util.Currency.getInstance(java.util.Locale.getDefault()).currencyCode }
+        .getOrElse { java.util.Currency.getInstance(java.util.Locale("en", "IN")).currencyCode },
 ) {
     val canOrder: Boolean get() = active && available && stock > 0
 
@@ -67,10 +70,16 @@ data class ProductVariant(
     val selectionLabel: String
         get() = buildString {
             append(displayLabel)
-            append(" — ₹")
+            append(" — ").append(currencyCodeSymbol(currency))
             append(price.stripTrailingZeros().toPlainString())
             if (!canOrder) append(" — Out of stock")
         }
+}
+
+private fun currencyCodeSymbol(code: String): String = code.trim().uppercase().let { normalized ->
+    runCatching { java.util.Currency.getInstance(normalized).getSymbol(java.util.Locale.getDefault()) }
+        .getOrElse { java.util.Currency.getInstance(normalized).getSymbol(java.util.Locale("en", "IN")) }
+        .takeIf { symbol: String -> symbol.isNotBlank() && symbol != normalized } ?: normalized
 }
 
 val StoreType.displayLabel: String get() = when (this) {
