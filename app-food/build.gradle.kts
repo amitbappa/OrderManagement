@@ -40,6 +40,11 @@ val crashlyticsMappingUploadEnabled = providers
     .map(String::toBooleanStrict)
     .orElse(false)
     .get()
+val sandboxPaymentAllowed = providers.environmentVariable("ORDER_SANDBOX_PAYMENT_ALLOWED")
+    .orElse(providers.gradleProperty("ORDER_SANDBOX_PAYMENT_ALLOWED"))
+    .map(String::toBooleanStrict)
+    .orElse(false)
+    .get()
 require(debugApiBaseUrl.endsWith('/')) { "ORDER_DEBUG_API_BASE_URL must end with '/'" }
 require(releaseApiBaseUrl.startsWith("https://") && releaseApiBaseUrl.endsWith('/')) {
     "ORDER_API_BASE_URL must be an HTTPS URL ending with '/'"
@@ -74,6 +79,7 @@ android {
     buildTypes {
         debug {
             buildConfigField("String", "API_BASE_URL", buildConfigString(debugApiBaseUrl))
+            buildConfigField("boolean", "SANDBOX_PAYMENT_ALLOWED", sandboxPaymentAllowed.toString())
             manifestPlaceholders["usesCleartextTraffic"] = true
             manifestPlaceholders["crashlyticsCollectionEnabled"] = false
             configure<CrashlyticsExtension> {
@@ -88,6 +94,7 @@ android {
                 rootProject.file("proguard-rules.pro"),
             )
             buildConfigField("String", "API_BASE_URL", buildConfigString(releaseApiBaseUrl))
+            buildConfigField("boolean", "SANDBOX_PAYMENT_ALLOWED", "false")
             manifestPlaceholders["usesCleartextTraffic"] = false
             manifestPlaceholders["crashlyticsCollectionEnabled"] = true
             configure<CrashlyticsExtension> {

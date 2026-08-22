@@ -36,7 +36,6 @@ import com.thinking.orderapplication.ui.address.AddressEditorRoute
 import com.thinking.orderapplication.ui.address.AddressEditorViewModel
 import com.thinking.orderapplication.ui.payment.PaymentRoute
 import com.thinking.orderapplication.ui.payment.PaymentRecoveryViewModel
-import com.thinking.orderapplication.ui.payment.isSandboxPaymentFlowAvailable
 import com.thinking.orderapplication.ui.store.list.StoreListRoute
 import com.thinking.orderapplication.ui.store.catalog.StoreCatalogRoute
 
@@ -70,7 +69,7 @@ fun AppNavHost(
 
     LaunchedEffect(authenticated, recoverOrderId) {
         val orderId = recoverOrderId
-        if (authenticated && isSandboxPaymentFlowAvailable(config.sandboxPaymentAllowed) && orderId != null) {
+        if (authenticated && orderId != null) {
             navController.navigate(AppRoute.payment(orderId)) { launchSingleTop = true }
             paymentRecoveryViewModel.consumed()
         }
@@ -216,11 +215,11 @@ fun AppNavHost(
         ) {
             OrderDetailsRoute(
                 onBack = navController::popBackStack,
-                showResumePayment = isSandboxPaymentFlowAvailable(config.sandboxPaymentAllowed),
-                onResumePayment = { if (isSandboxPaymentFlowAvailable(config.sandboxPaymentAllowed)) navController.navigate(AppRoute.payment(it)) },
+                showResumePayment = true,
+                onResumePayment = { navController.navigate(AppRoute.payment(it)) },
             )
         }
-        if (isSandboxPaymentFlowAvailable(config.sandboxPaymentAllowed)) composable(
+        composable(
             route = AppRoute.PAYMENT,
             arguments = listOf(navArgument(AppRoute.ORDER_ID_ARGUMENT) { type = NavType.LongType }),
         ) {
@@ -233,6 +232,7 @@ fun AppNavHost(
                         launchSingleTop = true
                     }
                 },
+                sandboxPaymentAllowed = config.sandboxPaymentAllowed,
             )
         }
         composable(AppRoute.WISHLIST) {
@@ -287,8 +287,7 @@ data class AppNavigationConfig(
 )
 
 internal fun checkoutSuccessDestination(orderId: Long, sandboxPaymentAllowed: Boolean): String =
-    if (isSandboxPaymentFlowAvailable(sandboxPaymentAllowed)) AppRoute.payment(orderId)
-    else AppRoute.ORDER_CONFIRMATION
+    AppRoute.payment(orderId)
 
 internal fun SessionState.rootDestination(): String = when (this) {
     SessionState.SignedIn -> AppRoute.STORES

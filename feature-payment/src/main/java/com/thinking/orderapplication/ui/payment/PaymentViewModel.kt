@@ -47,7 +47,14 @@ class PaymentViewModel @Inject constructor(
         _state.update { it.copy(isInitializing = true) }
         when (val result = payments.initialize(orderId)) {
             is ApiResult.Success -> accept(result.data)
-            is ApiResult.Error -> _state.update { it.copy(isLoading = false, isRefreshing = false, isInitializing = false, errorMessage = result.message) }
+            is ApiResult.Error -> _state.update {
+                it.copy(
+                    isLoading = false,
+                    isRefreshing = false,
+                    isInitializing = false,
+                    errorMessage = if (result.statusCode == 404) null else result.message,
+                )
+            }
         }
     }
 

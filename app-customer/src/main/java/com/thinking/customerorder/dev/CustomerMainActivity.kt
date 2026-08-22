@@ -19,11 +19,32 @@ import com.thinking.orderapplication.ui.payment.RazorpayCheckoutHost
 class CustomerMainActivity : ComponentActivity(), RazorpayCheckoutHost, PaymentResultWithDataListener {
     private var success: ((String, String, String) -> Unit)? = null
     private var failure: ((Int, String) -> Unit)? = null
-    override fun launchRazorpay(options: JSONObject, onSuccess: (String, String, String) -> Unit, onFailure: (Int, String) -> Unit) { success = onSuccess; failure = onFailure; Checkout().open(this, options) }
+    override fun launchRazorpay(options: JSONObject, onSuccess: (String, String, String) -> Unit, onFailure: (Int, String) -> Unit) {
+        success = onSuccess
+        failure = onFailure
+        val keyId = options.optString("key")
+        if (keyId.isBlank()) {
+            onFailure(-1, "Razorpay checkout configuration is unavailable.")
+            success = null
+            failure = null
+            return
+        }
+        Checkout().apply { setKeyID(keyId); open(this@CustomerMainActivity, options) }
+    }
     override fun onPaymentSuccess(paymentId: String, data: PaymentData) { success?.invoke(paymentId, data.orderId.orEmpty(), data.signature.orEmpty()); success = null; failure = null }
-    override fun onPaymentError(code: Int, response: String, data: PaymentData) { failure?.invoke(code, response); success = null; failure = null }
+    override fun onPaymentError(code: Int, response: String, data: PaymentData) {
+        val message = if (code == Checkout.PAYMENT_CANCELED) {
+            "Checkout cancelled. Refresh payment status before retrying."
+        } else {
+            "Razorpay checkout failed. Refresh payment status before retrying."
+        }
+        failure?.invoke(code, message)
+        success = null
+        failure = null
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Checkout.preload(applicationContext)
         enableEdgeToEdge()
         setContent {
             MaterialTheme(colorScheme = lightColorScheme()) {
@@ -31,7 +52,7 @@ class CustomerMainActivity : ComponentActivity(), RazorpayCheckoutHost, PaymentR
                     CustomerNavigationConfig(
                         applicationName = BuildConfig.APPLICATION_NAME,
                         apiBaseUrl = BuildConfig.API_BASE_URL,
-                        sandboxPaymentAllowed = BuildConfig.DEBUG,
+                        sandboxPaymentAllowed = BuildConfig.SANDBOX_PAYMENT_ALLOWED,
                     ),
                 )
             }

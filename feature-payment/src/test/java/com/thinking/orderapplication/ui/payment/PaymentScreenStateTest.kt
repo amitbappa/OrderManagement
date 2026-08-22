@@ -25,10 +25,10 @@ class PaymentScreenStateTest {
         assertFalse(isRunTestPaymentEnabled(selected.copy(payment = payment(PaymentStatus.SUCCESS))))
     }
 
-    @Test fun `payment statuses have explicit test labels`() {
-        assertEquals("Awaiting test payment", paymentStatusLabel(PaymentStatus.PENDING))
-        assertEquals("Test payment successful", paymentStatusLabel(PaymentStatus.SUCCESS))
-        assertEquals("Test payment failed", paymentStatusLabel(PaymentStatus.FAILED))
+    @Test fun `payment statuses use provider-neutral labels`() {
+        assertEquals("Awaiting payment", paymentStatusLabel(PaymentStatus.PENDING))
+        assertEquals("Payment successful", paymentStatusLabel(PaymentStatus.SUCCESS))
+        assertEquals("Payment failed", paymentStatusLabel(PaymentStatus.FAILED))
     }
 
     @Test fun `release build cannot access sandbox payment flow`() {

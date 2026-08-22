@@ -14,7 +14,13 @@ import androidx.compose.ui.platform.LocalContext
 import org.json.JSONObject
 
 @Composable
-fun PaymentRoute(onBack: () -> Unit, onSuccess: (Long) -> Unit, onOrderDetails: (Long) -> Unit, viewModel: PaymentViewModel = hiltViewModel()) {
+fun PaymentRoute(
+    onBack: () -> Unit,
+    onSuccess: (Long) -> Unit,
+    onOrderDetails: (Long) -> Unit,
+    sandboxPaymentAllowed: Boolean = false,
+    viewModel: PaymentViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(state.orderConfirmed) { if (state.orderConfirmed) state.payment?.orderId?.let(onSuccess) }
     val checkout = state.razorpayCheckout
@@ -24,29 +30,44 @@ fun PaymentRoute(onBack: () -> Unit, onSuccess: (Long) -> Unit, onOrderDetails: 
             host.launchRazorpay(JSONObject().apply { put("key", checkout.keyId); put("order_id", checkout.providerOrderId); put("amount", checkout.amountMinor); put("currency", checkout.currency); put("name", "FoodNest"); put("description", "Order ${checkout.paymentReference}"); put("retry", JSONObject().put("enabled", false)) }, viewModel::razorpaySuccess) { _, message -> viewModel.razorpayFailure(message) }
         }
     }
-    PaymentScreen(state, onBack, onOrderDetails, viewModel::select, viewModel::process, viewModel::refresh, viewModel::retry, viewModel::beginRazorpay, host != null)
+    PaymentScreen(
+        state, onBack, onOrderDetails, viewModel::select, viewModel::process,
+        viewModel::refresh, viewModel::retry, viewModel::beginRazorpay,
+        host != null, sandboxPaymentAllowed,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PaymentScreen(state: PaymentUiState, onBack: () -> Unit, onOrderDetails: (Long) -> Unit,
-    onSelect: (SandboxPaymentScenario) -> Unit, onProcess: () -> Unit, onRefresh: () -> Unit, onRetry: () -> Unit, onRazorpay: () -> Unit, razorpayAvailable: Boolean) {
-    Scaffold(topBar = { TopAppBar(title = { Text("Test Payment") }, navigationIcon = { TextButton(onClick = onBack) { Text("Back") } }) }) { pad ->
+    onSelect: (SandboxPaymentScenario) -> Unit, onProcess: () -> Unit, onRefresh: () -> Unit, onRetry: () -> Unit,
+    onRazorpay: () -> Unit, razorpayAvailable: Boolean, sandboxPaymentAllowed: Boolean) {
+    Scaffold(topBar = { TopAppBar(title = { Text("Payment") }, navigationIcon = { TextButton(onClick = onBack) { Text("Back") } }) }) { pad ->
         Column(
             Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState())
                 .navigationBarsPadding().padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Development sandbox only — this is not a real financial transaction.", color = MaterialTheme.colorScheme.error)
+            if (sandboxPaymentAllowed) {
+                Text("Development sandbox controls", color = MaterialTheme.colorScheme.error)
+            }
             if (state.isLoading && state.payment == null) { CircularProgressIndicator(); return@Column }
+            if (razorpayAvailable && state.payment?.status != PaymentStatus.SUCCESS) {
+                Button(
+                    onClick = onRazorpay,
+                    enabled = !state.isProcessing && !state.isVerifying && state.razorpayCheckout == null,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(if (state.isVerifying) "Verifying payment…" else "Pay securely with Razorpay")
+                }
+            }
             state.payment?.let { p ->
                 Text("Order: ${p.orderNumber} (#${p.orderId})", style = MaterialTheme.typography.titleLarge)
                 Text("Reference: ${p.paymentReference}")
                 Text("Amount: ${p.amount.toPlainString()} ${p.currency}", style = MaterialTheme.typography.headlineSmall)
                 Text("Method: ${p.method.name}")
                 Text(paymentStatusLabel(p.status), color = MaterialTheme.colorScheme.primary)
-                if (p.status == PaymentStatus.PENDING) {
-                    if (razorpayAvailable) Button(onClick = onRazorpay, enabled = !state.isProcessing && !state.isVerifying, modifier = Modifier.fillMaxWidth()) { Text(if (state.isVerifying) "Verifying payment…" else "Pay securely with Razorpay") }
+                if (p.status == PaymentStatus.PENDING && sandboxPaymentAllowed) {
                     ScenarioRow("Successful test payment", SandboxPaymentScenario.SANDBOX_SUCCESS, state, onSelect)
                     ScenarioRow("Failed test payment", SandboxPaymentScenario.SANDBOX_FAILURE, state, onSelect)
                     Button(
@@ -93,9 +114,9 @@ internal fun isRunTestPaymentEnabled(state: PaymentUiState): Boolean =
         !state.isProcessing && !state.isRefreshing
 
 internal fun paymentStatusLabel(status: PaymentStatus): String = when (status) {
-    PaymentStatus.PENDING -> "Awaiting test payment"
-    PaymentStatus.SUCCESS -> "Test payment successful"
-    PaymentStatus.FAILED -> "Test payment failed"
+    PaymentStatus.PENDING -> "Awaiting payment"
+    PaymentStatus.SUCCESS -> "Payment successful"
+    PaymentStatus.FAILED -> "Payment failed"
     PaymentStatus.REFUND_PENDING -> "Refund pending"
     PaymentStatus.REFUNDED -> "Refunded"
     PaymentStatus.REFUND_FAILED -> "Refund failed"
