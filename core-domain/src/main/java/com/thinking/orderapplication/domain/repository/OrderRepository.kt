@@ -7,10 +7,16 @@ import com.thinking.orderapplication.domain.model.OrderStatusHistoryEntry
 import com.thinking.orderapplication.domain.model.ShipmentTracking
 import com.thinking.orderapplication.domain.common.ApiResult
 import com.thinking.orderapplication.config.OrderChannel
+import java.math.BigDecimal
 
 interface OrderRepository {
     suspend fun preview(channel: OrderChannel, addressId: Long, deliveryInstructions: String? = null): ApiResult<CheckoutPreview>
-    suspend fun checkout(channel: OrderChannel, addressId: Long, deliveryInstructions: String? = null): ApiResult<Order>
+    suspend fun checkout(
+        channel: OrderChannel,
+        addressId: Long,
+        deliveryInstructions: String? = null,
+        expectedPayableAmount: BigDecimal? = null,
+    ): ApiResult<Order>
     suspend fun getMyOrders(channel: OrderChannel?, page: Int, size: Int): ApiResult<OrderPage>
     suspend fun getOrderDetails(orderId: Long, channel: OrderChannel? = null): ApiResult<Order>
     suspend fun getOrderHistory(orderId: Long, channel: OrderChannel? = null): ApiResult<List<OrderStatusHistoryEntry>>

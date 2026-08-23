@@ -21,8 +21,13 @@ class OrderRepositoryImpl @Inject constructor(
         transform = { it.toDomain() }, defaultMessage = ::checkoutDefaultMessage,
     )
 
-    override suspend fun checkout(channel: OrderChannel, addressId: Long, deliveryInstructions: String?) = execute(
-        request = { orderApi.checkout(channel.backendValue, CheckoutRequestDto(addressId, deliveryInstructions.normalized())) },
+    override suspend fun checkout(
+        channel: OrderChannel,
+        addressId: Long,
+        deliveryInstructions: String?,
+        expectedPayableAmount: java.math.BigDecimal?,
+    ) = execute(
+        request = { orderApi.checkout(channel.backendValue, CheckoutRequestDto(addressId, deliveryInstructions.normalized(), expectedPayableAmount)) },
         transform = { dto -> dto.toDomain().requireChannel(channel) },
         defaultMessage = ::checkoutDefaultMessage,
     )

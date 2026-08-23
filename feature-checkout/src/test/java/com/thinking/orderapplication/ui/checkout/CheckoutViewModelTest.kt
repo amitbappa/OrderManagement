@@ -107,7 +107,7 @@ class CheckoutViewModelTest {
         viewModel.placeOrder()
 
         assertEquals("Your cart is empty.", viewModel.uiState.value.submissionError)
-        coVerify(exactly = 0) { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, any()) }
+        coVerify(exactly = 0) { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, any(), any(), any()) }
     }
 
     @Test
@@ -126,7 +126,7 @@ class CheckoutViewModelTest {
             viewModel.uiState.value.submissionError,
         )
         assertNull(viewModel.uiState.value.createdOrder)
-        coVerify(exactly = 0) { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, any()) }
+        coVerify(exactly = 0) { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, any(), any(), any()) }
     }
 
     @Test
@@ -136,7 +136,7 @@ class CheckoutViewModelTest {
             ApiResult.Success(emptyCart()),
         )
         val releaseCheckout = CompletableDeferred<Unit>()
-        coEvery { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3) } coAnswers {
+        coEvery { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3, any(), any()) } coAnswers {
             releaseCheckout.await()
             ApiResult.Success(order())
         }
@@ -148,7 +148,7 @@ class CheckoutViewModelTest {
         runCurrent()
 
         assertTrue(viewModel.uiState.value.isPlacingOrder)
-        coVerify(exactly = 1) { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3) }
+        coVerify(exactly = 1) { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3, any(), any()) }
         releaseCheckout.complete(Unit)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
     }
@@ -159,7 +159,7 @@ class CheckoutViewModelTest {
             ApiResult.Success(cart()),
             ApiResult.Success(emptyCart()),
         )
-        coEvery { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3) } returns ApiResult.Success(order())
+        coEvery { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3, any(), any()) } returns ApiResult.Success(order())
         val viewModel = createViewModel()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
@@ -169,6 +169,14 @@ class CheckoutViewModelTest {
         assertEquals(order(), viewModel.uiState.value.createdOrder)
         assertTrue(viewModel.uiState.value.cart?.items?.isEmpty() == true)
         assertFalse(viewModel.uiState.value.isPlacingOrder)
+        coVerify(exactly = 1) {
+            orderRepository.checkout(
+                com.thinking.orderapplication.config.OrderChannel.MARKET,
+                3,
+                null,
+                BigDecimal("40.00"),
+            )
+        }
         coVerify(exactly = 2) { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) }
     }
 
@@ -185,7 +193,7 @@ class CheckoutViewModelTest {
             ApiResult.Success(emptyCart()),
         )
         coEvery { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.FOOD, any(), any()) } returns ApiResult.Success(preview())
-        coEvery { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.FOOD, 3) } returns ApiResult.Success(order())
+        coEvery { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.FOOD, 3, any(), any()) } returns ApiResult.Success(order())
 
         val viewModel = CheckoutViewModel(
             cartRepository,
@@ -200,8 +208,8 @@ class CheckoutViewModelTest {
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
         coVerify(atLeast = 1) { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.FOOD, 3, "") }
-        coVerify(exactly = 1) { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.FOOD, 3) }
-        coVerify(exactly = 0) { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, any()) }
+        coVerify(exactly = 1) { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.FOOD, 3, any(), any()) }
+        coVerify(exactly = 0) { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, any(), any(), any()) }
     }
 
     @Test
@@ -211,7 +219,7 @@ class CheckoutViewModelTest {
             ApiResult.Success(cart()),
             ApiResult.Success(updatedCart),
         )
-        coEvery { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3) } returns
+        coEvery { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3, any(), any()) } returns
             ApiResult.Error("Not enough stock for Keyboard", 409)
         val viewModel = createViewModel()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
@@ -225,12 +233,19 @@ class CheckoutViewModelTest {
             viewModel.uiState.value.submissionError,
         )
         assertNull(viewModel.uiState.value.createdOrder)
+        coVerify(atLeast = 2) {
+            orderRepository.preview(
+                com.thinking.orderapplication.config.OrderChannel.MARKET,
+                3,
+                "",
+            )
+        }
     }
 
     @Test
     fun `network checkout error keeps reviewed cart`() = runTest {
         coEvery { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(cart())
-        coEvery { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3) } returns
+        coEvery { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3, any(), any()) } returns
             ApiResult.Error("Unable to reach the server.", null)
         val viewModel = createViewModel()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
@@ -251,7 +266,7 @@ class CheckoutViewModelTest {
             ApiResult.Success(cart()),
             ApiResult.Success(refreshedCart),
         )
-        coEvery { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3) } returns
+        coEvery { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3, any(), any()) } returns
             ApiResult.Error("Store is not accepting orders", 400)
         val viewModel = createViewModel()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
