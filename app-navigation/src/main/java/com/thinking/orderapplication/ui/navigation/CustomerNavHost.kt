@@ -40,6 +40,7 @@ import com.thinking.orderapplication.ui.wishlist.WishlistButtonRoute
 import com.thinking.orderapplication.ui.wishlist.WishlistRoute
 import com.thinking.orderapplication.ui.order.history.OrderHistoryViewModel
 import com.thinking.orderapplication.ui.wishlist.WishlistViewModel
+import com.thinking.orderapplication.ui.payment.PaymentRoute
 
 @Composable
 fun CustomerNavHost(
@@ -145,7 +146,7 @@ fun CustomerNavHost(
         composable(CustomerRoute.CHECKOUT, channelArguments()) { entry ->
             val channel = entry.requireChannel()
             if (!entry.channelMatches(activeChannel, navController)) return@composable
-            CheckoutRoute(navController::popBackStack, { navController.navigate(CustomerRoute.orderDetails(channel, it)) }, { navController.navigate(CustomerRoute.ADDRESSES) })
+            CheckoutRoute(navController::popBackStack, { navController.navigate(CustomerRoute.payment(channel, it)) }, { navController.navigate(CustomerRoute.ADDRESSES) })
         }
         composable(CustomerRoute.WISHLIST, channelArguments()) { entry ->
             val channel = entry.requireChannel()
@@ -185,10 +186,25 @@ fun CustomerNavHost(
             )
         }
         composable(CustomerRoute.ORDER_DETAILS, channelArguments() + navArgument(CustomerRoute.ORDER_ID) { type = NavType.LongType }) { entry ->
+            val channel = entry.requireChannel()
             OrderDetailsRoute(
                 onBack = navController::popBackStack,
-                showResumePayment = false,
-                onResumePayment = {},
+                showResumePayment = true,
+                onResumePayment = { navController.navigate(CustomerRoute.payment(channel, it)) },
+            )
+        }
+        composable(CustomerRoute.PAYMENT, channelArguments() + navArgument(CustomerRoute.ORDER_ID) { type = NavType.LongType }) { entry ->
+            val channel = entry.requireChannel()
+            PaymentRoute(
+                onBack = navController::popBackStack,
+                onOrderDetails = { navController.navigate(CustomerRoute.orderDetails(channel, it)) },
+                onSuccess = { orderId ->
+                    navController.navigate(CustomerRoute.orderDetails(channel, orderId)) {
+                        popUpTo(CustomerRoute.orderDetails(channel, orderId)) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
+                sandboxPaymentAllowed = config.sandboxPaymentAllowed,
             )
         }
         composable(CustomerRoute.PROFILE) {
@@ -224,6 +240,7 @@ internal object CustomerRoute {
     const val WISHLIST = "customer/wishlist/{$ORDER_CHANNEL_ROUTE_ARGUMENT}"
     const val ORDERS = "customer/orders/{$ORDER_CHANNEL_ROUTE_ARGUMENT}"
     const val ORDER_DETAILS = "customer/order/{$ORDER_CHANNEL_ROUTE_ARGUMENT}/{$ORDER_ID}"
+    const val PAYMENT = "customer/payment/{$ORDER_CHANNEL_ROUTE_ARGUMENT}/{$ORDER_ID}"
     const val PROFILE = "customer/profile"; const val ADDRESSES = "customer/addresses"; const val ADDRESS_EDITOR = "customer/address-editor?$ADDRESS_ID={$ADDRESS_ID}"
     const val ACCOUNT_ORDERS = "customer/account/orders?unifiedAccountExperience=true"
     const val ACCOUNT_WISHLIST = "customer/account/wishlist?unifiedAccountExperience=true"
@@ -236,6 +253,7 @@ internal object CustomerRoute {
     fun wishlist(c: OrderChannel) = "customer/wishlist/${c.name}"
     fun orders(c: OrderChannel) = "customer/orders/${c.name}"
     fun orderDetails(c: OrderChannel, id: Long) = "customer/order/${c.name}/$id"
+    fun payment(c: OrderChannel, id: Long) = "customer/payment/${c.name}/$id"
     fun addressEditor(id: Long = -1) = "customer/address-editor?$ADDRESS_ID=$id"
 }
 

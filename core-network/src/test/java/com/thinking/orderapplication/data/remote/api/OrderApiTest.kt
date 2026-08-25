@@ -38,12 +38,18 @@ class OrderApiTest {
                     .setBody(ORDER_JSON),
             )
 
-            val response = api.checkout("FOOD", CheckoutRequestDto(3))
+            val response = api.checkout(
+                "FOOD",
+                CheckoutRequestDto(3, expectedPayableAmount = java.math.BigDecimal("40.00")),
+            )
             val request = server.takeRequest()
 
             assertEquals("POST", request.method)
             assertEquals("/api/cart/checkout?channel=FOOD", request.path)
-            assertEquals("{\"addressId\":3}", request.body.readUtf8())
+            assertEquals(
+                "{\"addressId\":3,\"expectedPayableAmount\":40.00}",
+                request.body.readUtf8(),
+            )
             assertEquals("ORD-123", response.body()?.orderNumber)
         }
 

@@ -47,7 +47,14 @@ class PaymentViewModel @Inject constructor(
         _state.update { it.copy(isInitializing = true) }
         when (val result = payments.initialize(orderId)) {
             is ApiResult.Success -> accept(result.data)
-            is ApiResult.Error -> _state.update { it.copy(isLoading = false, isRefreshing = false, isInitializing = false, errorMessage = result.message) }
+            is ApiResult.Error -> _state.update {
+                it.copy(
+                    isLoading = false,
+                    isRefreshing = false,
+                    isInitializing = false,
+                    errorMessage = if (result.statusCode == 404) null else result.message,
+                )
+            }
         }
     }
 
@@ -63,6 +70,30 @@ class PaymentViewModel @Inject constructor(
             }
         }
     }
+
+    fun beginRazorpay() {
+        if (_state.value.isProcessing || _state.value.razorpayCheckout != null) return
+        viewModelScope.launch {
+            _state.update { it.copy(isProcessing = true, errorMessage = null) }
+            when (val result = payments.initializeRazorpay(orderId)) {
+                is ApiResult.Success -> _state.update { it.copy(isProcessing = false, razorpayCheckout = result.data) }
+                is ApiResult.Error -> _state.update { it.copy(isProcessing = false, errorMessage = result.message) }
+            }
+        }
+    }
+
+    fun razorpaySuccess(paymentId: String, providerOrderId: String, signature: String) {
+        if (_state.value.isVerifying) return
+        viewModelScope.launch {
+            _state.update { it.copy(isVerifying = true, errorMessage = null) }
+            when (val result = payments.verifyRazorpay(orderId, paymentId, providerOrderId, signature)) {
+                is ApiResult.Success -> refreshAuthoritative()
+                is ApiResult.Error -> _state.update { it.copy(isVerifying = false, razorpayCheckout = null, errorMessage = result.message) }
+            }
+        }
+    }
+
+    fun razorpayFailure(message: String) { _state.update { it.copy(isProcessing = false, isVerifying = false, razorpayCheckout = null, errorMessage = message) } }
 
     fun refresh() { if (!_state.value.isProcessing) viewModelScope.launch { refreshAuthoritative() } }
 

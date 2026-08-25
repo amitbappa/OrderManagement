@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.thinking.orderapplication.domain.model.Order
+import com.thinking.orderapplication.domain.model.StoreFulfillmentStatus
 import com.thinking.orderapplication.ui.common.ErrorContent
 import com.thinking.orderapplication.ui.order.formatOrderDate
 import com.thinking.orderapplication.ui.order.formatOrderStatus
@@ -159,8 +160,10 @@ private fun OrderContent(
             Text(listOfNotNull(address.fullName, address.addressLine1, address.addressLine2, address.city, address.state, address.postalCode, address.country).joinToString(", "))
             address.phone?.let { Text(it) }
         }
-        if (order.mappedStatus == com.thinking.orderapplication.domain.model.OrderStatus.CREATED ||
-            order.mappedStatus == com.thinking.orderapplication.domain.model.OrderStatus.CONFIRMED) {
+        if ((order.mappedStatus == com.thinking.orderapplication.domain.model.OrderStatus.CREATED ||
+            order.mappedStatus == com.thinking.orderapplication.domain.model.OrderStatus.CONFIRMED) &&
+            (order.storeFulfillmentStatus == StoreFulfillmentStatus.LEGACY_UNTRACKED ||
+                order.storeFulfillmentStatus == StoreFulfillmentStatus.PENDING_ACCEPTANCE)) {
             Button(
                 onClick = onCancel,
                 enabled = !state.isCancelling,
@@ -194,7 +197,7 @@ private fun OrderContent(
         state.operationMessage?.let { ErrorContent(it, Modifier.padding(top = 12.dp)) }
         if (showResumePayment && order.status == "CREATED") {
             Button(onClick = { onResumePayment(order.id) }, modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) {
-                Text("Resume Test Payment")
+                Text("Resume payment")
             }
         }
     }

@@ -1,5 +1,7 @@
 package com.thinking.orderapplication.data.remote.dto
 
+import java.math.BigDecimal
+
 data class AddressRequestDto(
     val fullName: String,
     val phone: String,
@@ -32,4 +34,5 @@ data class AddressResponseDto(
 data class CheckoutRequestDto(
     val addressId: Long,
     val deliveryInstructions: String? = null,
+    val expectedPayableAmount: BigDecimal? = null,
 )

@@ -128,6 +128,7 @@ class CheckoutViewModel @Inject constructor(
                 channel,
                 addressId,
                 state.deliveryInstructions.trim().takeIf(String::isNotEmpty),
+                state.preview?.priceBreakdown?.payableAmount,
             )) {
                 is ApiResult.Success -> {
                     val refreshedCart = when (val cartResult = cartRepository.getCart(channel)) {
@@ -158,6 +159,7 @@ class CheckoutViewModel @Inject constructor(
                             submissionError = result.message,
                         )
                     }
+                    if (result.statusCode in setOf(400, 404, 409)) loadPreview()
                 }
             }
         }
