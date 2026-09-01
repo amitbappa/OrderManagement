@@ -47,16 +47,16 @@ fi
 pass 'E — Core dependency direction is inward-only'
 
 # Guard F: only application targets may decide whether payment sandbox UI is allowed.
-mapfile -t debug_uses < <(rg -l 'BuildConfig\.DEBUG' --glob '*.kt' --glob '!**/build/**' . || true)
+mapfile -t debug_uses < <(rg -l 'BuildConfig\.SANDBOX_PAYMENT_ALLOWED' --glob '*.kt' --glob '!**/build/**' . || true)
 for file in "${debug_uses[@]}"; do
     case "$file" in
         ./app-food/src/main/java/com/thinking/foodorder/FoodMainActivity.kt|\
         ./app-market/src/main/java/com/thinking/marketorder/MarketMainActivity.kt) ;;
         ./app-customer/src/main/java/com/thinking/customerorder/dev/CustomerMainActivity.kt) ;;
-        *) fail "BuildConfig.DEBUG is not application-bootstrap-owned: $file" ;;
+        *) fail "BuildConfig.SANDBOX_PAYMENT_ALLOWED is not application-bootstrap-owned: $file" ;;
     esac
 done
-[[ ${#debug_uses[@]} -eq 3 ]] || fail 'Expected exactly Food, Market, and Customer BuildConfig.DEBUG authorization sites'
+[[ ${#debug_uses[@]} -eq 3 ]] || fail 'Expected exactly Food, Market, and Customer BuildConfig.SANDBOX_PAYMENT_ALLOWED authorization sites'
 pass 'F — Payment sandbox permission is application-owned'
 
 # Guard G: reusable code must receive API configuration through @ApiBaseUrl.
