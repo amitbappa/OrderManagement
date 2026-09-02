@@ -7,6 +7,7 @@ import com.thinking.orderapplication.domain.model.OrderStatusHistoryEntry
 import com.thinking.orderapplication.domain.model.ShipmentTracking
 import com.thinking.orderapplication.domain.common.ApiResult
 import com.thinking.orderapplication.config.OrderChannel
+import com.thinking.orderapplication.domain.model.PaymentMethod
 import java.math.BigDecimal
 
 interface OrderRepository {
@@ -16,6 +17,7 @@ interface OrderRepository {
         addressId: Long,
         deliveryInstructions: String? = null,
         expectedPayableAmount: BigDecimal? = null,
+        paymentMethod: PaymentMethod = PaymentMethod.RAZORPAY,
     ): ApiResult<Order>
     suspend fun getMyOrders(channel: OrderChannel?, page: Int, size: Int): ApiResult<OrderPage>
     suspend fun getOrderDetails(orderId: Long, channel: OrderChannel? = null): ApiResult<Order>

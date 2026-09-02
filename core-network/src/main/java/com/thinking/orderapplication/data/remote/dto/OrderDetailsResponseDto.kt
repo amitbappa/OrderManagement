@@ -25,4 +25,7 @@ data class OrderDetailsResponseDto(
     val deliveryInstructions: String? = null,
     val estimatedPreparationMinutes: Int? = null,
     val storeFulfillmentStatus: String? = null,
+    val currency: String? = null,
+    val paymentMethod: String? = null,
+    val paymentStatus: String? = null,
 )

@@ -15,6 +15,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.thinking.orderapplication.ui.common.formatPrice
+import com.thinking.orderapplication.ui.common.paymentMethodLabel
+import com.thinking.orderapplication.ui.common.paymentStatusLabel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
@@ -40,6 +43,10 @@ fun OrderConfirmationRoute(
         )
         Text("Order ID: ${order.id}", modifier = Modifier.padding(top = 8.dp))
         Text("Status: ${order.status}", modifier = Modifier.padding(top = 6.dp))
+        order.paymentMethod?.let {
+            Text("Payment: ${paymentMethodLabel(it)}", modifier = Modifier.padding(top = 6.dp))
+            Text(paymentStatusLabel(it, order.paymentStatus, order.mappedStatus))
+        }
         order.storeName?.let { Text("Store: $it", modifier = Modifier.padding(top = 6.dp)) }
         Text(
             if (order.orderChannel == com.thinking.orderapplication.config.OrderChannel.FOOD) "Food order" else "Market order",
@@ -58,7 +65,7 @@ fun OrderConfirmationRoute(
         }
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
         Text(
-            text = "Payable amount: ${(order.priceBreakdown?.payableAmount ?: order.totalAmount).toPlainString()}",
+            text = "Payable amount: ${(order.priceBreakdown?.payableAmount ?: order.totalAmount).formatPrice(order.currency)}",
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.primary,
         )

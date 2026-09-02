@@ -31,6 +31,9 @@ import com.thinking.orderapplication.ui.order.formatOrderDate
 import com.thinking.orderapplication.ui.order.formatOrderStatus
 import com.thinking.orderapplication.ui.order.customerFulfillmentLabel
 import com.thinking.orderapplication.ui.order.storeFulfillmentSteps
+import com.thinking.orderapplication.ui.common.paymentMethodLabel
+import com.thinking.orderapplication.ui.common.paymentStatusLabel
+import com.thinking.orderapplication.ui.common.formatPrice
 
 @Composable
 fun OrderDetailsRoute(
@@ -191,11 +194,13 @@ private fun OrderContent(
         state.payment?.let { payment ->
             HorizontalDivider(Modifier.padding(vertical = 20.dp))
             Text("Payment", style = MaterialTheme.typography.titleLarge)
-            Text("Status: ${payment.status.name}")
-            Text("Amount: ${payment.amount.toPlainString()} ${payment.currency}")
+            Text("Method: ${paymentMethodLabel(payment.method)}")
+            Text("Status: ${paymentStatusLabel(payment, order.mappedStatus)}")
+            Text("Amount: ${payment.amount.formatPrice(payment.currency)}")
         }
         state.operationMessage?.let { ErrorContent(it, Modifier.padding(top = 12.dp)) }
-        if (showResumePayment && order.status == "CREATED") {
+        if (showResumePayment && order.status == "CREATED" &&
+            order.paymentMethod != com.thinking.orderapplication.domain.model.PaymentMethod.CASH_ON_DELIVERY) {
             Button(onClick = { onResumePayment(order.id) }, modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) {
                 Text("Resume payment")
             }

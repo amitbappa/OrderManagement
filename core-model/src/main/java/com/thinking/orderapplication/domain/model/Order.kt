@@ -48,6 +48,9 @@ data class Order(
     val deliveryInstructions: String? = null,
     val estimatedPreparationMinutes: Int? = null,
     val storeFulfillmentStatus: StoreFulfillmentStatus = StoreFulfillmentStatus.LEGACY_UNTRACKED,
+    val currency: String = "INR",
+    val paymentMethod: PaymentMethod? = null,
+    val paymentStatus: PaymentStatus? = null,
 )
 
 data class OrderItem(
@@ -80,6 +83,9 @@ data class OrderSummary(
     val storeName: String? = null,
     val payableAmount: BigDecimal = totalAmount,
     val storeFulfillmentStatus: StoreFulfillmentStatus = StoreFulfillmentStatus.LEGACY_UNTRACKED,
+    val currency: String = "INR",
+    val paymentMethod: PaymentMethod? = null,
+    val paymentStatus: PaymentStatus? = null,
 )
 
 data class OrderPage(

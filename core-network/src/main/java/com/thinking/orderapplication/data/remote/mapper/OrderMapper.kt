@@ -8,6 +8,9 @@ import java.math.BigDecimal
 private inline fun <reified T : Enum<T>> enumOrUnknown(raw: String?, unknown: T): T =
     enumValues<T>().firstOrNull { it.name == raw } ?: unknown
 
+private inline fun <reified T : Enum<T>> enumOrNull(raw: String?): T? =
+    enumValues<T>().firstOrNull { it.name == raw }
+
 private fun fields(
     status: String,
     totalAmount: BigDecimal,
@@ -33,6 +36,7 @@ fun OrderResponseDto.toDomain(): Order = Order(
     shippingAddress?.toDomain(),
     fields(status, totalAmount, itemTotal, optionTotal, deliveryFee, handlingFee, tax, discount, payableAmount),
     deliveryInstructions, estimatedPreparationMinutes, StoreFulfillmentStatus.fromBackendValue(storeFulfillmentStatus),
+    currency?.takeIf(String::isNotBlank) ?: "INR", enumOrNull<PaymentMethod>(paymentMethod), enumOrNull<PaymentStatus>(paymentStatus),
 )
 
 private fun OrderItemResponseDto.toDomain(): OrderItem = OrderItem(
@@ -51,6 +55,7 @@ fun OrderDetailsResponseDto.toDomain(): Order = Order(
     shippingAddress?.toDomain(),
     fields(status, totalAmount, itemTotal, optionTotal, deliveryFee, handlingFee, tax, discount, payableAmount),
     deliveryInstructions, estimatedPreparationMinutes, StoreFulfillmentStatus.fromBackendValue(storeFulfillmentStatus),
+    currency?.takeIf(String::isNotBlank) ?: "INR", enumOrNull<PaymentMethod>(paymentMethod), enumOrNull<PaymentStatus>(paymentStatus),
 )
 
 fun OrderSummaryResponseDto.toDomain(): OrderSummary = OrderSummary(
@@ -58,6 +63,7 @@ fun OrderSummaryResponseDto.toDomain(): OrderSummary = OrderSummary(
     enumOrUnknown(status, OrderStatus.UNKNOWN), OrderChannel.fromBackendValue(orderChannel), orderChannel,
     enumOrUnknown(orderType, OrderType.UNKNOWN), storeName, payableAmount ?: totalAmount,
     StoreFulfillmentStatus.fromBackendValue(storeFulfillmentStatus),
+    currency?.takeIf(String::isNotBlank) ?: "INR", enumOrNull<PaymentMethod>(paymentMethod), enumOrNull<PaymentStatus>(paymentStatus),
 )
 
 fun OrderPageResponseDto.toDomain(): OrderPage = OrderPage(

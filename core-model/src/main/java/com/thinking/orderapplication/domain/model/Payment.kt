@@ -2,7 +2,7 @@ package com.thinking.orderapplication.domain.model
 
 import java.math.BigDecimal
 
-enum class PaymentMethod { SANDBOX, RAZORPAY }
+enum class PaymentMethod { SANDBOX, RAZORPAY, CASH_ON_DELIVERY }
 enum class PaymentStatus { PENDING, SUCCESS, FAILED, REFUND_PENDING, REFUNDED, REFUND_FAILED }
 enum class SandboxPaymentScenario { SANDBOX_SUCCESS, SANDBOX_FAILURE, SANDBOX_PENDING }
 

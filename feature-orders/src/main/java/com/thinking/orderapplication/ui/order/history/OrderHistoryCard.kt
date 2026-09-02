@@ -14,6 +14,9 @@ import com.thinking.orderapplication.domain.model.OrderSummary
 import com.thinking.orderapplication.ui.order.formatOrderDate
 import com.thinking.orderapplication.ui.order.formatOrderStatus
 import com.thinking.orderapplication.ui.order.customerFulfillmentLabel
+import com.thinking.orderapplication.ui.common.paymentMethodLabel
+import com.thinking.orderapplication.ui.common.paymentStatusLabel
+import com.thinking.orderapplication.ui.common.formatPrice
 
 @Composable
 fun OrderHistoryCard(
@@ -44,8 +47,12 @@ fun OrderHistoryCard(
             customerFulfillmentLabel(order.storeFulfillmentStatus, order.mappedStatus)?.let {
                 Text("Store progress: $it", modifier = Modifier.padding(top = 6.dp))
             }
+            order.paymentMethod?.let {
+                Text("Payment: ${paymentMethodLabel(it)}", modifier = Modifier.padding(top = 6.dp))
+                Text(paymentStatusLabel(it, order.paymentStatus, order.mappedStatus))
+            }
             Text(
-                text = "Payable: ${order.payableAmount.toPlainString()}",
+                text = "Payable: ${order.payableAmount.formatPrice(order.currency)}",
                 style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier.padding(top = 8.dp),
             )

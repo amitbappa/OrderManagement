@@ -35,4 +35,5 @@ data class CheckoutRequestDto(
     val addressId: Long,
     val deliveryInstructions: String? = null,
     val expectedPayableAmount: BigDecimal? = null,
+    val paymentMethod: String? = null,
 )

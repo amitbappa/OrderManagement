@@ -4,6 +4,7 @@ import androidx.navigation.NavType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
+import com.thinking.orderapplication.domain.model.PaymentMethod
 
 class AppRouteTest {
     @Test fun `store category and product navigation use stable IDs`() {
@@ -12,9 +13,10 @@ class AppRouteTest {
         assertEquals("products/11?initialVariantId=12", AppRoute.productDetails(11, 12))
     }
 
-    @Test fun `provider payment route is available independently of sandbox controls`() {
-        assertEquals("test-payment/30", checkoutSuccessDestination(30, sandboxPaymentAllowed = true))
-        assertEquals("test-payment/30", checkoutSuccessDestination(30, sandboxPaymentAllowed = false))
+    @Test fun `online checkout opens provider and COD bypasses provider checkout`() {
+        assertEquals("test-payment/30", checkoutSuccessDestination(30, PaymentMethod.RAZORPAY))
+        assertEquals("test-payment/30", checkoutSuccessDestination(30, PaymentMethod.SANDBOX))
+        assertEquals(AppRoute.ORDER_CONFIRMATION, checkoutSuccessDestination(30, PaymentMethod.CASH_ON_DELIVERY))
     }
 
     @Test fun `cross feature callbacks resolve through root owned destinations`() {

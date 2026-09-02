@@ -23,6 +23,7 @@ import com.thinking.orderapplication.ui.cart.CartRoute
 import com.thinking.orderapplication.ui.checkout.CheckoutRoute
 import com.thinking.orderapplication.ui.checkout.CheckoutViewModel
 import com.thinking.orderapplication.ui.checkout.OrderConfirmationRoute
+import com.thinking.orderapplication.domain.model.PaymentMethod
 import com.thinking.orderapplication.ui.order.details.OrderDetailsRoute
 import com.thinking.orderapplication.ui.order.history.OrderHistoryRoute
 import com.thinking.orderapplication.ui.product.details.ProductDetailsRoute
@@ -165,8 +166,8 @@ fun AppNavHost(
         composable(AppRoute.CHECKOUT) {
             CheckoutRoute(
                 onBack = navController::popBackStack,
-                onOrderCreated = { orderId ->
-                    navController.navigate(checkoutSuccessDestination(orderId, config.sandboxPaymentAllowed)) {
+                onOrderCreated = { orderId, paymentMethod ->
+                    navController.navigate(checkoutSuccessDestination(orderId, paymentMethod)) {
                         launchSingleTop = true
                     }
                 },
@@ -286,8 +287,12 @@ data class AppNavigationConfig(
     val sandboxPaymentAllowed: Boolean,
 )
 
-internal fun checkoutSuccessDestination(orderId: Long, sandboxPaymentAllowed: Boolean): String =
-    AppRoute.payment(orderId)
+internal fun checkoutSuccessDestination(orderId: Long, paymentMethod: PaymentMethod): String =
+    if (paymentMethod == PaymentMethod.CASH_ON_DELIVERY) {
+        AppRoute.ORDER_CONFIRMATION
+    } else {
+        AppRoute.payment(orderId)
+    }
 
 internal fun SessionState.rootDestination(): String = when (this) {
     SessionState.SignedIn -> AppRoute.STORES
