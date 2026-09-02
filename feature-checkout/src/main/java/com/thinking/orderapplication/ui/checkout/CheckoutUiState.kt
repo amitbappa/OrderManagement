@@ -4,6 +4,7 @@ import com.thinking.orderapplication.domain.model.Cart
 import com.thinking.orderapplication.domain.model.Order
 import com.thinking.orderapplication.domain.model.Address
 import com.thinking.orderapplication.domain.model.CheckoutPreview
+import com.thinking.orderapplication.domain.model.PaymentMethod
 
 data class CheckoutUiState(
     val isLoading: Boolean = true,
@@ -19,4 +20,5 @@ data class CheckoutUiState(
     val preview: CheckoutPreview? = null,
     val isPreviewLoading: Boolean = false,
     val previewError: String? = null,
+    val selectedPaymentMethod: PaymentMethod = PaymentMethod.RAZORPAY,
 )

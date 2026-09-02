@@ -20,6 +20,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.channel.ORDER_CHANNEL_ROUTE_ARGUMENT
+import com.thinking.orderapplication.domain.model.PaymentMethod
 import com.thinking.orderapplication.ui.address.AddressEditorRoute
 import com.thinking.orderapplication.ui.address.AddressEditorViewModel
 import com.thinking.orderapplication.ui.address.AddressManagementRoute
@@ -146,7 +147,18 @@ fun CustomerNavHost(
         composable(CustomerRoute.CHECKOUT, channelArguments()) { entry ->
             val channel = entry.requireChannel()
             if (!entry.channelMatches(activeChannel, navController)) return@composable
-            CheckoutRoute(navController::popBackStack, { navController.navigate(CustomerRoute.payment(channel, it)) }, { navController.navigate(CustomerRoute.ADDRESSES) })
+            CheckoutRoute(
+                navController::popBackStack,
+                { orderId, paymentMethod ->
+                    val destination = if (paymentMethod == PaymentMethod.CASH_ON_DELIVERY) {
+                        CustomerRoute.orderDetails(channel, orderId)
+                    } else {
+                        CustomerRoute.payment(channel, orderId)
+                    }
+                    navController.navigate(destination)
+                },
+                { navController.navigate(CustomerRoute.ADDRESSES) },
+            )
         }
         composable(CustomerRoute.WISHLIST, channelArguments()) { entry ->
             val channel = entry.requireChannel()

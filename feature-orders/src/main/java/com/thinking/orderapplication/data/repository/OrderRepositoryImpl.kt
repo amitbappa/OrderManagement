@@ -26,8 +26,19 @@ class OrderRepositoryImpl @Inject constructor(
         addressId: Long,
         deliveryInstructions: String?,
         expectedPayableAmount: java.math.BigDecimal?,
+        paymentMethod: PaymentMethod,
     ) = execute(
-        request = { orderApi.checkout(channel.backendValue, CheckoutRequestDto(addressId, deliveryInstructions.normalized(), expectedPayableAmount)) },
+        request = {
+            orderApi.checkout(
+                channel.backendValue,
+                CheckoutRequestDto(
+                    addressId = addressId,
+                    deliveryInstructions = deliveryInstructions.normalized(),
+                    expectedPayableAmount = expectedPayableAmount,
+                    paymentMethod = paymentMethod.name,
+                ),
+            )
+        },
         transform = { dto -> dto.toDomain().requireChannel(channel) },
         defaultMessage = ::checkoutDefaultMessage,
     )

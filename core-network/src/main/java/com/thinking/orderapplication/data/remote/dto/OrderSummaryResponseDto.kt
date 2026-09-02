@@ -16,4 +16,7 @@ data class OrderSummaryResponseDto(
     val payableAmount: BigDecimal? = null,
     val estimatedPreparationMinutes: Int? = null,
     val storeFulfillmentStatus: String? = null,
+    val currency: String? = null,
+    val paymentMethod: String? = null,
+    val paymentStatus: String? = null,
 )

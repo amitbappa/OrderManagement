@@ -14,6 +14,7 @@ import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.math.BigDecimal
 import com.thinking.orderapplication.config.OrderChannel
+import com.thinking.orderapplication.domain.model.PaymentMethod
 
 class OrderRepositoryImplTest {
     private lateinit var server: MockWebServer
@@ -43,6 +44,27 @@ class OrderRepositoryImplTest {
             assertEquals("ORD-123", result.data.orderNumber)
             assertEquals(BigDecimal("40.00"), result.data.totalAmount)
             assertEquals("/api/cart/checkout?channel=MARKET", server.takeRequest().path)
+        }
+
+    @Test
+    fun `cash on delivery checkout serializes method and maps truthful state`() =
+        kotlinx.coroutines.test.runTest {
+            server.enqueue(jsonResponse(ORDER_JSON.replace(
+                "\"items\": [{",
+                "\"currency\":\"INR\",\"paymentMethod\":\"CASH_ON_DELIVERY\",\"paymentStatus\":\"PENDING\",\"items\": [{",
+            )))
+
+            val result = repository.checkout(
+                OrderChannel.MARKET,
+                3,
+                expectedPayableAmount = BigDecimal("40.00"),
+                paymentMethod = PaymentMethod.CASH_ON_DELIVERY,
+            ) as ApiResult.Success
+            val request = server.takeRequest()
+
+            assertEquals(PaymentMethod.CASH_ON_DELIVERY, result.data.paymentMethod)
+            assertEquals(com.thinking.orderapplication.domain.model.PaymentStatus.PENDING, result.data.paymentStatus)
+            assertEquals(true, request.body.readUtf8().contains("\"paymentMethod\":\"CASH_ON_DELIVERY\""))
         }
 
     @Test

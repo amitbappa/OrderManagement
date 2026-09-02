@@ -29,6 +29,7 @@ import java.math.BigDecimal
 import com.thinking.orderapplication.domain.model.CheckoutPreview
 import com.thinking.orderapplication.domain.model.OrderPriceBreakdown
 import com.thinking.orderapplication.domain.model.StoreType
+import com.thinking.orderapplication.domain.model.PaymentMethod
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CheckoutViewModelTest {
@@ -181,6 +182,43 @@ class CheckoutViewModelTest {
     }
 
     @Test
+    fun `cash on delivery selection is sent authoritatively to checkout`() = runTest {
+        coEvery { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returnsMany listOf(
+            ApiResult.Success(cart()),
+            ApiResult.Success(emptyCart()),
+        )
+        coEvery {
+            orderRepository.checkout(
+                com.thinking.orderapplication.config.OrderChannel.MARKET,
+                3,
+                any(),
+                any(),
+                PaymentMethod.CASH_ON_DELIVERY,
+            )
+        } returns ApiResult.Success(order().copy(
+            status = "CONFIRMED",
+            paymentMethod = PaymentMethod.CASH_ON_DELIVERY,
+        ))
+        val viewModel = createViewModel()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.selectPaymentMethod(PaymentMethod.CASH_ON_DELIVERY)
+        viewModel.placeOrder()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(PaymentMethod.CASH_ON_DELIVERY, viewModel.uiState.value.createdOrder?.paymentMethod)
+        coVerify(exactly = 1) {
+            orderRepository.checkout(
+                com.thinking.orderapplication.config.OrderChannel.MARKET,
+                3,
+                null,
+                BigDecimal("40.00"),
+                PaymentMethod.CASH_ON_DELIVERY,
+            )
+        }
+    }
+
+    @Test
     fun `checkout freezes its explicit channel for preview and submission`() = runTest {
         var selected = com.thinking.orderapplication.config.OrderChannel.FOOD
         val resolver = object : com.thinking.orderapplication.domain.channel.ScreenOrderChannelResolver {
@@ -289,7 +327,7 @@ class CheckoutViewModelTest {
     private fun preview() = CheckoutPreview(
         "Store", StoreType.MARKET, emptyList(), null,
         OrderPriceBreakdown(BigDecimal("40.00"), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal("40.00")),
-        20, listOf("SANDBOX"),
+        20, listOf("RAZORPAY", "CASH_ON_DELIVERY"),
     )
 
     private fun address(id: Long = 3, isDefault: Boolean = true) = Address(

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -15,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,17 +27,20 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.thinking.orderapplication.ui.cart.EmptyCartContent
 import com.thinking.orderapplication.ui.common.ErrorContent
+import com.thinking.orderapplication.domain.model.PaymentMethod
 
 @Composable
 fun CheckoutRoute(
     onBack: () -> Unit,
-    onOrderCreated: (Long) -> Unit,
+    onOrderCreated: (Long, PaymentMethod) -> Unit,
     onManageAddresses: () -> Unit,
     viewModel: CheckoutViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(state.createdOrder?.id) {
-        state.createdOrder?.let { onOrderCreated(it.id) }
+        state.createdOrder?.let { order ->
+            onOrderCreated(order.id, order.paymentMethod ?: state.selectedPaymentMethod)
+        }
     }
     CheckoutScreen(
         state = state,
@@ -46,6 +51,7 @@ fun CheckoutRoute(
         onManageAddresses = onManageAddresses,
         onDeliveryInstructionsChange = viewModel::updateDeliveryInstructions,
         onRefreshPreview = viewModel::loadPreview,
+        onSelectPaymentMethod = viewModel::selectPaymentMethod,
     )
 }
 
@@ -60,6 +66,7 @@ fun CheckoutScreen(
     onManageAddresses: () -> Unit,
     onDeliveryInstructionsChange: (String) -> Unit,
     onRefreshPreview: () -> Unit,
+    onSelectPaymentMethod: (PaymentMethod) -> Unit,
 ) {
     Scaffold(
         topBar = {
@@ -136,6 +143,26 @@ fun CheckoutScreen(
                     enabled = !state.isPlacingOrder,
                     modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
                 )
+                Text(
+                    "Payment method",
+                    style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 20.dp),
+                )
+                val availableMethods = state.preview?.availablePaymentMethods.orEmpty()
+                listOf(
+                    PaymentMethod.RAZORPAY to "Pay Online",
+                    PaymentMethod.CASH_ON_DELIVERY to "Cash on Delivery",
+                ).filter { (method, _) -> availableMethods.isEmpty() || method.name in availableMethods }
+                    .forEach { (method, label) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(
+                                selected = state.selectedPaymentMethod == method,
+                                onClick = { onSelectPaymentMethod(method) },
+                                enabled = !state.isPlacingOrder,
+                            )
+                            Text(label)
+                        }
+                    }
                 state.submissionError?.let {
                     ErrorContent(it, Modifier.padding(top = 16.dp))
                 }

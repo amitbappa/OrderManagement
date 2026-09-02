@@ -10,6 +10,7 @@ import com.thinking.orderapplication.domain.repository.CartRepository
 import com.thinking.orderapplication.domain.repository.OrderRepository
 import com.thinking.orderapplication.domain.repository.AddressRepository
 import com.thinking.orderapplication.domain.common.ApiResult
+import com.thinking.orderapplication.domain.model.PaymentMethod
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -80,12 +81,30 @@ class CheckoutViewModel @Inject constructor(
             _uiState.update { it.copy(isPreviewLoading = true, previewError = null) }
             when (val result = orderRepository.preview(channel, addressId, _uiState.value.deliveryInstructions)) {
                 is ApiResult.Success -> _uiState.update {
-                    it.copy(isPreviewLoading = false, preview = result.data, previewError = null)
+                    val available = result.data.availablePaymentMethods
+                    val selected = it.selectedPaymentMethod.takeIf { method -> method.name in available }
+                        ?: PaymentMethod.RAZORPAY.takeIf { method -> method.name in available }
+                        ?: PaymentMethod.CASH_ON_DELIVERY.takeIf { method -> method.name in available }
+                        ?: it.selectedPaymentMethod
+                    it.copy(
+                        isPreviewLoading = false,
+                        preview = result.data,
+                        previewError = null,
+                        selectedPaymentMethod = selected,
+                    )
                 }
                 is ApiResult.Error -> _uiState.update {
                     it.copy(isPreviewLoading = false, preview = null, previewError = result.message)
                 }
             }
+        }
+    }
+
+    fun selectPaymentMethod(method: PaymentMethod) {
+        if (_uiState.value.isPlacingOrder) return
+        val available = _uiState.value.preview?.availablePaymentMethods.orEmpty()
+        if (available.isEmpty() || method.name in available) {
+            _uiState.update { it.copy(selectedPaymentMethod = method, submissionError = null) }
         }
     }
 
@@ -129,6 +148,7 @@ class CheckoutViewModel @Inject constructor(
                 addressId,
                 state.deliveryInstructions.trim().takeIf(String::isNotEmpty),
                 state.preview?.priceBreakdown?.payableAmount,
+                state.selectedPaymentMethod,
             )) {
                 is ApiResult.Success -> {
                     val refreshedCart = when (val cartResult = cartRepository.getCart(channel)) {
