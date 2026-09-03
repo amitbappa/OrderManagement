@@ -16,6 +16,12 @@ abstract class AuthStorageModule {
 
     @Binds
     @Singleton
+    abstract fun bindNotificationDeviceStorage(
+        storage: DataStoreNotificationDeviceStorage,
+    ): NotificationDeviceStorage
+
+    @Binds
+    @Singleton
     abstract fun bindAccountLocalStateReset(
         implementation: AccountLocalStateResetImpl,
     ): AccountLocalStateReset

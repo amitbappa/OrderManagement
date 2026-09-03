@@ -1,0 +1,20 @@
+package com.thinking.orderapplication.ui.notifications
+
+import com.thinking.orderapplication.domain.notification.NotificationType
+
+fun NotificationType.displayTitle(): String = when (this) {
+    NotificationType.CUSTOMER_ORDER_CONFIRMED -> "Order confirmed"
+    NotificationType.CUSTOMER_ORDER_ACCEPTED -> "Order accepted"
+    NotificationType.CUSTOMER_ORDER_PREPARING -> "Preparing"
+    NotificationType.CUSTOMER_ORDER_READY -> "Ready for delivery"
+    NotificationType.CUSTOMER_ORDER_SHIPPED -> "Shipped"
+    NotificationType.CUSTOMER_ORDER_DELIVERED -> "Delivered"
+    NotificationType.CUSTOMER_ORDER_CANCELLED -> "Cancelled"
+    NotificationType.CUSTOMER_ORDER_REJECTED -> "Order rejected"
+    NotificationType.CUSTOMER_PAYMENT_SUCCESS -> "Payment successful"
+    NotificationType.CUSTOMER_PAYMENT_FAILED -> "Payment failed"
+    NotificationType.CUSTOMER_REFUND_PROCESSED -> "Refund processed"
+    NotificationType.CUSTOMER_COD_DUE -> "Payment due on delivery"
+    NotificationType.CUSTOMER_COD_COLLECTED -> "Paid on delivery"
+    NotificationType.UNKNOWN -> "Order update"
+}

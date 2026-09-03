@@ -11,6 +11,8 @@ import com.thinking.orderapplication.data.remote.mapper.toDomain
 import com.thinking.orderapplication.domain.common.ApiResult
 import com.thinking.orderapplication.domain.model.UserProfile
 import com.thinking.orderapplication.domain.repository.AuthRepository
+import com.thinking.orderapplication.domain.notification.NotificationRepository
+import com.thinking.orderapplication.data.local.NotificationDeviceStorage
 import retrofit2.Response
 import java.io.IOException
 import javax.inject.Inject
@@ -19,6 +21,8 @@ class AuthRepositoryImpl @Inject constructor(
     private val authApi: AuthApi,
     private val tokenManager: TokenManager,
     private val gson: Gson,
+    private val notifications: NotificationRepository,
+    private val notificationDevices: NotificationDeviceStorage,
 ) : AuthRepository {
     override suspend fun getMyProfile(): ApiResult<UserProfile> =
         safeApiCall(authApi::getMyProfile).mapSuccess(UserProfileResponseDto::toDomain)
@@ -63,6 +67,11 @@ class AuthRepositoryImpl @Inject constructor(
     }
 
     override suspend fun logout() {
+        notificationDevices.currentDeviceId()?.let { deviceId ->
+            val result = runCatching { notifications.deactivateDevice(deviceId) }.getOrNull()
+            if (result is ApiResult.Success) notificationDevices.allowReassignment()
+        }
+        notificationDevices.clearDeviceId()
         tokenManager.clearToken()
     }
 

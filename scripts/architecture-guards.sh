@@ -112,9 +112,9 @@ fi
 pass 'J — FOOD/MARKET channel identity is structurally immutable'
 
 # Guard K: Firebase configuration and SDK ownership stays at application targets.
-if rg -n 'firebase-(crashlytics|bom)|com\.google\.(firebase\.crashlytics|gms\.google-services)' \
+if rg -n 'firebase-(crashlytics|messaging|bom)|com\.google\.(firebase\.crashlytics|firebase\.messaging|gms\.google-services)' \
     core-*/build.gradle.kts feature-*/build.gradle.kts app-navigation/build.gradle.kts >/dev/null; then
-    fail 'Firebase/Crashlytics dependency or plugin escaped the application targets'
+    fail 'Firebase dependency or plugin escaped the application targets'
 fi
 for module in app-food app-market app-customer; do
     rg -q 'alias\(libs\.plugins\.google\.services\)' "$module/build.gradle.kts" ||
@@ -128,7 +128,10 @@ for module in app-food app-market app-customer; do
     rg -q 'manifestPlaceholders\["crashlyticsCollectionEnabled"\] = true' "$module/build.gradle.kts" ||
         fail "$module release Crashlytics collection is not enabled"
 done
-pass 'K — Crashlytics is application-owned with debug collection disabled'
+mapfile -t messaging_owners < <(rg -l 'firebase-messaging' app-*/build.gradle.kts || true)
+[[ ${#messaging_owners[@]} -eq 1 && ${messaging_owners[0]} == app-customer/build.gradle.kts ]] ||
+    fail 'FCM must be owned only by the durable Customer application target'
+pass 'K — Firebase SDKs are application-owned; FCM is Customer-only'
 
 # Guard L: runtime selection is neutral and must stop at the UI/navigation boundary.
 mapfile -t active_contracts < <(rg -l '^interface ActiveOrderChannel\b' \
@@ -250,7 +253,8 @@ rg -q 'android:dataExtractionRules="@xml/data_extraction_rules"' "$customer_mani
 for pair in \
     'auth datastore/auth.preferences_pb' \
     'payment_session datastore/payment_session.preferences_pb' \
-    'active_order_channel datastore/active_order_channel.preferences_pb'; do
+    'active_order_channel datastore/active_order_channel.preferences_pb' \
+    'notification_device datastore/notification_device.preferences_pb'; do
     read -r store file <<< "$pair"
     rg -q "preferencesDataStore\\(name =? ?\"$store\"|preferencesDataStore\\(\"$store\"" core-auth/src/main --glob '*.kt' ||
         fail "Expected DataStore declaration is missing: $store"
