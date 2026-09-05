@@ -14,9 +14,22 @@ import com.razorpay.PaymentResultWithDataListener
 import com.razorpay.PaymentData
 import org.json.JSONObject
 import com.thinking.orderapplication.ui.payment.RazorpayCheckoutHost
+import androidx.lifecycle.lifecycleScope
+import com.google.firebase.messaging.FirebaseMessaging
+import com.thinking.customerorder.dev.notifications.NotificationDeepLinkParser
+import com.thinking.customerorder.dev.notifications.NotificationTokenRegistrar
+import com.thinking.orderapplication.data.local.TokenStorage
+import com.thinking.orderapplication.ui.navigation.CustomerNotificationRouter
+import javax.inject.Inject
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class CustomerMainActivity : ComponentActivity(), RazorpayCheckoutHost, PaymentResultWithDataListener {
+    @Inject lateinit var notificationRouter: CustomerNotificationRouter
+    @Inject lateinit var notificationTokenRegistrar: NotificationTokenRegistrar
+    @Inject lateinit var tokenStorage: TokenStorage
     private var success: ((String, String, String) -> Unit)? = null
     private var failure: ((Int, String) -> Unit)? = null
     override fun launchRazorpay(options: JSONObject, onSuccess: (String, String, String) -> Unit, onFailure: (Int, String) -> Unit) {
@@ -44,6 +57,14 @@ class CustomerMainActivity : ComponentActivity(), RazorpayCheckoutHost, PaymentR
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        routeNotification(intent?.dataString)
+        lifecycleScope.launch {
+            tokenStorage.token.filterNotNull().distinctUntilChanged().collect {
+                FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                    lifecycleScope.launch { notificationTokenRegistrar.registerIfAuthenticated(token) }
+                }
+            }
+        }
         Checkout.preload(applicationContext)
         enableEdgeToEdge()
         setContent {
@@ -54,8 +75,21 @@ class CustomerMainActivity : ComponentActivity(), RazorpayCheckoutHost, PaymentR
                         apiBaseUrl = BuildConfig.API_BASE_URL,
                         sandboxPaymentAllowed = BuildConfig.SANDBOX_PAYMENT_ALLOWED,
                     ),
+                    notificationRouter = notificationRouter,
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        routeNotification(intent.dataString)
+    }
+
+    private fun routeNotification(uri: String?) {
+        NotificationDeepLinkParser.parse(uri)?.let { (channel, orderId) ->
+            notificationRouter.open(channel, orderId)
         }
     }
 }

@@ -42,16 +42,20 @@ import com.thinking.orderapplication.ui.wishlist.WishlistRoute
 import com.thinking.orderapplication.ui.order.history.OrderHistoryViewModel
 import com.thinking.orderapplication.ui.wishlist.WishlistViewModel
 import com.thinking.orderapplication.ui.payment.PaymentRoute
+import com.thinking.orderapplication.ui.notifications.NotificationBellRoute
+import com.thinking.orderapplication.ui.notifications.NotificationInboxRoute
 
 @Composable
 fun CustomerNavHost(
     config: CustomerNavigationConfig,
+    notificationRouter: CustomerNotificationRouter,
     sessionViewModel: SessionViewModel = hiltViewModel(),
     customerNavigationViewModel: CustomerNavigationViewModel = hiltViewModel(),
 ) {
     val sessionState by sessionViewModel.sessionState.collectAsStateWithLifecycle()
     val activeChannel by customerNavigationViewModel.activeChannel.collectAsStateWithLifecycle()
     val restorationComplete by customerNavigationViewModel.restorationComplete.collectAsStateWithLifecycle()
+    val notificationDestination by notificationRouter.destination.collectAsStateWithLifecycle()
     if (sessionState == SessionState.Loading || !restorationComplete) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
@@ -83,6 +87,15 @@ fun CustomerNavHost(
             }
         }
     }
+    LaunchedEffect(sessionState, notificationDestination) {
+        val destination = notificationDestination ?: return@LaunchedEffect
+        if (sessionState == SessionState.SignedIn) {
+            navController.navigate(CustomerRoute.orderDetails(destination.channel, destination.orderId)) {
+                launchSingleTop = true
+            }
+            notificationRouter.consume(destination)
+        }
+    }
 
     NavHost(navController, startDestination = customerRootDestination(sessionState)) {
         composable(CustomerRoute.LOGIN) {
@@ -99,13 +112,16 @@ fun CustomerNavHost(
         }
         composable(CustomerRoute.HOME) {
             CustomerHomeRoute(
-                config.applicationName,
-                activeChannel,
-                customerNavigationViewModel::select,
-                { navController.navigate(CustomerRoute.PROFILE) },
-                { navController.navigate(CustomerRoute.ACCOUNT_ORDERS) },
-                { navController.navigate(CustomerRoute.ACCOUNT_WISHLIST) },
-                sessionViewModel::logout,
+                applicationName = config.applicationName,
+                lastSelectedChannel = activeChannel,
+                onSelectChannel = customerNavigationViewModel::select,
+                onProfile = { navController.navigate(CustomerRoute.PROFILE) },
+                onOrders = { navController.navigate(CustomerRoute.ACCOUNT_ORDERS) },
+                onWishlist = { navController.navigate(CustomerRoute.ACCOUNT_WISHLIST) },
+                notificationsContent = {
+                    NotificationBellRoute(onClick = { navController.navigate(CustomerRoute.NOTIFICATIONS) })
+                },
+                onLogout = sessionViewModel::logout,
             )
         }
         composable(CustomerRoute.STORES, channelArguments()) { entry ->
@@ -197,6 +213,16 @@ fun CustomerNavHost(
                 } },
             )
         }
+        composable(CustomerRoute.NOTIFICATIONS) {
+            NotificationInboxRoute(
+                onBack = navController::popBackStack,
+                onOrder = { notification ->
+                    notification.orderChannel?.let { channel ->
+                        navController.navigate(CustomerRoute.orderDetails(channel, notification.orderId))
+                    } ?: navController.navigate(CustomerRoute.ACCOUNT_ORDERS)
+                },
+            )
+        }
         composable(CustomerRoute.ORDER_DETAILS, channelArguments() + navArgument(CustomerRoute.ORDER_ID) { type = NavType.LongType }) { entry ->
             val channel = entry.requireChannel()
             OrderDetailsRoute(
@@ -256,6 +282,7 @@ internal object CustomerRoute {
     const val PROFILE = "customer/profile"; const val ADDRESSES = "customer/addresses"; const val ADDRESS_EDITOR = "customer/address-editor?$ADDRESS_ID={$ADDRESS_ID}"
     const val ACCOUNT_ORDERS = "customer/account/orders?unifiedAccountExperience=true"
     const val ACCOUNT_WISHLIST = "customer/account/wishlist?unifiedAccountExperience=true"
+    const val NOTIFICATIONS = "customer/account/notifications"
     fun stores(c: OrderChannel) = "customer/stores/${c.name}"
     fun storeCatalog(c: OrderChannel, id: Long) = "${stores(c)}/$id"
     fun products(c: OrderChannel) = "customer/products/${c.name}"

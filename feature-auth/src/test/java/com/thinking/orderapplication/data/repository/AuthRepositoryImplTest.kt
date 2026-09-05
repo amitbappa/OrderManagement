@@ -2,6 +2,8 @@ package com.thinking.orderapplication.data.repository
 
 import com.google.gson.Gson
 import com.thinking.orderapplication.data.local.TokenManager
+import com.thinking.orderapplication.data.local.NotificationDeviceStorage
+import com.thinking.orderapplication.domain.notification.NotificationRepository
 import com.thinking.orderapplication.data.remote.api.AuthApi
 import com.thinking.orderapplication.data.remote.dto.AuthenticationResponseDto
 import com.thinking.orderapplication.data.remote.dto.UserProfileResponseDto
@@ -23,12 +25,16 @@ class AuthRepositoryImplTest {
     private lateinit var authApi: AuthApi
     private lateinit var tokenManager: TokenManager
     private lateinit var repository: AuthRepositoryImpl
+    private lateinit var notifications: NotificationRepository
+    private lateinit var notificationDevices: NotificationDeviceStorage
 
     @Before
     fun setUp() {
         authApi = mockk()
         tokenManager = mockk(relaxed = true)
-        repository = AuthRepositoryImpl(authApi, tokenManager, Gson())
+        notifications = mockk(relaxed = true)
+        notificationDevices = mockk(relaxed = true)
+        repository = AuthRepositoryImpl(authApi, tokenManager, Gson(), notifications, notificationDevices)
     }
 
     @Test
@@ -102,7 +108,12 @@ class AuthRepositoryImplTest {
 
     @Test
     fun `logout clears local token`() = runTest {
+        coEvery { notificationDevices.currentDeviceId() } returns "device-id"
+        coEvery { notifications.deactivateDevice("device-id") } returns ApiResult.Success(Unit)
         repository.logout()
+        coVerify(exactly = 1) { notifications.deactivateDevice("device-id") }
+        coVerify(exactly = 1) { notificationDevices.allowReassignment() }
+        coVerify(exactly = 1) { notificationDevices.clearDeviceId() }
         coVerify(exactly = 1) { tokenManager.clearToken() }
     }
 }

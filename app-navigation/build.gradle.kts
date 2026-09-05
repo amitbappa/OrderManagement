@@ -36,6 +36,7 @@ dependencies {
     implementation(project(":feature-checkout"))
     implementation(project(":feature-payment"))
     implementation(project(":feature-home"))
+    implementation(project(":feature-notifications"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui)

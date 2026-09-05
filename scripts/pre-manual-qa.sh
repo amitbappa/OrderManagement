@@ -69,6 +69,7 @@ run ./gradlew \
     :feature-review:testDebugUnitTest \
     :feature-checkout:testDebugUnitTest \
     :feature-payment:testDebugUnitTest \
+    :feature-notifications:testDebugUnitTest \
     :app-food:testDebugUnitTest \
     :app-market:testDebugUnitTest \
     :app-customer:testDebugUnitTest

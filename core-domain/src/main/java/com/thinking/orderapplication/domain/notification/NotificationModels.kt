@@ -1,0 +1,43 @@
+package com.thinking.orderapplication.domain.notification
+
+import com.thinking.orderapplication.config.OrderChannel
+
+enum class NotificationType {
+    CUSTOMER_ORDER_CONFIRMED,
+    CUSTOMER_ORDER_ACCEPTED,
+    CUSTOMER_ORDER_PREPARING,
+    CUSTOMER_ORDER_READY,
+    CUSTOMER_ORDER_SHIPPED,
+    CUSTOMER_ORDER_DELIVERED,
+    CUSTOMER_ORDER_CANCELLED,
+    CUSTOMER_ORDER_REJECTED,
+    CUSTOMER_PAYMENT_SUCCESS,
+    CUSTOMER_PAYMENT_FAILED,
+    CUSTOMER_REFUND_PROCESSED,
+    CUSTOMER_COD_DUE,
+    CUSTOMER_COD_COLLECTED,
+    UNKNOWN;
+
+    companion object {
+        fun fromWire(value: String?): NotificationType = entries.firstOrNull { it.name == value } ?: UNKNOWN
+    }
+}
+
+data class AppNotification(
+    val id: String,
+    val type: NotificationType,
+    val title: String,
+    val body: String,
+    val orderId: Long,
+    val orderChannel: OrderChannel?,
+    val read: Boolean,
+    val createdAt: String,
+)
+
+data class NotificationPage(
+    val notifications: List<AppNotification>,
+    val page: Int,
+    val totalPages: Int,
+    val totalElements: Long,
+    val last: Boolean,
+)

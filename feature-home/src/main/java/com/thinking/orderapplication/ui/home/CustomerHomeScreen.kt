@@ -21,6 +21,7 @@ fun CustomerHomeRoute(
     onProfile: () -> Unit,
     onOrders: () -> Unit,
     onWishlist: () -> Unit,
+    notificationsContent: @Composable () -> Unit = {},
     onLogout: () -> Unit,
 ) {
     Column(
@@ -38,6 +39,7 @@ fun CustomerHomeRoute(
         }
         Button(onClick = onOrders, modifier = Modifier.fillMaxWidth()) { Text("Orders") }
         Button(onClick = onWishlist, modifier = Modifier.fillMaxWidth()) { Text("Wishlist") }
+        notificationsContent()
         Button(onClick = onProfile, modifier = Modifier.fillMaxWidth()) { Text("Profile") }
         Button(onClick = onLogout, modifier = Modifier.fillMaxWidth()) { Text("Log out") }
     }
