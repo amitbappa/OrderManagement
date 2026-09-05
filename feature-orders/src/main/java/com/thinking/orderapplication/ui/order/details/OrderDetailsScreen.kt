@@ -31,6 +31,7 @@ import com.thinking.orderapplication.ui.order.formatOrderDate
 import com.thinking.orderapplication.ui.order.formatOrderStatus
 import com.thinking.orderapplication.ui.order.customerFulfillmentLabel
 import com.thinking.orderapplication.ui.order.storeFulfillmentSteps
+import com.thinking.orderapplication.ui.order.riderDeliverySteps
 import com.thinking.orderapplication.ui.common.paymentMethodLabel
 import com.thinking.orderapplication.ui.common.paymentStatusLabel
 import com.thinking.orderapplication.ui.common.formatPrice
@@ -131,6 +132,13 @@ private fun OrderContent(
             HorizontalDivider(Modifier.padding(vertical = 20.dp))
             Text("Store progress", style = MaterialTheme.typography.titleLarge)
             storeFulfillmentSteps(order.storeFulfillmentStatus).forEach { step ->
+                Text(step, modifier = Modifier.padding(top = 8.dp))
+            }
+        }
+        if (order.deliveryStatus.isCustomerVisible) {
+            HorizontalDivider(Modifier.padding(vertical = 20.dp))
+            Text("Delivery progress", style = MaterialTheme.typography.titleLarge)
+            riderDeliverySteps(order.deliveryStatus).forEach { step ->
                 Text(step, modifier = Modifier.padding(top = 8.dp))
             }
         }

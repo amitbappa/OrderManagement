@@ -51,6 +51,7 @@ data class Order(
     val currency: String = "INR",
     val paymentMethod: PaymentMethod? = null,
     val paymentStatus: PaymentStatus? = null,
+    val deliveryStatus: RiderDeliveryStatus = RiderDeliveryStatus.UNKNOWN,
 )
 
 data class OrderItem(
@@ -86,6 +87,7 @@ data class OrderSummary(
     val currency: String = "INR",
     val paymentMethod: PaymentMethod? = null,
     val paymentStatus: PaymentStatus? = null,
+    val deliveryStatus: RiderDeliveryStatus = RiderDeliveryStatus.UNKNOWN,
 )
 
 data class OrderPage(

@@ -37,6 +37,7 @@ fun OrderResponseDto.toDomain(): Order = Order(
     fields(status, totalAmount, itemTotal, optionTotal, deliveryFee, handlingFee, tax, discount, payableAmount),
     deliveryInstructions, estimatedPreparationMinutes, StoreFulfillmentStatus.fromBackendValue(storeFulfillmentStatus),
     currency?.takeIf(String::isNotBlank) ?: "INR", enumOrNull<PaymentMethod>(paymentMethod), enumOrNull<PaymentStatus>(paymentStatus),
+    RiderDeliveryStatus.fromBackendValue(deliveryStatus),
 )
 
 private fun OrderItemResponseDto.toDomain(): OrderItem = OrderItem(
@@ -56,6 +57,7 @@ fun OrderDetailsResponseDto.toDomain(): Order = Order(
     fields(status, totalAmount, itemTotal, optionTotal, deliveryFee, handlingFee, tax, discount, payableAmount),
     deliveryInstructions, estimatedPreparationMinutes, StoreFulfillmentStatus.fromBackendValue(storeFulfillmentStatus),
     currency?.takeIf(String::isNotBlank) ?: "INR", enumOrNull<PaymentMethod>(paymentMethod), enumOrNull<PaymentStatus>(paymentStatus),
+    RiderDeliveryStatus.fromBackendValue(deliveryStatus),
 )
 
 fun OrderSummaryResponseDto.toDomain(): OrderSummary = OrderSummary(
@@ -64,6 +66,7 @@ fun OrderSummaryResponseDto.toDomain(): OrderSummary = OrderSummary(
     enumOrUnknown(orderType, OrderType.UNKNOWN), storeName, payableAmount ?: totalAmount,
     StoreFulfillmentStatus.fromBackendValue(storeFulfillmentStatus),
     currency?.takeIf(String::isNotBlank) ?: "INR", enumOrNull<PaymentMethod>(paymentMethod), enumOrNull<PaymentStatus>(paymentStatus),
+    RiderDeliveryStatus.fromBackendValue(deliveryStatus),
 )
 
 fun OrderPageResponseDto.toDomain(): OrderPage = OrderPage(

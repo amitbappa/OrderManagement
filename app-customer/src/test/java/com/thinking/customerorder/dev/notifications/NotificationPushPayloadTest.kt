@@ -5,6 +5,7 @@ import com.thinking.orderapplication.data.local.NotificationDeviceStorage
 import com.thinking.orderapplication.data.local.TokenStorage
 import com.thinking.orderapplication.domain.common.ApiResult
 import com.thinking.orderapplication.domain.notification.NotificationRepository
+import com.thinking.orderapplication.domain.notification.NotificationType
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -14,6 +15,20 @@ import org.junit.Test
 import java.util.UUID
 
 class NotificationPushPayloadTest {
+    @Test
+    fun `rider lifecycle event maps without trusting delivery state from push`() {
+        val payload = NotificationPushPayload.parse(mapOf(
+            "notificationId" to "123e4567-e89b-12d3-a456-426614174001",
+            "eventType" to "CUSTOMER_ORDER_OUT_FOR_DELIVERY",
+            "orderId" to "42", "orderChannel" to "MARKET",
+            "title" to "Out for delivery", "body" to "Your order is on the way.",
+            "deliveryStatus" to "DELIVERED",
+        ))
+
+        assertEquals(NotificationType.CUSTOMER_ORDER_OUT_FOR_DELIVERY, payload?.type)
+        assertEquals(42L, payload?.orderId)
+    }
+
     @Test fun `safe payload maps and ignores provider metadata`() {
         val payload = NotificationPushPayload.parse(mapOf(
             "notificationId" to UUID.randomUUID().toString(), "eventType" to "CUSTOMER_COD_COLLECTED",

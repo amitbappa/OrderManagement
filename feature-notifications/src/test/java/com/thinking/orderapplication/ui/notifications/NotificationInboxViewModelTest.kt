@@ -53,6 +53,9 @@ class NotificationInboxViewModelTest {
         assertEquals("Payment successful", NotificationType.CUSTOMER_PAYMENT_SUCCESS.displayTitle())
         assertEquals("Refund processed", NotificationType.CUSTOMER_REFUND_PROCESSED.displayTitle())
         assertEquals("Ready for delivery", NotificationType.CUSTOMER_ORDER_READY.displayTitle())
+        assertEquals("Delivery partner assigned", NotificationType.CUSTOMER_RIDER_ASSIGNED.displayTitle())
+        assertEquals("Order picked up", NotificationType.CUSTOMER_ORDER_PICKED_UP.displayTitle())
+        assertEquals("Out for delivery", NotificationType.CUSTOMER_ORDER_OUT_FOR_DELIVERY.displayTitle())
     }
 
     @Test fun `permission is only offered on Android 13 plus and once per visit`() {
