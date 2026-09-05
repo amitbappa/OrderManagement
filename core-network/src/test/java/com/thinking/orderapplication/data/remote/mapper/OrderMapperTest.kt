@@ -41,6 +41,21 @@ class OrderMapperTest {
     }
 
     @Test
+    fun `rider delivery status maps and unknown values are safe`() {
+        val assigned = OrderResponseDto(
+            1, "ORD-1", "CONFIRMED", BigDecimal.TEN, null,
+            deliveryStatus = "ASSIGNED",
+        ).toDomain()
+        val unknown = OrderSummaryResponseDto(
+            2, "ORD-2", "CONFIRMED", BigDecimal.TEN, null,
+            deliveryStatus = "FUTURE_STATE",
+        ).toDomain()
+
+        assertEquals(com.thinking.orderapplication.domain.model.RiderDeliveryStatus.ASSIGNED, assigned.deliveryStatus)
+        assertEquals(com.thinking.orderapplication.domain.model.RiderDeliveryStatus.UNKNOWN, unknown.deliveryStatus)
+    }
+
+    @Test
     fun `history page maps backend pagination and money fields`() {
         val page = OrderPageResponseDto(
             content = listOf(

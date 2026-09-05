@@ -19,4 +19,5 @@ data class OrderSummaryResponseDto(
     val currency: String? = null,
     val paymentMethod: String? = null,
     val paymentStatus: String? = null,
+    val deliveryStatus: String? = null,
 )
