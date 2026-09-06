@@ -19,6 +19,10 @@ enum class NotificationType {
     CUSTOMER_REFUND_PROCESSED,
     CUSTOMER_COD_DUE,
     CUSTOMER_COD_COLLECTED,
+    SELLER_APPLICATION_SUBMITTED,
+    SELLER_APPLICATION_UNDER_REVIEW,
+    SELLER_APPLICATION_APPROVED,
+    SELLER_APPLICATION_REJECTED,
     UNKNOWN;
 
     companion object {
@@ -31,10 +35,12 @@ data class AppNotification(
     val type: NotificationType,
     val title: String,
     val body: String,
-    val orderId: Long,
+    val orderId: Long?,
     val orderChannel: OrderChannel?,
     val read: Boolean,
     val createdAt: String,
+    val aggregateType: String = "ORDER",
+    val aggregateId: Long? = orderId,
 )
 
 data class NotificationPage(

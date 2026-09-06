@@ -30,9 +30,16 @@ val sandboxPaymentAllowed = providers.environmentVariable("ORDER_SANDBOX_PAYMENT
     .map(String::toBooleanStrict)
     .orElse(false)
     .get()
+val sellerOnboardingUrl = providers.environmentVariable("SELLER_ONBOARDING_URL")
+    .orElse(providers.gradleProperty("SELLER_ONBOARDING_URL"))
+    .orElse("")
+    .get()
 require(debugApiBaseUrl.endsWith('/')) { "ORDER_DEBUG_API_BASE_URL must end with '/'" }
 require(releaseApiBaseUrl.startsWith("https://") && releaseApiBaseUrl.endsWith('/')) {
     "ORDER_API_BASE_URL must be an HTTPS URL ending with '/'"
+}
+require(sellerOnboardingUrl.isBlank() || sellerOnboardingUrl.startsWith("https://")) {
+    "SELLER_ONBOARDING_URL must be blank or an HTTPS URL"
 }
 
 android {
@@ -51,6 +58,7 @@ android {
         debug {
             buildConfigField("String", "API_BASE_URL", buildConfigString(debugApiBaseUrl))
             buildConfigField("boolean", "SANDBOX_PAYMENT_ALLOWED", sandboxPaymentAllowed.toString())
+            buildConfigField("String", "SELLER_ONBOARDING_URL", buildConfigString(sellerOnboardingUrl))
             manifestPlaceholders["usesCleartextTraffic"] = true
             manifestPlaceholders["crashlyticsCollectionEnabled"] = false
             configure<CrashlyticsExtension> { mappingFileUploadEnabled = false }
@@ -61,6 +69,7 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), rootProject.file("proguard-rules.pro"))
             buildConfigField("String", "API_BASE_URL", buildConfigString(releaseApiBaseUrl))
             buildConfigField("boolean", "SANDBOX_PAYMENT_ALLOWED", "false")
+            buildConfigField("String", "SELLER_ONBOARDING_URL", buildConfigString(sellerOnboardingUrl))
             manifestPlaceholders["usesCleartextTraffic"] = false
             manifestPlaceholders["crashlyticsCollectionEnabled"] = true
             configure<CrashlyticsExtension> {

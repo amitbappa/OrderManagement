@@ -48,6 +48,22 @@ class NotificationPushPayloadTest {
         assertEquals(OrderChannel.MARKET to 41L, NotificationDeepLinkParser.parse("foodnest://orders/MARKET/41"))
     }
 
+    @Test fun `seller application payload is safe and does not impersonate an order deep link`() {
+        val payload = NotificationPushPayload.parse(mapOf(
+            "notificationId" to UUID.randomUUID().toString(),
+            "eventType" to "SELLER_APPLICATION_APPROVED",
+            "aggregateType" to "SELLER_APPLICATION", "aggregateId" to "73",
+            "title" to "Seller application approved", "body" to "Your Store is ready for setup.",
+            "reviewedByUserId" to "must-not-display",
+        ))!!
+
+        assertEquals(NotificationType.SELLER_APPLICATION_APPROVED, payload.type)
+        assertEquals("SELLER_APPLICATION", payload.aggregateType)
+        assertNull(payload.orderId)
+        assertNull(payload.orderChannel)
+        assertFalse(payload.toString().contains("must-not-display"))
+    }
+
     @Test fun `token registers only for authenticated session and persists opaque device id`() = runTest {
         val tokens: TokenStorage = mockk()
         val devices: NotificationDeviceStorage = mockk(relaxed = true)

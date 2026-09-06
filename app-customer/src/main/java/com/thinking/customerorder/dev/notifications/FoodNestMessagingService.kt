@@ -41,14 +41,16 @@ class FoodNestMessagingService : FirebaseMessagingService() {
     private fun show(payload: NotificationPushPayload) {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.createNotificationChannel(NotificationChannel(
-            NOTIFICATION_CHANNEL_ID, "Order updates", NotificationManager.IMPORTANCE_HIGH,
-        ).apply { description = "Delivery and payment updates for your FoodNest orders" })
+            NOTIFICATION_CHANNEL_ID, "FoodNest updates", NotificationManager.IMPORTANCE_HIGH,
+        ).apply { description = "Order, payment and account updates from FoodNest" })
         val intent = Intent(this, CustomerMainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            data = Uri.parse("foodnest://orders/${payload.orderChannel.name}/${payload.orderId}")
+            if (payload.orderId != null && payload.orderChannel != null) {
+                data = Uri.parse("foodnest://orders/${payload.orderChannel.name}/${payload.orderId}")
+            }
         }
         val pendingIntent = PendingIntent.getActivity(
-            this, payload.orderId.hashCode(), intent,
+            this, payload.aggregateId.hashCode(), intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)

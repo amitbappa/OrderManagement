@@ -19,5 +19,9 @@ fun NotificationType.displayTitle(): String = when (this) {
     NotificationType.CUSTOMER_REFUND_PROCESSED -> "Refund processed"
     NotificationType.CUSTOMER_COD_DUE -> "Payment due on delivery"
     NotificationType.CUSTOMER_COD_COLLECTED -> "Paid on delivery"
-    NotificationType.UNKNOWN -> "Order update"
+    NotificationType.SELLER_APPLICATION_SUBMITTED -> "Seller application submitted"
+    NotificationType.SELLER_APPLICATION_UNDER_REVIEW -> "Seller application under review"
+    NotificationType.SELLER_APPLICATION_APPROVED -> "Seller application approved"
+    NotificationType.SELLER_APPLICATION_REJECTED -> "Seller application update"
+    NotificationType.UNKNOWN -> "FoodNest update"
 }
