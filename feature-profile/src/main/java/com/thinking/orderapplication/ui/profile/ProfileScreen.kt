@@ -19,6 +19,7 @@ fun ProfileRoute(
     onOrders: () -> Unit,
     onWishlist: () -> Unit,
     onLogout: () -> Unit,
+    onBecomeSeller: (() -> Unit)? = null,
     viewModel: ProfileViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -27,7 +28,7 @@ fun ProfileRoute(
         onEdit = viewModel::startEditing, onCancel = viewModel::cancelEditing,
         onName = viewModel::updateName, onEmail = viewModel::updateEmail,
         onPhone = viewModel::updatePhone, onSave = viewModel::saveProfile,
-        onDeleteAccount = viewModel::beginAccountDeletion)
+        onDeleteAccount = viewModel::beginAccountDeletion, onBecomeSeller = onBecomeSeller)
     if (state.deletionState == AccountDeletionUiState.Confirming ||
         state.deletionState == AccountDeletionUiState.Submitting
     ) {
@@ -58,6 +59,7 @@ fun ProfileScreen(
     onPhone: (String) -> Unit,
     onSave: () -> Unit,
     onDeleteAccount: () -> Unit = {},
+    onBecomeSeller: (() -> Unit)? = null,
 ) {
     Scaffold(topBar = { TopAppBar(title = { Text("Profile") }, navigationIcon = { TextButton(onClick = onBack) { Text("Back") } }, actions = { TextButton(onClick = onRefresh) { Text("Refresh") } }) }) { padding ->
         when {
@@ -82,6 +84,7 @@ fun ProfileScreen(
                 Button(onClick = onAddresses, modifier = Modifier.fillMaxWidth()) { Text("Manage addresses") }
                 Button(onClick = onOrders, modifier = Modifier.fillMaxWidth()) { Text("Order history") }
                 Button(onClick = onWishlist, modifier = Modifier.fillMaxWidth()) { Text("Wishlist") }
+                onBecomeSeller?.let { action -> Button(onClick = action, modifier = Modifier.fillMaxWidth()) { Text("Become a seller") } }
                 TextButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) { Text("Logout") }
                 TextButton(
                     onClick = onDeleteAccount,

@@ -14,6 +14,8 @@ fun NotificationDto.toDomain() = AppNotification(
     body = body,
     orderId = orderId,
     orderChannel = orderChannel?.let { value -> OrderChannel.entries.firstOrNull { it.name == value } },
+    aggregateType = aggregateType,
+    aggregateId = aggregateId,
     read = read,
     createdAt = createdAt,
 )

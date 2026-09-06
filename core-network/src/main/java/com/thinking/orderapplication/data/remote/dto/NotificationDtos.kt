@@ -5,10 +5,12 @@ data class NotificationDto(
     val type: String,
     val title: String,
     val body: String,
-    val orderId: Long,
+    val orderId: Long?,
     val orderChannel: String?,
     val read: Boolean,
     val createdAt: String,
+    val aggregateType: String = "ORDER",
+    val aggregateId: Long? = orderId,
 )
 
 data class NotificationPageDto(

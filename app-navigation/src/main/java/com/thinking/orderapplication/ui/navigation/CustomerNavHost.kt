@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
@@ -56,6 +57,7 @@ fun CustomerNavHost(
     val activeChannel by customerNavigationViewModel.activeChannel.collectAsStateWithLifecycle()
     val restorationComplete by customerNavigationViewModel.restorationComplete.collectAsStateWithLifecycle()
     val notificationDestination by notificationRouter.destination.collectAsStateWithLifecycle()
+    val uriHandler = LocalUriHandler.current
     if (sessionState == SessionState.Loading || !restorationComplete) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
@@ -217,9 +219,13 @@ fun CustomerNavHost(
             NotificationInboxRoute(
                 onBack = navController::popBackStack,
                 onOrder = { notification ->
-                    notification.orderChannel?.let { channel ->
-                        navController.navigate(CustomerRoute.orderDetails(channel, notification.orderId))
-                    } ?: navController.navigate(CustomerRoute.ACCOUNT_ORDERS)
+                    val channel = notification.orderChannel
+                    val orderId = notification.orderId
+                    if (channel != null && orderId != null) {
+                        navController.navigate(CustomerRoute.orderDetails(channel, orderId))
+                    } else {
+                        navController.navigate(CustomerRoute.PROFILE)
+                    }
                 },
             )
         }
@@ -246,7 +252,8 @@ fun CustomerNavHost(
             )
         }
         composable(CustomerRoute.PROFILE) {
-            ProfileRoute(navController::popBackStack, { navController.navigate(CustomerRoute.ADDRESSES) }, { navController.navigate(CustomerRoute.HOME) }, { navController.navigate(CustomerRoute.HOME) }, sessionViewModel::logout)
+            ProfileRoute(navController::popBackStack, { navController.navigate(CustomerRoute.ADDRESSES) }, { navController.navigate(CustomerRoute.HOME) }, { navController.navigate(CustomerRoute.HOME) }, sessionViewModel::logout,
+                onBecomeSeller = config.sellerOnboardingUrl.takeIf(String::isNotBlank)?.let { url -> ({ uriHandler.openUri(url) }) })
         }
         composable(CustomerRoute.ADDRESSES) {
             AddressManagementRoute(navController::popBackStack, { navController.navigate(CustomerRoute.addressEditor()) }, { navController.navigate(CustomerRoute.addressEditor(it)) })
@@ -264,6 +271,7 @@ data class CustomerNavigationConfig(
     val applicationName: String,
     val apiBaseUrl: String,
     val sandboxPaymentAllowed: Boolean,
+    val sellerOnboardingUrl: String = "",
 )
 
 internal object CustomerRoute {

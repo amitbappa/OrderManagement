@@ -74,6 +74,7 @@ class CustomerMainActivity : ComponentActivity(), RazorpayCheckoutHost, PaymentR
                         applicationName = BuildConfig.APPLICATION_NAME,
                         apiBaseUrl = BuildConfig.API_BASE_URL,
                         sandboxPaymentAllowed = BuildConfig.SANDBOX_PAYMENT_ALLOWED,
+                        sellerOnboardingUrl = BuildConfig.SELLER_ONBOARDING_URL,
                     ),
                     notificationRouter = notificationRouter,
                 )
