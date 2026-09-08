@@ -72,7 +72,7 @@ class OrderRepositoryImplTest {
         kotlinx.coroutines.test.runTest {
             val promotion = """
                 {"store":{"name":"Green Kitchen","type":"RESTAURANT"},"items":[],"address":null,
-                "priceBreakdown":{"itemTotal":600.00,"optionTotal":0,"deliveryFee":0,"handlingFee":0,"tax":0,"discount":60.00,"payableAmount":540.00},
+                "priceBreakdown":{"itemTotal":600.00,"optionTotal":0,"discountedMerchandiseSubtotal":540.00,"deliveryFee":40.00,"handlingFee":0,"platformFee":10.00,"tax":27.00,"discount":60.00,"payableAmount":617.00},
                 "appliedPromotion":{"code":"FOOD10","name":"Food ten","discountType":"PERCENTAGE","percentageValue":10,"fixedAmount":null,"discountAmount":60.00,"currency":"INR"},
                 "estimatedPreparationMinutes":20,"availablePaymentMethods":["RAZORPAY","CASH_ON_DELIVERY"]}
             """.trimIndent()
@@ -80,7 +80,11 @@ class OrderRepositoryImplTest {
             val preview = repository.preview(OrderChannel.FOOD, 3, couponCode = " food10 ") as ApiResult.Success
             val previewRequest = server.takeRequest().body.readUtf8()
             assertEquals(BigDecimal("60.00"), preview.data.priceBreakdown.discount)
-            assertEquals(BigDecimal("540.00"), preview.data.priceBreakdown.payableAmount)
+            assertEquals(BigDecimal("540.00"), preview.data.priceBreakdown.discountedMerchandiseSubtotal)
+            assertEquals(BigDecimal("27.00"), preview.data.priceBreakdown.tax)
+            assertEquals(BigDecimal("40.00"), preview.data.priceBreakdown.deliveryFee)
+            assertEquals(BigDecimal("10.00"), preview.data.priceBreakdown.platformFee)
+            assertEquals(BigDecimal("617.00"), preview.data.priceBreakdown.payableAmount)
             assertEquals("FOOD10", preview.data.appliedPromotion?.code)
             assertEquals(true, previewRequest.contains("\"couponCode\":\"food10\""))
             assertEquals(false, previewRequest.contains("discountAmount"))
@@ -231,6 +235,29 @@ class OrderRepositoryImplTest {
 
             assertEquals("Keyboard", result.data.items.single().productName)
             assertEquals(BigDecimal("40.00"), result.data.totalAmount)
+        }
+
+    @Test
+    fun `details maps immutable financial receipt snapshots`() =
+        kotlinx.coroutines.test.runTest {
+            server.enqueue(jsonResponse(ORDER_JSON.replace(
+                "\"items\": [{",
+                "\"itemTotal\":600.00,\"optionTotal\":0,\"originalSubtotal\":600.00," +
+                    "\"discount\":60.00,\"discountedMerchandiseSubtotal\":540.00," +
+                    "\"tax\":27.00,\"taxName\":\"Tax\",\"taxRate\":5.0000," +
+                    "\"deliveryFee\":40.00,\"handlingFee\":0,\"platformFee\":10.00," +
+                    "\"payableAmount\":617.00,\"receiptNumber\":\"FN-2026-SAFE-123\"," +
+                    "\"items\": [{",
+            )))
+
+            val result = repository.getOrderDetails(7) as ApiResult.Success
+
+            assertEquals(BigDecimal("540.00"), result.data.priceBreakdown?.discountedMerchandiseSubtotal)
+            assertEquals(BigDecimal("27.00"), result.data.priceBreakdown?.tax)
+            assertEquals(BigDecimal("10.00"), result.data.priceBreakdown?.platformFee)
+            assertEquals(BigDecimal("617.00"), result.data.priceBreakdown?.payableAmount)
+            assertEquals(BigDecimal("5.0000"), result.data.taxRate)
+            assertEquals("FN-2026-SAFE-123", result.data.receiptNumber)
         }
 
     @Test

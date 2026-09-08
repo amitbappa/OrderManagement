@@ -19,6 +19,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -161,12 +164,36 @@ private fun OrderContent(
             }
         }
         HorizontalDivider(Modifier.padding(vertical = 20.dp))
+        val price = order.priceBreakdown
+        Text("Items subtotal: ${(order.originalSubtotal ?: price?.itemTotal ?: order.totalAmount).formatPrice(order.currency)}")
         order.appliedPromotion?.let { promotion ->
-            Text("Subtotal: ${(order.originalSubtotal ?: order.priceBreakdown?.itemTotal ?: order.totalAmount).formatPrice(order.currency)}")
             Text("Promo ${promotion.code}: -${promotion.discountAmount.formatPrice(order.currency)}")
         }
-        Text("Payable amount: ${(order.priceBreakdown?.payableAmount ?: order.totalAmount).formatPrice(order.currency)}",
+        price?.let {
+            Text("Discounted subtotal: ${it.discountedMerchandiseSubtotal.formatPrice(order.currency)}")
+            Text("${order.taxName} (${order.taxRate.stripTrailingZeros().toPlainString()}%): ${it.tax.formatPrice(order.currency)}")
+            Text("Delivery fee: ${it.deliveryFee.formatPrice(order.currency)}")
+            Text("Platform fee: ${it.platformFee.formatPrice(order.currency)}")
+            if (it.handlingFee.signum() > 0) {
+                Text("Legacy handling fee: ${it.handlingFee.formatPrice(order.currency)}")
+            }
+        }
+        Text("Total: ${(price?.payableAmount ?: order.totalAmount).formatPrice(order.currency)}",
             style = MaterialTheme.typography.headlineSmall)
+        order.receiptNumber?.let { receiptNumber ->
+            var showReceipt by remember(order.id) { mutableStateOf(false) }
+            TextButton(onClick = { showReceipt = !showReceipt }) {
+                Text(if (showReceipt) "Hide receipt" else "View receipt")
+            }
+            if (showReceipt) {
+                Text("Order receipt", style = MaterialTheme.typography.titleLarge)
+                Text("Receipt number: $receiptNumber")
+                Text("Order: ${order.orderNumber}")
+                Text("Store: ${order.storeName ?: "Unavailable"}")
+                Text("Payment method: ${order.paymentMethod?.let(::paymentMethodLabel) ?: "Pending"}")
+                Text("Final paid/due amount: ${(price?.payableAmount ?: order.totalAmount).formatPrice(order.currency)}")
+            }
+        }
         order.shippingAddress?.let { address ->
             HorizontalDivider(Modifier.padding(vertical = 20.dp))
             Text("Shipping address", style = MaterialTheme.typography.titleLarge)

@@ -64,12 +64,22 @@ fun OrderConfirmationRoute(
             }
         }
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
+        val price = order.priceBreakdown
+        Text("Items subtotal: ${(order.originalSubtotal ?: price?.itemTotal ?: order.totalAmount).formatPrice(order.currency)}")
         order.appliedPromotion?.let { promotion ->
-            Text("Subtotal: ${(order.originalSubtotal ?: order.priceBreakdown?.itemTotal ?: order.totalAmount).formatPrice(order.currency)}")
             Text("Promo ${promotion.code}: -${promotion.discountAmount.formatPrice(order.currency)}")
         }
+        price?.let {
+            Text("Discounted subtotal: ${it.discountedMerchandiseSubtotal.formatPrice(order.currency)}")
+            Text("${order.taxName} (${order.taxRate.stripTrailingZeros().toPlainString()}%): ${it.tax.formatPrice(order.currency)}")
+            Text("Delivery fee: ${it.deliveryFee.formatPrice(order.currency)}")
+            Text("Platform fee: ${it.platformFee.formatPrice(order.currency)}")
+            if (it.handlingFee.signum() > 0) {
+                Text("Legacy handling fee: ${it.handlingFee.formatPrice(order.currency)}")
+            }
+        }
         Text(
-            text = "Payable amount: ${(order.priceBreakdown?.payableAmount ?: order.totalAmount).formatPrice(order.currency)}",
+            text = "Total: ${(price?.payableAmount ?: order.totalAmount).formatPrice(order.currency)}",
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.primary,
         )

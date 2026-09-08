@@ -31,4 +31,9 @@ data class OrderDetailsResponseDto(
     val deliveryStatus: String? = null,
     val originalSubtotal: BigDecimal? = null,
     val appliedPromotion: AppliedPromotionResponseDto? = null,
+    val discountedMerchandiseSubtotal: BigDecimal? = null,
+    val taxName: String? = null,
+    val taxRate: BigDecimal? = null,
+    val platformFee: BigDecimal? = null,
+    val receiptNumber: String? = null,
 )

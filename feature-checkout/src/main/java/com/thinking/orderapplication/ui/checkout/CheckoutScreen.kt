@@ -121,13 +121,19 @@ fun CheckoutScreen(
                     preview.storeName?.let { Text(it, style = androidx.compose.material3.MaterialTheme.typography.titleLarge) }
                     val price = preview.priceBreakdown
                     val currency = preview.currency
-                    Text("Subtotal: ${price.itemTotal.add(price.optionTotal).formatPrice(currency)}", modifier = Modifier.padding(top = 8.dp))
-                    if (price.deliveryFee.signum() != 0) Text("Delivery: ${price.deliveryFee.formatPrice(currency)}")
-                    if (price.handlingFee.signum() != 0) Text("Handling: ${price.handlingFee.formatPrice(currency)}")
-                    if (price.tax.signum() != 0) Text("Tax: ${price.tax.formatPrice(currency)}")
-                    if (price.discount.signum() != 0) Text("Discount: -${price.discount.formatPrice(currency)}")
-                    Text("Payable: ${price.payableAmount.formatPrice(currency)}", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
-                    preview.appliedPromotion?.let { Text("Coupon ${it.code} applied") }
+                    Text("Items subtotal: ${price.itemTotal.add(price.optionTotal).formatPrice(currency)}", modifier = Modifier.padding(top = 8.dp))
+                    preview.appliedPromotion?.let {
+                        Text("Promo ${it.code}: -${price.discount.formatPrice(currency)}")
+                        Text("Coupon ${it.code} applied")
+                    }
+                    Text("Discounted subtotal: ${price.discountedMerchandiseSubtotal.formatPrice(currency)}")
+                    Text("Tax: ${price.tax.formatPrice(currency)}")
+                    Text("Delivery fee: ${price.deliveryFee.formatPrice(currency)}")
+                    Text("Platform fee: ${price.platformFee.formatPrice(currency)}")
+                    if (price.handlingFee.signum() > 0) {
+                        Text("Legacy handling fee: ${price.handlingFee.formatPrice(currency)}")
+                    }
+                    Text("Total: ${price.payableAmount.formatPrice(currency)}", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
                 } ?: OrderSummarySection(state.cart)
                 if (state.isPreviewLoading) CircularProgressIndicator(Modifier.padding(top = 12.dp))
                 state.previewError?.let {

@@ -16,6 +16,7 @@ private fun fields(
     totalAmount: BigDecimal,
     itemTotal: BigDecimal?, optionTotal: BigDecimal?, deliveryFee: BigDecimal?,
     handlingFee: BigDecimal?, tax: BigDecimal?, discount: BigDecimal?, payableAmount: BigDecimal?,
+    discountedMerchandiseSubtotal: BigDecimal?, platformFee: BigDecimal?,
 ) = OrderPriceBreakdown(
     itemTotal ?: totalAmount,
     optionTotal ?: BigDecimal.ZERO,
@@ -24,6 +25,9 @@ private fun fields(
     tax ?: BigDecimal.ZERO,
     discount ?: BigDecimal.ZERO,
     payableAmount ?: totalAmount,
+    discountedMerchandiseSubtotal = discountedMerchandiseSubtotal
+        ?: (itemTotal ?: totalAmount).add(optionTotal ?: BigDecimal.ZERO).subtract(discount ?: BigDecimal.ZERO),
+    platformFee = platformFee ?: BigDecimal.ZERO,
 )
 
 fun OrderResponseDto.toDomain(): Order = Order(
@@ -34,11 +38,13 @@ fun OrderResponseDto.toDomain(): Order = Order(
     enumOrUnknown(orderType, OrderType.UNKNOWN), orderType,
     storeId, storeName, enumOrUnknown(storeType, StoreType.UNKNOWN), storeType,
     shippingAddress?.toDomain(),
-    fields(status, totalAmount, itemTotal, optionTotal, deliveryFee, handlingFee, tax, discount, payableAmount),
+    fields(status, totalAmount, itemTotal, optionTotal, deliveryFee, handlingFee, tax, discount,
+        payableAmount, discountedMerchandiseSubtotal, platformFee),
     deliveryInstructions, estimatedPreparationMinutes, StoreFulfillmentStatus.fromBackendValue(storeFulfillmentStatus),
     currency?.takeIf(String::isNotBlank) ?: "INR", enumOrNull<PaymentMethod>(paymentMethod), enumOrNull<PaymentStatus>(paymentStatus),
     RiderDeliveryStatus.fromBackendValue(deliveryStatus),
     originalSubtotal, appliedPromotion?.toDomain(),
+    taxName ?: "Tax", taxRate ?: BigDecimal.ZERO, receiptNumber,
 )
 
 private fun OrderItemResponseDto.toDomain(): OrderItem = OrderItem(
@@ -55,11 +61,13 @@ fun OrderDetailsResponseDto.toDomain(): Order = Order(
     enumOrUnknown(orderType, OrderType.UNKNOWN), orderType,
     storeId, storeName, enumOrUnknown(storeType, StoreType.UNKNOWN), storeType,
     shippingAddress?.toDomain(),
-    fields(status, totalAmount, itemTotal, optionTotal, deliveryFee, handlingFee, tax, discount, payableAmount),
+    fields(status, totalAmount, itemTotal, optionTotal, deliveryFee, handlingFee, tax, discount,
+        payableAmount, discountedMerchandiseSubtotal, platformFee),
     deliveryInstructions, estimatedPreparationMinutes, StoreFulfillmentStatus.fromBackendValue(storeFulfillmentStatus),
     currency?.takeIf(String::isNotBlank) ?: "INR", enumOrNull<PaymentMethod>(paymentMethod), enumOrNull<PaymentStatus>(paymentStatus),
     RiderDeliveryStatus.fromBackendValue(deliveryStatus),
     originalSubtotal, appliedPromotion?.toDomain(),
+    taxName ?: "Tax", taxRate ?: BigDecimal.ZERO, receiptNumber,
 )
 
 fun OrderSummaryResponseDto.toDomain(): OrderSummary = OrderSummary(
@@ -93,6 +101,8 @@ private fun OrderAddressResponseDto.toDomain() = OrderAddressSnapshot(
 
 private fun OrderPriceBreakdownDto.toDomain() = OrderPriceBreakdown(
     itemTotal, optionTotal, deliveryFee, handlingFee, tax, discount, payableAmount,
+    discountedMerchandiseSubtotal ?: itemTotal.add(optionTotal).subtract(discount),
+    platformFee ?: BigDecimal.ZERO,
 )
 
 fun OrderStatusHistoryResponseDto.toDomain() = OrderStatusHistoryEntry(

@@ -20,6 +20,8 @@ data class OrderPriceBreakdown(
     val tax: BigDecimal,
     val discount: BigDecimal,
     val payableAmount: BigDecimal,
+    val discountedMerchandiseSubtotal: BigDecimal = itemTotal.add(optionTotal).subtract(discount),
+    val platformFee: BigDecimal = BigDecimal.ZERO,
 )
 
 data class AppliedPromotion(
@@ -64,6 +66,9 @@ data class Order(
     val deliveryStatus: RiderDeliveryStatus = RiderDeliveryStatus.UNKNOWN,
     val originalSubtotal: BigDecimal? = null,
     val appliedPromotion: AppliedPromotion? = null,
+    val taxName: String = "Tax",
+    val taxRate: BigDecimal = BigDecimal.ZERO,
+    val receiptNumber: String? = null,
 )
 
 data class OrderItem(
