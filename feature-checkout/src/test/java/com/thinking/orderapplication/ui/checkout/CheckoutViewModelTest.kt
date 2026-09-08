@@ -30,6 +30,7 @@ import com.thinking.orderapplication.domain.model.CheckoutPreview
 import com.thinking.orderapplication.domain.model.OrderPriceBreakdown
 import com.thinking.orderapplication.domain.model.StoreType
 import com.thinking.orderapplication.domain.model.PaymentMethod
+import com.thinking.orderapplication.domain.model.AppliedPromotion
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CheckoutViewModelTest {
@@ -216,6 +217,53 @@ class CheckoutViewModelTest {
                 PaymentMethod.CASH_ON_DELIVERY,
             )
         }
+    }
+
+    @Test
+    fun `coupon apply uses backend preview and checkout forwards normalized code`() = runTest {
+        val discounted = preview().copy(
+            priceBreakdown = preview().priceBreakdown.copy(
+                discount = BigDecimal("4.00"), payableAmount = BigDecimal("36.00"),
+            ),
+            appliedPromotion = AppliedPromotion("FOOD10", "Food ten", "PERCENTAGE",
+                BigDecimal("10"), null, BigDecimal("4.00"), "INR"),
+        )
+        coEvery { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returnsMany listOf(
+            ApiResult.Success(cart()), ApiResult.Success(emptyCart()),
+        )
+        every { addressRepository.addresses } returns addressFlow
+        coEvery { addressRepository.getAddresses() } returns ApiResult.Success(listOf(address()))
+        coEvery { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.MARKET, any(), any(), null) } returns ApiResult.Success(preview())
+        coEvery { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.MARKET, 3, any(), "FOOD10") } returns ApiResult.Success(discounted)
+        coEvery { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3, any(), BigDecimal("36.00"), any(), "FOOD10") } returns ApiResult.Success(order())
+        val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.updateCouponInput(" food10 ")
+        viewModel.applyCoupon()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals("FOOD10", viewModel.uiState.value.preview?.appliedPromotion?.code)
+        assertEquals(BigDecimal("36.00"), viewModel.uiState.value.preview?.priceBreakdown?.payableAmount)
+
+        viewModel.placeOrder()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        coVerify(exactly = 1) { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3, null, BigDecimal("36.00"), PaymentMethod.RAZORPAY, "FOOD10") }
+    }
+
+    @Test
+    fun `stale coupon error removes it and refreshes undiscounted preview`() = runTest {
+        coEvery { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(cart())
+        every { addressRepository.addresses } returns addressFlow
+        coEvery { addressRepository.getAddresses() } returns ApiResult.Success(listOf(address()))
+        coEvery { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.MARKET, any(), any(), null) } returns ApiResult.Success(preview())
+        coEvery { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.MARKET, any(), any(), "EXPIRED") } returns ApiResult.Error("Coupon expired", 400)
+        val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        viewModel.updateCouponInput("expired"); viewModel.applyCoupon()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertNull(viewModel.uiState.value.activeCouponCode)
+        assertEquals("Coupon expired", viewModel.uiState.value.couponError)
+        assertEquals(BigDecimal("40.00"), viewModel.uiState.value.preview?.priceBreakdown?.payableAmount)
     }
 
     @Test

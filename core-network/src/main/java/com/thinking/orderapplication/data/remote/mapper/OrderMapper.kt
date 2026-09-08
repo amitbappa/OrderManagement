@@ -38,6 +38,7 @@ fun OrderResponseDto.toDomain(): Order = Order(
     deliveryInstructions, estimatedPreparationMinutes, StoreFulfillmentStatus.fromBackendValue(storeFulfillmentStatus),
     currency?.takeIf(String::isNotBlank) ?: "INR", enumOrNull<PaymentMethod>(paymentMethod), enumOrNull<PaymentStatus>(paymentStatus),
     RiderDeliveryStatus.fromBackendValue(deliveryStatus),
+    originalSubtotal, appliedPromotion?.toDomain(),
 )
 
 private fun OrderItemResponseDto.toDomain(): OrderItem = OrderItem(
@@ -58,6 +59,7 @@ fun OrderDetailsResponseDto.toDomain(): Order = Order(
     deliveryInstructions, estimatedPreparationMinutes, StoreFulfillmentStatus.fromBackendValue(storeFulfillmentStatus),
     currency?.takeIf(String::isNotBlank) ?: "INR", enumOrNull<PaymentMethod>(paymentMethod), enumOrNull<PaymentStatus>(paymentStatus),
     RiderDeliveryStatus.fromBackendValue(deliveryStatus),
+    originalSubtotal, appliedPromotion?.toDomain(),
 )
 
 fun OrderSummaryResponseDto.toDomain(): OrderSummary = OrderSummary(
@@ -78,7 +80,11 @@ fun CheckoutPreviewResponseDto.toDomain(): CheckoutPreview = CheckoutPreview(
     enumOrUnknown(store?.type, StoreType.UNKNOWN),
     items.map { CartItem(it.id, it.productId, it.productName, it.price, it.quantity, it.total) },
     address?.toDomain(), priceBreakdown.toDomain(), estimatedPreparationMinutes,
-    availablePaymentMethods,
+    availablePaymentMethods, appliedPromotion?.toDomain(), currency?.takeIf(String::isNotBlank) ?: "INR",
+)
+
+private fun AppliedPromotionResponseDto.toDomain() = AppliedPromotion(
+    code, name, discountType, percentageValue, fixedAmount, discountAmount, currency,
 )
 
 private fun OrderAddressResponseDto.toDomain() = OrderAddressSnapshot(

@@ -7,8 +7,20 @@ data class CheckoutPreviewResponseDto(
     val items: List<CartItemResponseDto> = emptyList(),
     val address: OrderAddressResponseDto?,
     val priceBreakdown: OrderPriceBreakdownDto,
+    val appliedPromotion: AppliedPromotionResponseDto? = null,
+    val currency: String? = null,
     val estimatedPreparationMinutes: Int?,
     val availablePaymentMethods: List<String> = emptyList(),
+)
+
+data class AppliedPromotionResponseDto(
+    val code: String,
+    val name: String,
+    val discountType: String,
+    val percentageValue: BigDecimal? = null,
+    val fixedAmount: BigDecimal? = null,
+    val discountAmount: BigDecimal,
+    val currency: String,
 )
 
 data class OrderStoreSnapshotDto(

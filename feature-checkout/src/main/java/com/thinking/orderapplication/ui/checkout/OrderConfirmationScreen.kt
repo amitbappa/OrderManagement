@@ -64,6 +64,10 @@ fun OrderConfirmationRoute(
             }
         }
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
+        order.appliedPromotion?.let { promotion ->
+            Text("Subtotal: ${(order.originalSubtotal ?: order.priceBreakdown?.itemTotal ?: order.totalAmount).formatPrice(order.currency)}")
+            Text("Promo ${promotion.code}: -${promotion.discountAmount.formatPrice(order.currency)}")
+        }
         Text(
             text = "Payable amount: ${(order.priceBreakdown?.payableAmount ?: order.totalAmount).formatPrice(order.currency)}",
             style = MaterialTheme.typography.headlineSmall,

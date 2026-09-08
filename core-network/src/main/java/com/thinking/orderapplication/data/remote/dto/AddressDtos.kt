@@ -36,4 +36,5 @@ data class CheckoutRequestDto(
     val deliveryInstructions: String? = null,
     val expectedPayableAmount: BigDecimal? = null,
     val paymentMethod: String? = null,
+    val couponCode: String? = null,
 )

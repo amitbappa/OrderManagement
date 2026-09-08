@@ -22,6 +22,16 @@ data class OrderPriceBreakdown(
     val payableAmount: BigDecimal,
 )
 
+data class AppliedPromotion(
+    val code: String,
+    val name: String,
+    val discountType: String,
+    val percentageValue: BigDecimal?,
+    val fixedAmount: BigDecimal?,
+    val discountAmount: BigDecimal,
+    val currency: String,
+)
+
 data class SelectedOptionSnapshot(
     val optionId: Long?, val groupName: String?, val optionName: String?,
     val additionalPrice: BigDecimal?,
@@ -52,6 +62,8 @@ data class Order(
     val paymentMethod: PaymentMethod? = null,
     val paymentStatus: PaymentStatus? = null,
     val deliveryStatus: RiderDeliveryStatus = RiderDeliveryStatus.UNKNOWN,
+    val originalSubtotal: BigDecimal? = null,
+    val appliedPromotion: AppliedPromotion? = null,
 )
 
 data class OrderItem(
@@ -106,6 +118,8 @@ data class CheckoutPreview(
     val priceBreakdown: OrderPriceBreakdown,
     val estimatedPreparationMinutes: Int?,
     val availablePaymentMethods: List<String>,
+    val appliedPromotion: AppliedPromotion? = null,
+    val currency: String = "INR",
 )
 
 data class OrderStatusHistoryEntry(

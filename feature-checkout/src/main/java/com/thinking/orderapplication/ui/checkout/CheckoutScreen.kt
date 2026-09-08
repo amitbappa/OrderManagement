@@ -28,6 +28,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.thinking.orderapplication.ui.cart.EmptyCartContent
 import com.thinking.orderapplication.ui.common.ErrorContent
 import com.thinking.orderapplication.domain.model.PaymentMethod
+import com.thinking.orderapplication.ui.common.formatPrice
 
 @Composable
 fun CheckoutRoute(
@@ -52,6 +53,9 @@ fun CheckoutRoute(
         onDeliveryInstructionsChange = viewModel::updateDeliveryInstructions,
         onRefreshPreview = viewModel::loadPreview,
         onSelectPaymentMethod = viewModel::selectPaymentMethod,
+        onCouponChange = viewModel::updateCouponInput,
+        onApplyCoupon = viewModel::applyCoupon,
+        onRemoveCoupon = viewModel::removeCoupon,
     )
 }
 
@@ -67,6 +71,9 @@ fun CheckoutScreen(
     onDeliveryInstructionsChange: (String) -> Unit,
     onRefreshPreview: () -> Unit,
     onSelectPaymentMethod: (PaymentMethod) -> Unit,
+    onCouponChange: (String) -> Unit = {},
+    onApplyCoupon: () -> Unit = {},
+    onRemoveCoupon: () -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -113,18 +120,35 @@ fun CheckoutScreen(
                 state.preview?.let { preview ->
                     preview.storeName?.let { Text(it, style = androidx.compose.material3.MaterialTheme.typography.titleLarge) }
                     val price = preview.priceBreakdown
-                    Text("Items: ${price.itemTotal.toPlainString()}", modifier = Modifier.padding(top = 8.dp))
-                    if (price.deliveryFee.signum() != 0) Text("Delivery: ${price.deliveryFee.toPlainString()}")
-                    if (price.handlingFee.signum() != 0) Text("Handling: ${price.handlingFee.toPlainString()}")
-                    if (price.tax.signum() != 0) Text("Tax: ${price.tax.toPlainString()}")
-                    if (price.discount.signum() != 0) Text("Discount: ${price.discount.toPlainString()}")
-                    Text("Payable: ${price.payableAmount.toPlainString()}", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
+                    val currency = preview.currency
+                    Text("Subtotal: ${price.itemTotal.add(price.optionTotal).formatPrice(currency)}", modifier = Modifier.padding(top = 8.dp))
+                    if (price.deliveryFee.signum() != 0) Text("Delivery: ${price.deliveryFee.formatPrice(currency)}")
+                    if (price.handlingFee.signum() != 0) Text("Handling: ${price.handlingFee.formatPrice(currency)}")
+                    if (price.tax.signum() != 0) Text("Tax: ${price.tax.formatPrice(currency)}")
+                    if (price.discount.signum() != 0) Text("Discount: -${price.discount.formatPrice(currency)}")
+                    Text("Payable: ${price.payableAmount.formatPrice(currency)}", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
+                    preview.appliedPromotion?.let { Text("Coupon ${it.code} applied") }
                 } ?: OrderSummarySection(state.cart)
                 if (state.isPreviewLoading) CircularProgressIndicator(Modifier.padding(top = 12.dp))
                 state.previewError?.let {
                     ErrorContent(it, Modifier.padding(top = 12.dp))
                     TextButton(onClick = onRefreshPreview) { Text("Refresh summary") }
                 }
+                Text("Promo code", style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 20.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = state.couponInput,
+                        onValueChange = onCouponChange,
+                        label = { Text("Promo code") },
+                        singleLine = true,
+                        enabled = !state.isPlacingOrder && state.activeCouponCode == null,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (state.activeCouponCode == null) TextButton(onClick = onApplyCoupon) { Text("Apply") }
+                    else TextButton(onClick = onRemoveCoupon) { Text("Remove") }
+                }
+                state.couponError?.let { ErrorContent(it) }
                 Text("Shipping address", modifier = Modifier.padding(top = 20.dp))
                 state.addressError?.let { ErrorContent(it) }
                 if (state.addresses.isEmpty()) {
