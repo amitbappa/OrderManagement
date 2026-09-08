@@ -50,6 +50,8 @@ data class OrderPriceBreakdownDto(
     val tax: BigDecimal,
     val discount: BigDecimal,
     val payableAmount: BigDecimal,
+    val discountedMerchandiseSubtotal: BigDecimal? = null,
+    val platformFee: BigDecimal? = null,
 )
 
 data class SelectedOptionSnapshotResponseDto(
