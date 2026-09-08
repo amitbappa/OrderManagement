@@ -267,6 +267,61 @@ class CheckoutViewModelTest {
     }
 
     @Test
+    fun `minimum order failure keeps coupon retryable after cart changes`() = runTest {
+        val discounted = preview().copy(
+            priceBreakdown = preview().priceBreakdown.copy(
+                discount = BigDecimal("4.00"), payableAmount = BigDecimal("36.00"),
+            ),
+            appliedPromotion = AppliedPromotion(
+                "FOOD10", "Food ten", "PERCENTAGE",
+                BigDecimal("10"), null, BigDecimal("4.00"), "INR",
+            ),
+        )
+        coEvery { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returnsMany listOf(
+            ApiResult.Success(cart(quantity = 2, total = "498.00")),
+            ApiResult.Success(cart(quantity = 3, total = "747.00")),
+        )
+        every { addressRepository.addresses } returns addressFlow
+        coEvery { addressRepository.getAddresses() } returns ApiResult.Success(listOf(address()))
+        coEvery {
+            orderRepository.preview(
+                com.thinking.orderapplication.config.OrderChannel.MARKET, any(), any(), null,
+            )
+        } returns ApiResult.Success(preview())
+        coEvery {
+            orderRepository.preview(
+                com.thinking.orderapplication.config.OrderChannel.MARKET, 3, any(), "FOOD10",
+            )
+        } returnsMany listOf(
+            ApiResult.Error("Minimum order 500.00 INR required.", 400),
+            ApiResult.Success(discounted),
+        )
+        val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.updateCouponInput("food10")
+        viewModel.applyCoupon()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertNull(viewModel.uiState.value.activeCouponCode)
+        assertEquals("FOOD10", viewModel.uiState.value.couponInput)
+        assertEquals("Minimum order 500.00 INR required.", viewModel.uiState.value.couponError)
+
+        viewModel.loadLatestCart()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        viewModel.applyCoupon()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("FOOD10", viewModel.uiState.value.activeCouponCode)
+        assertNull(viewModel.uiState.value.couponError)
+        assertEquals("FOOD10", viewModel.uiState.value.preview?.appliedPromotion?.code)
+        coVerify(exactly = 2) {
+            orderRepository.preview(
+                com.thinking.orderapplication.config.OrderChannel.MARKET, 3, any(), "FOOD10",
+            )
+        }
+    }
+
+    @Test
     fun `checkout freezes its explicit channel for preview and submission`() = runTest {
         var selected = com.thinking.orderapplication.config.OrderChannel.FOOD
         val resolver = object : com.thinking.orderapplication.domain.channel.ScreenOrderChannelResolver {
