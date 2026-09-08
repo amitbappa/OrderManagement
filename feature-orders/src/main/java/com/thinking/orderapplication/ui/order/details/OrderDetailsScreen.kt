@@ -161,10 +161,12 @@ private fun OrderContent(
             }
         }
         HorizontalDivider(Modifier.padding(vertical = 20.dp))
-        Text(
-            "Payable amount: ${(order.priceBreakdown?.payableAmount ?: order.totalAmount).toPlainString()}",
-            style = MaterialTheme.typography.headlineSmall,
-        )
+        order.appliedPromotion?.let { promotion ->
+            Text("Subtotal: ${(order.originalSubtotal ?: order.priceBreakdown?.itemTotal ?: order.totalAmount).formatPrice(order.currency)}")
+            Text("Promo ${promotion.code}: -${promotion.discountAmount.formatPrice(order.currency)}")
+        }
+        Text("Payable amount: ${(order.priceBreakdown?.payableAmount ?: order.totalAmount).formatPrice(order.currency)}",
+            style = MaterialTheme.typography.headlineSmall)
         order.shippingAddress?.let { address ->
             HorizontalDivider(Modifier.padding(vertical = 20.dp))
             Text("Shipping address", style = MaterialTheme.typography.titleLarge)

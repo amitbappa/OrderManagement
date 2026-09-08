@@ -68,6 +68,35 @@ class OrderRepositoryImplTest {
         }
 
     @Test
+    fun `promotion preview and checkout send only code and map authoritative totals`() =
+        kotlinx.coroutines.test.runTest {
+            val promotion = """
+                {"store":{"name":"Green Kitchen","type":"RESTAURANT"},"items":[],"address":null,
+                "priceBreakdown":{"itemTotal":600.00,"optionTotal":0,"deliveryFee":0,"handlingFee":0,"tax":0,"discount":60.00,"payableAmount":540.00},
+                "appliedPromotion":{"code":"FOOD10","name":"Food ten","discountType":"PERCENTAGE","percentageValue":10,"fixedAmount":null,"discountAmount":60.00,"currency":"INR"},
+                "estimatedPreparationMinutes":20,"availablePaymentMethods":["RAZORPAY","CASH_ON_DELIVERY"]}
+            """.trimIndent()
+            server.enqueue(jsonResponse(promotion))
+            val preview = repository.preview(OrderChannel.FOOD, 3, couponCode = " food10 ") as ApiResult.Success
+            val previewRequest = server.takeRequest().body.readUtf8()
+            assertEquals(BigDecimal("60.00"), preview.data.priceBreakdown.discount)
+            assertEquals(BigDecimal("540.00"), preview.data.priceBreakdown.payableAmount)
+            assertEquals("FOOD10", preview.data.appliedPromotion?.code)
+            assertEquals(true, previewRequest.contains("\"couponCode\":\"food10\""))
+            assertEquals(false, previewRequest.contains("discountAmount"))
+
+            server.enqueue(jsonResponse(ORDER_JSON.replace(
+                "\"items\": [{",
+                "\"originalSubtotal\":600.00,\"discount\":60.00,\"payableAmount\":540.00,\"appliedPromotion\":{\"code\":\"FOOD10\",\"name\":\"Food ten\",\"discountType\":\"PERCENTAGE\",\"percentageValue\":10,\"discountAmount\":60.00,\"currency\":\"INR\"},\"items\": [{",
+            )))
+            repository.checkout(OrderChannel.MARKET, 3, expectedPayableAmount = BigDecimal("540.00"), couponCode = "FOOD10")
+            val checkoutBody = server.takeRequest().body.readUtf8()
+            assertEquals(true, checkoutBody.contains("\"couponCode\":\"FOOD10\""))
+            assertEquals(true, checkoutBody.contains("\"expectedPayableAmount\":540.00"))
+            assertEquals(false, checkoutBody.contains("discountAmount"))
+        }
+
+    @Test
     fun `empty cart checkout maps backend error`() = kotlinx.coroutines.test.runTest {
         server.enqueue(errorResponse(400, "Cart is empty"))
         val result = repository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3) as ApiResult.Error

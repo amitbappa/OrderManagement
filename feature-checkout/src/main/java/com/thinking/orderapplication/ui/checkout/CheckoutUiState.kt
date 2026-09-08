@@ -21,4 +21,7 @@ data class CheckoutUiState(
     val isPreviewLoading: Boolean = false,
     val previewError: String? = null,
     val selectedPaymentMethod: PaymentMethod = PaymentMethod.RAZORPAY,
+    val couponInput: String = "",
+    val activeCouponCode: String? = null,
+    val couponError: String? = null,
 )

@@ -16,8 +16,8 @@ class OrderRepositoryImpl @Inject constructor(
     private val orderApi: OrderApi,
     private val gson: Gson,
 ) : OrderRepository {
-    override suspend fun preview(channel: OrderChannel, addressId: Long, deliveryInstructions: String?) = execute(
-        request = { orderApi.preview(channel.backendValue, CheckoutRequestDto(addressId, deliveryInstructions.normalized())) },
+    override suspend fun preview(channel: OrderChannel, addressId: Long, deliveryInstructions: String?, couponCode: String?) = execute(
+        request = { orderApi.preview(channel.backendValue, CheckoutRequestDto(addressId, deliveryInstructions.normalized(), couponCode = couponCode.normalized())) },
         transform = { it.toDomain() }, defaultMessage = ::checkoutDefaultMessage,
     )
 
@@ -27,6 +27,7 @@ class OrderRepositoryImpl @Inject constructor(
         deliveryInstructions: String?,
         expectedPayableAmount: java.math.BigDecimal?,
         paymentMethod: PaymentMethod,
+        couponCode: String?,
     ) = execute(
         request = {
             orderApi.checkout(
@@ -36,6 +37,7 @@ class OrderRepositoryImpl @Inject constructor(
                     deliveryInstructions = deliveryInstructions.normalized(),
                     expectedPayableAmount = expectedPayableAmount,
                     paymentMethod = paymentMethod.name,
+                    couponCode = couponCode.normalized(),
                 ),
             )
         },

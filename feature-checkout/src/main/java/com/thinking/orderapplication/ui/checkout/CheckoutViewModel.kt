@@ -74,12 +74,34 @@ class CheckoutViewModel @Inject constructor(
         }
     }
 
+    fun updateCouponInput(value: String) {
+        if (!_uiState.value.isPlacingOrder && value.length <= 40) {
+            _uiState.update { it.copy(couponInput = value, couponError = null) }
+        }
+    }
+
+    fun applyCoupon() {
+        val code = _uiState.value.couponInput.trim().uppercase().takeIf(String::isNotEmpty)
+        if (code == null) {
+            _uiState.update { it.copy(couponError = "Enter a promo code.") }
+            return
+        }
+        _uiState.update { it.copy(activeCouponCode = code, couponInput = code, couponError = null) }
+        loadPreview()
+    }
+
+    fun removeCoupon() {
+        _uiState.update { it.copy(activeCouponCode = null, couponInput = "", couponError = null) }
+        loadPreview()
+    }
+
     fun loadPreview() {
         val addressId = _uiState.value.selectedAddressId ?: return
         if (_uiState.value.cart?.items.isNullOrEmpty()) return
         viewModelScope.launch {
             _uiState.update { it.copy(isPreviewLoading = true, previewError = null) }
-            when (val result = orderRepository.preview(channel, addressId, _uiState.value.deliveryInstructions)) {
+            val requestedCoupon = _uiState.value.activeCouponCode
+            when (val result = orderRepository.preview(channel, addressId, _uiState.value.deliveryInstructions, requestedCoupon)) {
                 is ApiResult.Success -> _uiState.update {
                     val available = result.data.availablePaymentMethods
                     val selected = it.selectedPaymentMethod.takeIf { method -> method.name in available }
@@ -91,10 +113,16 @@ class CheckoutViewModel @Inject constructor(
                         preview = result.data,
                         previewError = null,
                         selectedPaymentMethod = selected,
+                        couponError = if (requestedCoupon != null) null else it.couponError,
                     )
                 }
-                is ApiResult.Error -> _uiState.update {
-                    it.copy(isPreviewLoading = false, preview = null, previewError = result.message)
+                is ApiResult.Error -> {
+                    if (requestedCoupon != null) {
+                        _uiState.update { it.copy(isPreviewLoading = false, activeCouponCode = null, couponError = result.message) }
+                        loadPreview()
+                    } else _uiState.update {
+                        it.copy(isPreviewLoading = false, preview = null, previewError = result.message)
+                    }
                 }
             }
         }
@@ -149,6 +177,7 @@ class CheckoutViewModel @Inject constructor(
                 state.deliveryInstructions.trim().takeIf(String::isNotEmpty),
                 state.preview?.priceBreakdown?.payableAmount,
                 state.selectedPaymentMethod,
+                state.activeCouponCode,
             )) {
                 is ApiResult.Success -> {
                     val refreshedCart = when (val cartResult = cartRepository.getCart(channel)) {

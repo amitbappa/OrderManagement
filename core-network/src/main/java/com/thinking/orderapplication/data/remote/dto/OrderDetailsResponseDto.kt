@@ -29,4 +29,6 @@ data class OrderDetailsResponseDto(
     val paymentMethod: String? = null,
     val paymentStatus: String? = null,
     val deliveryStatus: String? = null,
+    val originalSubtotal: BigDecimal? = null,
+    val appliedPromotion: AppliedPromotionResponseDto? = null,
 )
