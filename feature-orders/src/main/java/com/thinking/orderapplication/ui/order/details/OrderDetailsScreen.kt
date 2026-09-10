@@ -16,6 +16,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,6 +41,9 @@ import com.thinking.orderapplication.ui.order.riderDeliverySteps
 import com.thinking.orderapplication.ui.common.paymentMethodLabel
 import com.thinking.orderapplication.ui.common.paymentStatusLabel
 import com.thinking.orderapplication.ui.common.formatPrice
+import com.thinking.orderapplication.domain.model.SupportIssueType
+import com.thinking.orderapplication.domain.model.SupportIssueStatus
+import java.math.BigDecimal
 
 @Composable
 fun OrderDetailsRoute(
@@ -51,6 +57,8 @@ fun OrderDetailsRoute(
         state, onBack, viewModel::loadOrder, showResumePayment, onResumePayment,
         onCancel = viewModel::cancelOrder,
         onRefreshTracking = viewModel::refreshTracking,
+        onReportIssue = viewModel::reportIssue,
+        onCancelIssue = viewModel::cancelIssue,
     )
 }
 
@@ -64,6 +72,8 @@ fun OrderDetailsScreen(
     onResumePayment: (Long) -> Unit = {},
     onCancel: () -> Unit = {},
     onRefreshTracking: () -> Unit = {},
+    onReportIssue: (SupportIssueType, Long?, String, BigDecimal?) -> Unit = { _, _, _, _ -> },
+    onCancelIssue: (Long) -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -89,6 +99,8 @@ fun OrderDetailsScreen(
                 onResumePayment = onResumePayment,
                 onCancel = onCancel,
                 onRefreshTracking = onRefreshTracking,
+                onReportIssue = onReportIssue,
+                onCancelIssue = onCancelIssue,
             )
             else -> Column(
                 modifier = Modifier
@@ -115,6 +127,8 @@ private fun OrderContent(
     onResumePayment: (Long) -> Unit = {},
     onCancel: () -> Unit = {},
     onRefreshTracking: () -> Unit = {},
+    onReportIssue: (SupportIssueType, Long?, String, BigDecimal?) -> Unit = { _, _, _, _ -> },
+    onCancelIssue: (Long) -> Unit = {},
 ) {
     val order = checkNotNull(state.order)
     Column(
@@ -235,6 +249,14 @@ private fun OrderContent(
             Text("Status: ${paymentStatusLabel(payment, order.mappedStatus)}")
             Text("Amount: ${payment.amount.formatPrice(payment.currency)}")
         }
+        if (order.mappedStatus in setOf(
+                com.thinking.orderapplication.domain.model.OrderStatus.CONFIRMED,
+                com.thinking.orderapplication.domain.model.OrderStatus.SHIPPED,
+                com.thinking.orderapplication.domain.model.OrderStatus.DELIVERED,
+            )) {
+            HorizontalDivider(Modifier.padding(vertical = 20.dp))
+            SupportSection(state, order, onReportIssue, onCancelIssue)
+        }
         state.operationMessage?.let { ErrorContent(it, Modifier.padding(top = 12.dp)) }
         if (showResumePayment && order.status == "CREATED" &&
             order.paymentMethod != com.thinking.orderapplication.domain.model.PaymentMethod.CASH_ON_DELIVERY) {
@@ -242,5 +264,62 @@ private fun OrderContent(
                 Text("Resume payment")
             }
         }
+    }
+}
+
+@Composable
+private fun SupportSection(
+    state: OrderDetailsUiState,
+    order: Order,
+    onReportIssue: (SupportIssueType, Long?, String, BigDecimal?) -> Unit,
+    onCancelIssue: (Long) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    var type by remember { mutableStateOf(SupportIssueType.MISSING_ITEM) }
+    var itemId by remember { mutableStateOf<Long?>(null) }
+    var description by remember { mutableStateOf("") }
+    var requested by remember { mutableStateOf("") }
+    val itemTypes = setOf(SupportIssueType.MISSING_ITEM, SupportIssueType.WRONG_ITEM, SupportIssueType.DAMAGED_ITEM, SupportIssueType.QUALITY_ISSUE, SupportIssueType.QUANTITY_ISSUE)
+    Text("Support / Issues", style = MaterialTheme.typography.titleLarge)
+    state.supportCases.forEach { issue ->
+        Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            Text(issue.caseNumber, style = MaterialTheme.typography.titleMedium)
+            Text("${issue.issueType.name.replace('_', ' ').lowercase().replaceFirstChar(Char::uppercase)} • ${issue.status.name.replace('_', ' ')}")
+            Text(issue.description)
+            issue.storeResponse?.let { Text("Store response: $it") }
+            issue.resolutionNotes?.let { Text("Resolution: $it") }
+            issue.refunds.forEach { refund -> Text("Refund ${refund.refundNumber}: ${refund.totalAmount.formatPrice(refund.currency)} • ${refund.status.name}") }
+            issue.history.forEach { entry ->
+                Text("${entry.status.name.replace('_', ' ')}: ${entry.note ?: "Status updated"}")
+            }
+            if (issue.status == SupportIssueStatus.OPEN) TextButton(enabled = !state.supportSubmitting, onClick = { onCancelIssue(issue.id) }) { Text("Cancel issue") }
+        }
+    }
+    if (state.supportLoading) Text("Loading support cases…")
+    state.supportMessage?.let { ErrorContent(it, Modifier.padding(top = 8.dp)) }
+    TextButton(onClick = { open = !open }) { Text(if (open) "Close issue form" else "Report an issue") }
+    if (open) {
+        Text("Issue type", style = MaterialTheme.typography.titleMedium)
+        SupportIssueType.entries.forEach { candidate ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(selected = type == candidate, onClick = { type = candidate; if (candidate !in itemTypes) itemId = null })
+                Text(candidate.name.replace('_', ' ').lowercase().replaceFirstChar(Char::uppercase))
+            }
+        }
+        if (type in itemTypes) {
+            Text("Affected item", style = MaterialTheme.typography.titleMedium)
+            order.items.forEach { item -> Row(verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(selected = itemId == item.id, onClick = { itemId = item.id })
+                Text("${item.productName} × ${item.quantity}")
+            } }
+        }
+        OutlinedTextField(value = description, onValueChange = { if (it.length <= 2000) description = it }, label = { Text("Describe the issue") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = requested, onValueChange = { requested = it.filter { ch -> ch.isDigit() || ch == '.' } }, label = { Text("Requested refund amount (optional)") }, modifier = Modifier.fillMaxWidth())
+        val amount = requested.toBigDecimalOrNull()
+        Button(
+            enabled = !state.supportSubmitting && description.isNotBlank() && (type !in itemTypes || itemId != null) && (requested.isBlank() || amount?.signum() == 1),
+            onClick = { onReportIssue(type, itemId, description, amount) },
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+        ) { Text(if (state.supportSubmitting) "Submitting…" else "Submit issue") }
     }
 }

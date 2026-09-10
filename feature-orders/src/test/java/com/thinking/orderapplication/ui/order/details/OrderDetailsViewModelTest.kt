@@ -7,6 +7,10 @@ import com.thinking.orderapplication.domain.model.Order
 import com.thinking.orderapplication.domain.model.OrderItem
 import com.thinking.orderapplication.domain.repository.OrderRepository
 import com.thinking.orderapplication.domain.repository.PaymentRepository
+import com.thinking.orderapplication.domain.repository.SupportRepository
+import com.thinking.orderapplication.domain.model.SupportCase
+import com.thinking.orderapplication.domain.model.SupportIssueStatus
+import com.thinking.orderapplication.domain.model.SupportIssueType
 import com.thinking.orderapplication.domain.model.OrderStatusHistoryEntry
 import com.thinking.orderapplication.domain.model.OrderStatus
 import com.thinking.orderapplication.domain.model.StoreFulfillmentStatus
@@ -32,6 +36,7 @@ class OrderDetailsViewModelTest {
 
     private val repository: OrderRepository = mockk()
     private val paymentRepository: PaymentRepository = mockk()
+    private val supportRepository: SupportRepository = mockk()
 
     @Test
     fun `details loading becomes success`() = runTest {
@@ -169,6 +174,41 @@ class OrderDetailsViewModelTest {
 
         coVerify(exactly = 0) { repository.cancelOrder(7, OrderChannel.MARKET) }
         assertEquals(preparing, viewModel.uiState.value.order)
+    }
+
+    @Test
+    fun `support cases load and issue submission uses backend authority`() = runTest {
+        val eligible = order().copy(status = "CONFIRMED", mappedStatus = OrderStatus.CONFIRMED)
+        val issue = SupportCase(11, "SUP-2026-ONE", 7, null, null, SupportIssueType.OTHER,
+            SupportIssueStatus.OPEN, "Need help", null, "INR", null, null, null, emptyList())
+        coEvery { repository.getOrderDetails(7, OrderChannel.MARKET) } returns ApiResult.Success(eligible)
+        coEvery { repository.getOrderHistory(7, OrderChannel.MARKET) } returns ApiResult.Success(emptyList())
+        coEvery { repository.getTracking(7, OrderChannel.MARKET) } returns ApiResult.Error("Unavailable", 404)
+        coEvery { paymentRepository.getForOrder(7) } returns ApiResult.Error("Missing", 404)
+        coEvery { supportRepository.forOrder(7) } returnsMany listOf(ApiResult.Success(emptyList()), ApiResult.Success(listOf(issue)))
+        coEvery { supportRepository.create(7, SupportIssueType.OTHER, null, "Need help", null) } returns ApiResult.Success(issue)
+        val viewModel = OrderDetailsViewModel(SavedStateHandle(mapOf(OrderDetailsViewModel.ORDER_ID_KEY to 7L)), repository, paymentRepository, supportRepository)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        viewModel.reportIssue(SupportIssueType.OTHER, null, "Need help", null)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(listOf(issue), viewModel.uiState.value.supportCases)
+        assertEquals("Support case SUP-2026-ONE submitted.", viewModel.uiState.value.supportMessage)
+        coVerify(exactly = 1) { supportRepository.create(7, SupportIssueType.OTHER, null, "Need help", null) }
+    }
+
+    @Test
+    fun `duplicate issue response is displayed safely`() = runTest {
+        coEvery { repository.getOrderDetails(7, OrderChannel.MARKET) } returns ApiResult.Success(order().copy(status="CONFIRMED",mappedStatus=OrderStatus.CONFIRMED))
+        coEvery { repository.getOrderHistory(7, OrderChannel.MARKET) } returns ApiResult.Success(emptyList())
+        coEvery { repository.getTracking(7, OrderChannel.MARKET) } returns ApiResult.Error("Unavailable", 404)
+        coEvery { paymentRepository.getForOrder(7) } returns ApiResult.Error("Missing", 404)
+        coEvery { supportRepository.forOrder(7) } returns ApiResult.Success(emptyList())
+        coEvery { supportRepository.create(7, SupportIssueType.MISSING_ITEM, 12, "Missing", BigDecimal("20")) } returns ApiResult.Error("An active issue already exists.", 409)
+        val viewModel = OrderDetailsViewModel(SavedStateHandle(mapOf(OrderDetailsViewModel.ORDER_ID_KEY to 7L)), repository, paymentRepository, supportRepository)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        viewModel.reportIssue(SupportIssueType.MISSING_ITEM, 12, "Missing", BigDecimal("20"))
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals("An active issue already exists.", viewModel.uiState.value.supportMessage)
     }
 
     private fun createViewModel(): OrderDetailsViewModel {

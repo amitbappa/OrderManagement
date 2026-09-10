@@ -8,9 +8,12 @@ import com.thinking.orderapplication.domain.channel.LegacyMarketScreenOrderChann
 import com.thinking.orderapplication.domain.channel.ORDER_CHANNEL_ROUTE_ARGUMENT
 import com.thinking.orderapplication.domain.repository.OrderRepository
 import com.thinking.orderapplication.domain.repository.PaymentRepository
+import com.thinking.orderapplication.domain.repository.SupportRepository
 import com.thinking.orderapplication.domain.common.ApiResult
 import com.thinking.orderapplication.domain.model.OrderStatus
 import com.thinking.orderapplication.domain.model.StoreFulfillmentStatus
+import com.thinking.orderapplication.domain.model.SupportIssueType
+import java.math.BigDecimal
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,6 +27,7 @@ class OrderDetailsViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val orderRepository: OrderRepository,
     private val paymentRepository: PaymentRepository,
+    private val supportRepository: SupportRepository = NoSupportRepository,
     channelResolver: ScreenOrderChannelResolver = LegacyMarketScreenOrderChannelResolver,
 ) : ViewModel() {
     private val channel = channelResolver.resolve(savedStateHandle[ORDER_CHANNEL_ROUTE_ARGUMENT])
@@ -74,6 +78,40 @@ class OrderDetailsViewModel @Inject constructor(
                     _uiState.update { it.copy(operationMessage = result.message) }
                 }
             }
+            loadSupportCases()
+        }
+    }
+
+    private suspend fun loadSupportCases() {
+        _uiState.update { it.copy(supportLoading = true) }
+        when (val result = supportRepository.forOrder(orderId)) {
+            is ApiResult.Success -> _uiState.update { it.copy(supportLoading = false, supportCases = result.data) }
+            is ApiResult.Error -> _uiState.update { it.copy(supportLoading = false, supportMessage = result.message) }
+        }
+    }
+
+    fun reportIssue(type: SupportIssueType, itemId: Long?, description: String, requestedAmount: BigDecimal?) {
+        if (_uiState.value.supportSubmitting || description.isBlank()) return
+        _uiState.update { it.copy(supportSubmitting = true, supportMessage = null) }
+        viewModelScope.launch {
+            when (val result = supportRepository.create(orderId, type, itemId, description, requestedAmount)) {
+                is ApiResult.Success -> {
+                    _uiState.update { state -> state.copy(supportSubmitting = false, supportMessage = "Support case ${result.data.caseNumber} submitted.") }
+                    loadSupportCases()
+                }
+                is ApiResult.Error -> _uiState.update { it.copy(supportSubmitting = false, supportMessage = result.message) }
+            }
+        }
+    }
+
+    fun cancelIssue(issueId: Long) {
+        if (_uiState.value.supportSubmitting) return
+        _uiState.update { it.copy(supportSubmitting = true, supportMessage = null) }
+        viewModelScope.launch {
+            when (val result = supportRepository.cancel(issueId)) {
+                is ApiResult.Success -> { _uiState.update { it.copy(supportSubmitting = false, supportMessage = "Support case cancelled.") }; loadSupportCases() }
+                is ApiResult.Error -> _uiState.update { it.copy(supportSubmitting = false, supportMessage = result.message) }
+            }
         }
     }
 
@@ -103,4 +141,10 @@ class OrderDetailsViewModel @Inject constructor(
     companion object {
         const val ORDER_ID_KEY = "orderId"
     }
+}
+
+private object NoSupportRepository : SupportRepository {
+    override suspend fun forOrder(orderId: Long) = ApiResult.Success(emptyList<com.thinking.orderapplication.domain.model.SupportCase>())
+    override suspend fun create(orderId: Long, type: SupportIssueType, orderItemId: Long?, description: String, requestedAmount: BigDecimal?) = ApiResult.Error("Support is unavailable.")
+    override suspend fun cancel(issueId: Long) = ApiResult.Error("Support is unavailable.")
 }
