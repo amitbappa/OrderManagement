@@ -13,6 +13,7 @@ import com.thinking.orderapplication.data.remote.api.AddressApi
 import com.thinking.orderapplication.data.remote.api.PaymentApi
 import com.thinking.orderapplication.data.remote.api.StoreApi
 import com.thinking.orderapplication.data.remote.api.NotificationApi
+import com.thinking.orderapplication.data.remote.api.SupportApi
 import com.thinking.orderapplication.data.remote.interceptor.AuthInterceptor
 import com.thinking.orderapplication.data.remote.NetworkClientFactory
 import dagger.Module
@@ -90,4 +91,7 @@ object NetworkModule {
 
     @Provides @Singleton fun provideNotificationApi(retrofit: Retrofit): NotificationApi =
         retrofit.create(NotificationApi::class.java)
+
+    @Provides @Singleton fun provideSupportApi(retrofit: Retrofit): SupportApi =
+        retrofit.create(SupportApi::class.java)
 }

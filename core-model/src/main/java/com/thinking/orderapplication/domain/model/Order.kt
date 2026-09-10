@@ -86,6 +86,7 @@ data class OrderItem(
     val optionTotal: BigDecimal = BigDecimal.ZERO,
     val lineTotal: BigDecimal = price.multiply(BigDecimal(quantity)),
     val selectedOptions: List<SelectedOptionSnapshot> = emptyList(),
+    val id: Long? = null,
 )
 
 data class OrderSummary(

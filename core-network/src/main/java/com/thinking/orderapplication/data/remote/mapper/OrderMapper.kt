@@ -52,7 +52,7 @@ private fun OrderItemResponseDto.toDomain(): OrderItem = OrderItem(
     enumOrUnknown(unitType, UnitType.UNKNOWN), unitType,
     unitPrice ?: price, optionTotal ?: BigDecimal.ZERO,
     lineTotal ?: price.multiply(BigDecimal(quantity)),
-    selectedOptions.orEmpty().map { SelectedOptionSnapshot(it.optionId, it.groupName, it.optionName, it.additionalPrice) },
+    selectedOptions.orEmpty().map { SelectedOptionSnapshot(it.optionId, it.groupName, it.optionName, it.additionalPrice) }, id,
 )
 
 fun OrderDetailsResponseDto.toDomain(): Order = Order(

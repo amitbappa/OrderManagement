@@ -16,4 +16,5 @@ data class OrderItemResponseDto(
     val optionTotal: BigDecimal? = null,
     val lineTotal: BigDecimal? = null,
     val selectedOptions: List<SelectedOptionSnapshotResponseDto>? = null,
+    val id: Long? = null,
 )
