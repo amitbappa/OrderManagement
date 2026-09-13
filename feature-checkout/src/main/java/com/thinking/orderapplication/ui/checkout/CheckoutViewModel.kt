@@ -114,6 +114,7 @@ class CheckoutViewModel @Inject constructor(
                         previewError = null,
                         selectedPaymentMethod = selected,
                         couponError = if (requestedCoupon != null) null else it.couponError,
+                        storeUnavailable = result.data.storeAvailability?.available == false,
                     )
                 }
                 is ApiResult.Error -> {
@@ -121,7 +122,12 @@ class CheckoutViewModel @Inject constructor(
                         _uiState.update { it.copy(isPreviewLoading = false, activeCouponCode = null, couponError = result.message) }
                         loadPreview()
                     } else _uiState.update {
-                        it.copy(isPreviewLoading = false, preview = null, previewError = result.message)
+                        it.copy(
+                            isPreviewLoading = false,
+                            preview = null,
+                            previewError = result.message,
+                            storeUnavailable = result.code?.startsWith("STORE_") == true,
+                        )
                     }
                 }
             }
@@ -154,6 +160,14 @@ class CheckoutViewModel @Inject constructor(
     fun placeOrder() {
         val state = _uiState.value
         if (state.isPlacingOrder || state.createdOrder != null) return
+        if (state.storeUnavailable) {
+            _uiState.update {
+                it.copy(submissionError = state.previewError
+                    ?: state.preview?.storeAvailability?.customerMessage
+                    ?: "This Store is currently unavailable.")
+            }
+            return
+        }
         if (state.cart?.items.isNullOrEmpty()) {
             _uiState.update { it.copy(submissionError = "Your cart is empty.") }
             return

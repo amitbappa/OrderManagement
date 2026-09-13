@@ -101,6 +101,36 @@ class CheckoutViewModelTest {
     }
 
     @Test
+    fun `authoritative closed Store keeps cart and prevents checkout`() = runTest {
+        coEvery { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(cart())
+        every { addressRepository.addresses } returns addressFlow
+        coEvery { addressRepository.getAddresses() } returns ApiResult.Success(listOf(address()))
+        coEvery { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.MARKET, any(), any()) } returns
+            ApiResult.Error(
+                "Store is closed; next opening is tomorrow at 9:00 AM",
+                409,
+                "STORE_OUTSIDE_BUSINESS_HOURS",
+            )
+        val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.storeUnavailable)
+        assertEquals(cart(), viewModel.uiState.value.cart)
+        viewModel.placeOrder()
+
+        assertEquals(
+            "Store is closed; next opening is tomorrow at 9:00 AM",
+            viewModel.uiState.value.submissionError,
+        )
+        coVerify(exactly = 0) {
+            orderRepository.checkout(
+                com.thinking.orderapplication.config.OrderChannel.MARKET,
+                any(), any(), any(), any(), any(),
+            )
+        }
+    }
+
+    @Test
     fun `empty cart prevents checkout`() = runTest {
         coEvery { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(emptyCart())
         val viewModel = createViewModel()

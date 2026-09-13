@@ -5,5 +5,6 @@ sealed interface ApiResult<out T> {
     data class Error(
         val message: String,
         val statusCode: Int? = null,
+        val code: String? = null,
     ) : ApiResult<Nothing>
 }

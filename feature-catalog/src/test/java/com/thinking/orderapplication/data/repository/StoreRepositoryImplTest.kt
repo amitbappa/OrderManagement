@@ -33,6 +33,8 @@ class StoreRepositoryImplTest {
         server.enqueue(json(200, "[$STORE]"))
         val result = repository.getStores(com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Success
         assertEquals(StoreType.MARKET, result.data.single().type)
+        assertEquals(false, result.data.single().availability?.available)
+        assertEquals("2026-09-14T03:30:00Z", result.data.single().availability?.nextOpenAt)
     }
 
     @Test fun `concurrent Food and Market store reads keep independent query channels`() =
@@ -129,6 +131,6 @@ class StoreRepositoryImplTest {
 
     private fun json(status: Int, body: String) = MockResponse().setResponseCode(status).setHeader("Content-Type", "application/json").setBody(body)
     private companion object {
-        const val STORE = """{"id":1,"code":"M","name":"Market","type":"MARKET","orderChannel":"MARKET","description":null,"imageUrl":null,"active":true,"acceptingOrders":true,"minimumOrderAmount":0,"deliveryFee":0,"handlingFee":0,"estimatedPreparationMinutes":10,"createdAt":null,"updatedAt":null}"""
+        const val STORE = """{"id":1,"code":"M","name":"Market","type":"MARKET","orderChannel":"MARKET","description":null,"imageUrl":null,"active":true,"acceptingOrders":true,"minimumOrderAmount":0,"deliveryFee":0,"handlingFee":0,"estimatedPreparationMinutes":10,"createdAt":null,"updatedAt":null,"timeZone":"Asia/Kolkata","availability":{"available":false,"reason":"OUTSIDE_BUSINESS_HOURS","timeZone":"Asia/Kolkata","currentLocalDateTime":"2026-09-13T23:00:00","currentDayHours":[],"closesAt":null,"nextOpenAt":"2026-09-14T03:30:00Z","temporaryUnavailableUntil":null,"customerMessage":"Store is closed"}}"""
     }
 }

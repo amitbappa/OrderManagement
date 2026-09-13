@@ -6,6 +6,25 @@ import java.math.BigDecimal
 enum class StoreType { MARKET, RESTAURANT, GROCERY, MEAT_SHOP, FISH_MARKET, UNKNOWN }
 enum class ProductType { PREPARED_FOOD, VEGETABLE, FRUIT, FISH, MEAT, GROCERY, BEVERAGE, DAIRY, UNKNOWN }
 enum class UnitType { PIECE, GRAM, KILOGRAM, MILLILITRE, LITRE, PACKET, BOX, DOZEN, PORTION, UNKNOWN }
+enum class StoreAvailabilityReason { AVAILABLE, OUTSIDE_BUSINESS_HOURS, TEMPORARILY_UNAVAILABLE, MANUALLY_CLOSED, SPECIAL_CLOSURE, NOT_ACCEPTING_ORDERS, INVALID_SCHEDULE, UNKNOWN }
+
+data class BusinessHourInterval(
+    val openTime: String,
+    val closeTime: String,
+    val overnight: Boolean,
+)
+
+data class StoreAvailability(
+    val available: Boolean,
+    val reason: StoreAvailabilityReason,
+    val timeZone: String,
+    val currentLocalDateTime: String?,
+    val currentDayHours: List<BusinessHourInterval>,
+    val closesAt: String?,
+    val nextOpenAt: String?,
+    val temporaryUnavailableUntil: String?,
+    val customerMessage: String,
+)
 
 data class Store(
     val id: Long,
@@ -26,6 +45,8 @@ data class Store(
     val orderChannel: OrderChannel = OrderChannel.UNKNOWN,
     val rawOrderChannel: String? = null,
     val currency: String = "INR",
+    val timeZone: String = "Asia/Kolkata",
+    val availability: StoreAvailability? = null,
 )
 
 data class Category(

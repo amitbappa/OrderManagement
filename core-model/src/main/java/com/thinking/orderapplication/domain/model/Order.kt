@@ -126,6 +126,7 @@ data class CheckoutPreview(
     val availablePaymentMethods: List<String>,
     val appliedPromotion: AppliedPromotion? = null,
     val currency: String = "INR",
+    val storeAvailability: StoreAvailability? = null,
 )
 
 data class OrderStatusHistoryEntry(

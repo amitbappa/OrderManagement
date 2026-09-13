@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.thinking.orderapplication.domain.model.Category
+import com.thinking.orderapplication.domain.model.StoreAvailability
 import com.thinking.orderapplication.ui.common.ErrorContent
 import com.thinking.orderapplication.ui.product.list.ProductCard
 
@@ -70,6 +71,16 @@ fun StoreCatalogScreen(
         )
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
+            state.store?.availability?.let { availability ->
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text(
+                        if (availability.available) "Open now" else availability.customerMessage,
+                        color = if (availability.available) androidx.compose.material3.MaterialTheme.colorScheme.primary
+                        else androidx.compose.material3.MaterialTheme.colorScheme.error,
+                    )
+                    Text(availability.todayHoursLabel())
+                }
+            }
             if (state.categories.isNotEmpty()) CategoryRow(
                 state.categories, state.selectedCategoryId, onCategorySelected,
             )
@@ -107,6 +118,14 @@ fun StoreCatalogScreen(
                 }
             }
         }
+    }
+}
+
+private fun StoreAvailability.todayHoursLabel(): String = if (currentDayHours.isEmpty()) {
+    "Closed today"
+} else {
+    "Today: " + currentDayHours.joinToString(", ") { interval ->
+        "${interval.openTime}–${interval.closeTime}" + if (interval.overnight) " (next day)" else ""
     }
 }
 
