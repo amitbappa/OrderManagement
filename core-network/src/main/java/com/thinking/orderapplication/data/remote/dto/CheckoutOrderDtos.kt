@@ -29,6 +29,7 @@ data class OrderStoreSnapshotDto(
     val type: String?,
     val imageUrl: String?,
     val acceptingOrders: Boolean?,
+    val availability: StoreAvailabilityResponseDto? = null,
 )
 
 data class OrderAddressResponseDto(

@@ -4,6 +4,7 @@ import com.thinking.orderapplication.data.remote.dto.CategoryResponseDto
 import com.thinking.orderapplication.data.remote.dto.ProductPageResponseDto
 import com.thinking.orderapplication.data.remote.dto.ProductVariantResponseDto
 import com.thinking.orderapplication.data.remote.dto.StoreResponseDto
+import com.thinking.orderapplication.data.remote.dto.StoreAvailabilityResponseDto
 import com.thinking.orderapplication.domain.model.Category
 import com.thinking.orderapplication.domain.model.ProductPage
 import com.thinking.orderapplication.domain.model.ProductType
@@ -11,6 +12,9 @@ import com.thinking.orderapplication.domain.model.ProductVariant
 import com.thinking.orderapplication.domain.model.Store
 import com.thinking.orderapplication.domain.model.StoreType
 import com.thinking.orderapplication.domain.model.UnitType
+import com.thinking.orderapplication.domain.model.BusinessHourInterval
+import com.thinking.orderapplication.domain.model.StoreAvailability
+import com.thinking.orderapplication.domain.model.StoreAvailabilityReason
 import com.thinking.orderapplication.config.OrderChannel
 
 private inline fun <reified T : Enum<T>> enumOrUnknown(raw: String, unknown: T): T =
@@ -35,6 +39,20 @@ fun StoreResponseDto.toDomain(): Store = Store(
     orderChannel = OrderChannel.fromBackendValue(orderChannel),
     rawOrderChannel = orderChannel,
     currency = currency?.takeIf { it.isNotBlank() } ?: java.util.Currency.getInstance(java.util.Locale("en", "IN")).currencyCode,
+    timeZone = timeZone?.takeIf(String::isNotBlank) ?: "Asia/Kolkata",
+    availability = availability?.toDomain(),
+)
+
+fun StoreAvailabilityResponseDto.toDomain() = StoreAvailability(
+    available = available,
+    reason = enumOrUnknown(reason, StoreAvailabilityReason.UNKNOWN),
+    timeZone = timeZone?.takeIf(String::isNotBlank) ?: "Asia/Kolkata",
+    currentLocalDateTime = currentLocalDateTime,
+    currentDayHours = currentDayHours.map { BusinessHourInterval(it.openTime, it.closeTime, it.overnight) },
+    closesAt = closesAt,
+    nextOpenAt = nextOpenAt,
+    temporaryUnavailableUntil = temporaryUnavailableUntil,
+    customerMessage = customerMessage,
 )
 
 fun CategoryResponseDto.toDomain(): Category = Category(

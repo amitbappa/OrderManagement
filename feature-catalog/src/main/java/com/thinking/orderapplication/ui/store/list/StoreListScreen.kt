@@ -30,6 +30,11 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.thinking.orderapplication.domain.model.Store
 import com.thinking.orderapplication.domain.model.displayLabel
+import com.thinking.orderapplication.domain.model.StoreAvailability
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import com.thinking.orderapplication.ui.common.CatalogImage
 import com.thinking.orderapplication.ui.common.ErrorContent
 
@@ -106,10 +111,22 @@ private fun StoreCard(store: Store, imageBaseUrl: String, onClick: () -> Unit) {
         Column(Modifier.padding(16.dp)) {
             Text(store.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(store.type.displayLabel, style = MaterialTheme.typography.labelLarge)
-            Text(if (store.acceptingOrders) "Accepting orders" else "Not accepting orders")
+            Text(store.availability?.statusLabel() ?: if (store.acceptingOrders) "Open" else "Ordering unavailable")
             Text("Preparation: ${store.estimatedPreparationMinutes} min")
             Text("Minimum order: ${store.minimumOrderAmount.toPlainString()}")
             Text("Delivery fee: ${store.deliveryFee.toPlainString()}")
         }
     }
+}
+
+private fun StoreAvailability.statusLabel(): String {
+    if (available) return "Open"
+    if (reason.name == "TEMPORARILY_UNAVAILABLE") return customerMessage
+    val next = nextOpenAt?.let { value ->
+        runCatching {
+            DateTimeFormatter.ofPattern("EEE h:mm a", Locale.getDefault())
+                .format(Instant.parse(value).atZone(ZoneId.of(timeZone)))
+        }.getOrNull()
+    }
+    return if (next != null) "Closed · Opens $next" else customerMessage
 }

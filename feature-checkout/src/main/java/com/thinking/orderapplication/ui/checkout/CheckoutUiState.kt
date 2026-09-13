@@ -24,4 +24,5 @@ data class CheckoutUiState(
     val couponInput: String = "",
     val activeCouponCode: String? = null,
     val couponError: String? = null,
+    val storeUnavailable: Boolean = false,
 )

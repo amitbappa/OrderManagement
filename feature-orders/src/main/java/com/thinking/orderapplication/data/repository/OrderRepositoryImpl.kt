@@ -102,10 +102,10 @@ class OrderRepositoryImpl @Inject constructor(
         when {
             response.isSuccessful && body != null -> ApiResult.Success(transform(body))
             response.isSuccessful -> ApiResult.Error("The server returned an empty response.", response.code())
-            else -> ApiResult.Error(
-                backendMessage(response.errorBody()?.string()) ?: defaultMessage(response.code()),
-                response.code(),
-            )
+            else -> {
+                val backend = backendError(response.errorBody()?.string())
+                ApiResult.Error(backend?.message?.takeIf(String::isNotBlank) ?: defaultMessage(response.code()), response.code(), backend?.code)
+            }
         }
     } catch (_: ChannelMismatchException) {
         ApiResult.Error("This order is not available in this application.", 404)
@@ -115,9 +115,8 @@ class OrderRepositoryImpl @Inject constructor(
         ApiResult.Error("Something went wrong. Please try again.")
     }
 
-    private fun backendMessage(errorBody: String?): String? = errorBody?.takeIf(String::isNotBlank)
-        ?.let { runCatching { gson.fromJson(it, ErrorResponseDto::class.java).message }.getOrNull() }
-        ?.takeIf(String::isNotBlank)
+    private fun backendError(errorBody: String?): ErrorResponseDto? = errorBody?.takeIf(String::isNotBlank)
+        ?.let { runCatching { gson.fromJson(it, ErrorResponseDto::class.java) }.getOrNull() }
 
     private fun checkoutDefaultMessage(status: Int) = when (status) {
         400 -> "The cart is empty or cannot be checked out."

@@ -19,6 +19,26 @@ data class StoreResponseDto(
     val updatedAt: String?,
     val orderChannel: String? = null,
     val currency: String = "INR",
+    val timeZone: String? = null,
+    val availability: StoreAvailabilityResponseDto? = null,
+)
+
+data class BusinessHourIntervalResponseDto(
+    val openTime: String,
+    val closeTime: String,
+    val overnight: Boolean = false,
+)
+
+data class StoreAvailabilityResponseDto(
+    val available: Boolean,
+    val reason: String,
+    val timeZone: String? = null,
+    val currentLocalDateTime: String? = null,
+    val currentDayHours: List<BusinessHourIntervalResponseDto> = emptyList(),
+    val closesAt: String? = null,
+    val nextOpenAt: String? = null,
+    val temporaryUnavailableUntil: String? = null,
+    val customerMessage: String,
 )
 
 data class CategoryResponseDto(

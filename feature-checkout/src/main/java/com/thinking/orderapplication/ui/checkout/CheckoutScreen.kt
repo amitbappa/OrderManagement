@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -119,6 +120,13 @@ fun CheckoutScreen(
             ) {
                 state.preview?.let { preview ->
                     preview.storeName?.let { Text(it, style = androidx.compose.material3.MaterialTheme.typography.titleLarge) }
+                    preview.storeAvailability?.let { availability ->
+                        Text(
+                            if (availability.available) "Open now" else availability.customerMessage,
+                            color = if (availability.available) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
                     val price = preview.priceBreakdown
                     val currency = preview.currency
                     Text("Items subtotal: ${price.itemTotal.add(price.optionTotal).formatPrice(currency)}", modifier = Modifier.padding(top = 8.dp))
@@ -198,7 +206,7 @@ fun CheckoutScreen(
                 }
                 Button(
                     onClick = onPlaceOrder,
-                    enabled = !state.isPlacingOrder,
+                    enabled = !state.isPlacingOrder && !state.storeUnavailable && state.preview != null,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 24.dp),
