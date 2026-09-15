@@ -226,13 +226,10 @@ fun AppNavHost(
         ) {
             PaymentRoute(
                 onBack = navController::popBackStack,
+                onBackAfterSuccess = { navController.openOrdersAfterPayment() },
                 onOrderDetails = { navController.navigate(AppRoute.orderDetails(it)) },
-                onSuccess = {
-                    navController.navigate(AppRoute.ORDER_CONFIRMATION) {
-                        popUpTo(AppRoute.PAYMENT) { inclusive = true }
-                        launchSingleTop = true
-                    }
-                },
+                onOrderDetailsAfterSuccess = { navController.trackOrderAfterPayment(it) },
+                onSuccess = { navController.trackOrderAfterPayment(it) },
                 sandboxPaymentAllowed = config.sandboxPaymentAllowed,
             )
         }
@@ -293,6 +290,18 @@ internal fun checkoutSuccessDestination(orderId: Long, paymentMethod: PaymentMet
     } else {
         AppRoute.payment(orderId)
     }
+
+private fun androidx.navigation.NavHostController.openOrdersAfterPayment() {
+    navigate(AppRoute.ORDERS) {
+        popUpTo(AppRoute.STORES) { inclusive = false }
+        launchSingleTop = true
+    }
+}
+
+private fun androidx.navigation.NavHostController.trackOrderAfterPayment(orderId: Long) {
+    openOrdersAfterPayment()
+    navigate(AppRoute.orderDetails(orderId)) { launchSingleTop = true }
+}
 
 internal fun SessionState.rootDestination(): String = when (this) {
     SessionState.SignedIn -> AppRoute.STORES

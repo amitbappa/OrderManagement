@@ -31,6 +31,12 @@ class PaymentScreenStateTest {
         assertEquals("Payment failed", paymentStatusLabel(PaymentStatus.FAILED))
     }
 
+    @Test fun `only a final successful payment hides manual status refresh`() {
+        assertFalse(shouldShowPaymentRefresh(PaymentStatus.SUCCESS))
+        assertTrue(shouldShowPaymentRefresh(PaymentStatus.PENDING))
+        assertTrue(shouldShowPaymentRefresh(PaymentStatus.FAILED))
+    }
+
     @Test fun `release build cannot access sandbox payment flow`() {
         assertTrue(isSandboxPaymentFlowAvailable(true))
         assertFalse(isSandboxPaymentFlowAvailable(false))

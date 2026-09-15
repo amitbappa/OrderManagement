@@ -1,5 +1,6 @@
 package com.thinking.orderapplication.ui.payment
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -16,13 +17,17 @@ import org.json.JSONObject
 @Composable
 fun PaymentRoute(
     onBack: () -> Unit,
+    onBackAfterSuccess: () -> Unit,
     onSuccess: (Long) -> Unit,
     onOrderDetails: (Long) -> Unit,
+    onOrderDetailsAfterSuccess: (Long) -> Unit,
     sandboxPaymentAllowed: Boolean = false,
     viewModel: PaymentViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(state.orderConfirmed) { if (state.orderConfirmed) state.payment?.orderId?.let(onSuccess) }
+    val effectiveBack = if (state.payment?.status == PaymentStatus.SUCCESS) onBackAfterSuccess else onBack
+    val effectiveOrderDetails = if (state.payment?.status == PaymentStatus.SUCCESS) onOrderDetailsAfterSuccess else onOrderDetails
     val checkout = state.razorpayCheckout
     val host = LocalContext.current as? RazorpayCheckoutHost
     LaunchedEffect(checkout) {
@@ -31,7 +36,7 @@ fun PaymentRoute(
         }
     }
     PaymentScreen(
-        state, onBack, onOrderDetails, viewModel::select, viewModel::process,
+        state, effectiveBack, effectiveOrderDetails, viewModel::select, viewModel::process,
         viewModel::refresh, viewModel::retry, viewModel::beginRazorpay,
         host != null, sandboxPaymentAllowed,
     )
@@ -42,6 +47,7 @@ fun PaymentRoute(
 fun PaymentScreen(state: PaymentUiState, onBack: () -> Unit, onOrderDetails: (Long) -> Unit,
     onSelect: (SandboxPaymentScenario) -> Unit, onProcess: () -> Unit, onRefresh: () -> Unit, onRetry: () -> Unit,
     onRazorpay: () -> Unit, razorpayAvailable: Boolean, sandboxPaymentAllowed: Boolean) {
+    BackHandler(enabled = state.payment?.status == PaymentStatus.SUCCESS, onBack = onBack)
     Scaffold(topBar = { TopAppBar(title = { Text("Payment") }, navigationIcon = { TextButton(onClick = onBack) { Text("Back") } }) }) { pad ->
         Column(
             Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState())
@@ -83,8 +89,13 @@ fun PaymentScreen(state: PaymentUiState, onBack: () -> Unit, onOrderDetails: (Lo
                     }
                 }
                 if (p.status == PaymentStatus.FAILED) Button(onClick = onRetry, enabled = !state.isProcessing) { Text("Retry this payment") }
-                OutlinedButton(onClick = onRefresh, enabled = !state.isProcessing && !state.isRefreshing) { Text("Refresh status") }
-                TextButton(onClick = { onOrderDetails(p.orderId) }) { Text("View order details") }
+                if (!shouldShowPaymentRefresh(p.status)) {
+                    Button(onClick = { onOrderDetails(p.orderId) }, modifier = Modifier.fillMaxWidth()) { Text("Track order") }
+                    OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Back to orders") }
+                } else {
+                    OutlinedButton(onClick = onRefresh, enabled = !state.isProcessing && !state.isRefreshing) { Text("Refresh status") }
+                    TextButton(onClick = { onOrderDetails(p.orderId) }) { Text("View order details") }
+                }
             }
             state.errorMessage?.let { message ->
                 Text(message, color = MaterialTheme.colorScheme.error)
@@ -112,6 +123,8 @@ internal fun isRunTestPaymentEnabled(state: PaymentUiState): Boolean =
     state.payment?.status == PaymentStatus.PENDING &&
         state.selectedScenario in setOf(SandboxPaymentScenario.SANDBOX_SUCCESS, SandboxPaymentScenario.SANDBOX_FAILURE) &&
         !state.isProcessing && !state.isRefreshing
+
+internal fun shouldShowPaymentRefresh(status: PaymentStatus): Boolean = status != PaymentStatus.SUCCESS
 
 internal fun paymentStatusLabel(status: PaymentStatus): String = when (status) {
     PaymentStatus.PENDING -> "Awaiting payment"
