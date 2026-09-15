@@ -28,5 +28,6 @@ data class NotificationDeviceRequestDto(
     val installationId: String,
     val platform: String = "ANDROID",
     val allowInstallationReassignment: Boolean = false,
+    val reassignmentDeviceId: String? = null,
 )
 data class NotificationDeviceResponseDto(val id: String, val platform: String, val active: Boolean)

@@ -37,7 +37,7 @@ class NotificationApiTest {
         assertEquals("/api/notifications/read-all", server.takeRequest().path)
     }
 
-    @Test fun `device registration serializes only token installation platform and safe reassignment flag`() = runTest {
+    @Test fun `device registration serializes only token installation platform and safe reassignment proof`() = runTest {
         server.enqueue(json("""{"id":"device-id","platform":"ANDROID","active":true}"""))
 
         api.registerDevice(NotificationDeviceRequestDto("fcm-token", "installation-id"))
@@ -50,6 +50,20 @@ class NotificationApiTest {
             request.body.readUtf8(),
         )
         assertFalse(request.headers.toString().contains("secret", ignoreCase = true))
+
+        server.enqueue(json("""{"id":"device-id","platform":"ANDROID","active":true}"""))
+        api.registerDevice(
+            NotificationDeviceRequestDto(
+                "rotated-token",
+                "installation-id",
+                allowInstallationReassignment = true,
+                reassignmentDeviceId = "opaque-device-id",
+            ),
+        )
+        assertEquals(
+            "{\"token\":\"rotated-token\",\"installationId\":\"installation-id\",\"platform\":\"ANDROID\",\"allowInstallationReassignment\":true,\"reassignmentDeviceId\":\"opaque-device-id\"}",
+            server.takeRequest().body.readUtf8(),
+        )
     }
 
     private fun json(body: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(body)

@@ -107,13 +107,37 @@ class AuthRepositoryImplTest {
     }
 
     @Test
-    fun `logout clears local token`() = runTest {
+    fun `logout deactivates device retains handoff proof and clears local token`() = runTest {
         coEvery { notificationDevices.currentDeviceId() } returns "device-id"
         coEvery { notifications.deactivateDevice("device-id") } returns ApiResult.Success(Unit)
         repository.logout()
         coVerify(exactly = 1) { notifications.deactivateDevice("device-id") }
         coVerify(exactly = 1) { notificationDevices.allowReassignment() }
-        coVerify(exactly = 1) { notificationDevices.clearDeviceId() }
+        coVerify(exactly = 0) { notificationDevices.clearDeviceId() }
+        coVerify(exactly = 1) { tokenManager.clearToken() }
+    }
+
+    @Test
+    fun `logout still permits safe handoff when device deactivation fails`() = runTest {
+        coEvery { notificationDevices.currentDeviceId() } returns "device-id"
+        coEvery { notifications.deactivateDevice("device-id") } throws IOException("offline")
+
+        repository.logout()
+
+        coVerify(exactly = 1) { notifications.deactivateDevice("device-id") }
+        coVerify(exactly = 1) { notificationDevices.allowReassignment() }
+        coVerify(exactly = 0) { notificationDevices.clearDeviceId() }
+        coVerify(exactly = 1) { tokenManager.clearToken() }
+    }
+
+    @Test
+    fun `logout permits token proven legacy handoff when server device id is missing`() = runTest {
+        coEvery { notificationDevices.currentDeviceId() } returns null
+
+        repository.logout()
+
+        coVerify(exactly = 1) { notificationDevices.allowReassignment() }
+        coVerify(exactly = 0) { notifications.deactivateDevice(any()) }
         coVerify(exactly = 1) { tokenManager.clearToken() }
     }
 }

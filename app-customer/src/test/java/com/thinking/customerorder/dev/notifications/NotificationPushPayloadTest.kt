@@ -71,7 +71,9 @@ class NotificationPushPayloadTest {
         coEvery { tokens.currentToken() } returns "jwt"
         coEvery { devices.installationId() } returns "installation-id"
         coEvery { devices.reassignmentAllowed() } returns false
-        coEvery { repository.registerDevice("fcm-token", "installation-id", false) } returns ApiResult.Success("device-id")
+        coEvery {
+            repository.registerDevice("fcm-token", "installation-id", false, null)
+        } returns ApiResult.Success("device-id")
 
         assertTrue(NotificationTokenRegistrar(tokens, devices, repository).registerIfAuthenticated("fcm-token"))
         coVerify { devices.saveDeviceId("device-id") }
@@ -79,6 +81,23 @@ class NotificationPushPayloadTest {
 
         coEvery { tokens.currentToken() } returns null
         assertFalse(NotificationTokenRegistrar(tokens, devices, repository).registerIfAuthenticated("other-token"))
-        coVerify(exactly = 0) { repository.registerDevice("other-token", any(), any()) }
+        coVerify(exactly = 0) { repository.registerDevice("other-token", any(), any(), any()) }
+    }
+
+    @Test fun `post logout registration sends opaque device id as reassignment proof`() = runTest {
+        val tokens: TokenStorage = mockk()
+        val devices: NotificationDeviceStorage = mockk(relaxed = true)
+        val repository: NotificationRepository = mockk()
+        coEvery { tokens.currentToken() } returns "new-user-jwt"
+        coEvery { devices.installationId() } returns "installation-id"
+        coEvery { devices.reassignmentAllowed() } returns true
+        coEvery { devices.currentDeviceId() } returns "previous-device-id"
+        coEvery {
+            repository.registerDevice("rotated-fcm-token", "installation-id", true, "previous-device-id")
+        } returns ApiResult.Success("previous-device-id")
+
+        assertTrue(NotificationTokenRegistrar(tokens, devices, repository).registerIfAuthenticated("rotated-fcm-token"))
+        coVerify { devices.saveDeviceId("previous-device-id") }
+        coVerify { devices.clearReassignmentPermission() }
     }
 }
