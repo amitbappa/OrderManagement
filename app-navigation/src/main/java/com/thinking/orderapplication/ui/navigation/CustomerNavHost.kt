@@ -168,12 +168,7 @@ fun CustomerNavHost(
             CheckoutRoute(
                 navController::popBackStack,
                 { orderId, paymentMethod ->
-                    val destination = if (paymentMethod == PaymentMethod.CASH_ON_DELIVERY) {
-                        CustomerRoute.orderDetails(channel, orderId)
-                    } else {
-                        CustomerRoute.payment(channel, orderId)
-                    }
-                    navController.navigate(destination)
+                    navController.navigate(customerCheckoutDestination(channel, orderId, paymentMethod))
                 },
                 { navController.navigate(CustomerRoute.ADDRESSES) },
             )
@@ -241,13 +236,10 @@ fun CustomerNavHost(
             val channel = entry.requireChannel()
             PaymentRoute(
                 onBack = navController::popBackStack,
+                onBackAfterSuccess = { navController.openCustomerOrdersAfterPayment() },
                 onOrderDetails = { navController.navigate(CustomerRoute.orderDetails(channel, it)) },
-                onSuccess = { orderId ->
-                    navController.navigate(CustomerRoute.orderDetails(channel, orderId)) {
-                        popUpTo(CustomerRoute.orderDetails(channel, orderId)) { inclusive = true }
-                        launchSingleTop = true
-                    }
-                },
+                onOrderDetailsAfterSuccess = { navController.trackCustomerOrderAfterPayment(channel, it) },
+                onSuccess = { navController.trackCustomerOrderAfterPayment(channel, it) },
                 sandboxPaymentAllowed = config.sandboxPaymentAllowed,
             )
         }
@@ -305,6 +297,19 @@ internal object CustomerRoute {
 }
 
 private fun channelArguments() = listOf(navArgument(ORDER_CHANNEL_ROUTE_ARGUMENT) { type = NavType.StringType })
+
+private fun androidx.navigation.NavHostController.openCustomerOrdersAfterPayment() {
+    navigate(CustomerRoute.ACCOUNT_ORDERS) {
+        popUpTo(CustomerRoute.HOME) { inclusive = false }
+        launchSingleTop = true
+    }
+}
+
+private fun androidx.navigation.NavHostController.trackCustomerOrderAfterPayment(channel: OrderChannel, orderId: Long) {
+    openCustomerOrdersAfterPayment()
+    navigate(CustomerRoute.orderDetails(channel, orderId)) { launchSingleTop = true }
+}
+
 private fun androidx.navigation.NavBackStackEntry.requireChannel(): OrderChannel =
     requireNotNull(arguments?.getString(ORDER_CHANNEL_ROUTE_ARGUMENT)?.let { runCatching { OrderChannel.valueOf(it) }.getOrNull() })
 
@@ -329,3 +334,10 @@ internal fun customerRootDestination(state: SessionState): String = when (state)
     SessionState.SignedIn -> CustomerRoute.HOME
     SessionState.Loading, SessionState.SignedOut -> CustomerRoute.LOGIN
 }
+
+internal fun customerCheckoutDestination(channel: OrderChannel, orderId: Long, paymentMethod: PaymentMethod): String =
+    if (paymentMethod == PaymentMethod.CASH_ON_DELIVERY) {
+        CustomerRoute.orderDetails(channel, orderId)
+    } else {
+        CustomerRoute.payment(channel, orderId)
+    }

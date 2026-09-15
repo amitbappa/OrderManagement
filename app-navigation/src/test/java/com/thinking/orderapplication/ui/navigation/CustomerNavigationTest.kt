@@ -2,6 +2,7 @@ package com.thinking.orderapplication.ui.navigation
 
 import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.channel.RouteScreenOrderChannelResolver
+import com.thinking.orderapplication.domain.model.PaymentMethod
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -30,5 +31,16 @@ class CustomerNavigationTest {
         assertEquals("customer/account/wishlist?unifiedAccountExperience=true", CustomerRoute.ACCOUNT_WISHLIST)
         assertEquals("customer/order/MARKET/42", CustomerRoute.orderDetails(OrderChannel.MARKET, 42))
         assertEquals("customer/products/FOOD/7?initialVariantId=9", CustomerRoute.product(OrderChannel.FOOD, 7, 9))
+    }
+
+    @Test fun `customer checkout keeps COD out of Razorpay payment navigation`() {
+        assertEquals(
+            CustomerRoute.orderDetails(OrderChannel.FOOD, 42),
+            customerCheckoutDestination(OrderChannel.FOOD, 42, PaymentMethod.CASH_ON_DELIVERY),
+        )
+        assertEquals(
+            CustomerRoute.payment(OrderChannel.FOOD, 42),
+            customerCheckoutDestination(OrderChannel.FOOD, 42, PaymentMethod.RAZORPAY),
+        )
     }
 }
