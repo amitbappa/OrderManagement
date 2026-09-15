@@ -1,5 +1,7 @@
 package com.thinking.customerorder.dev
 
+import android.app.NotificationManager
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -22,7 +24,6 @@ import com.thinking.orderapplication.data.local.TokenStorage
 import com.thinking.orderapplication.ui.navigation.CustomerNotificationRouter
 import javax.inject.Inject
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
@@ -59,9 +60,13 @@ class CustomerMainActivity : ComponentActivity(), RazorpayCheckoutHost, PaymentR
         super.onCreate(savedInstanceState)
         routeNotification(intent?.dataString)
         lifecycleScope.launch {
-            tokenStorage.token.filterNotNull().distinctUntilChanged().collect {
-                FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
-                    lifecycleScope.launch { notificationTokenRegistrar.registerIfAuthenticated(token) }
+            tokenStorage.token.distinctUntilChanged().collect { authToken ->
+                if (authToken.isNullOrBlank()) {
+                    (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancelAll()
+                } else {
+                    FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                        lifecycleScope.launch { notificationTokenRegistrar.registerIfAuthenticated(token) }
+                    }
                 }
             }
         }

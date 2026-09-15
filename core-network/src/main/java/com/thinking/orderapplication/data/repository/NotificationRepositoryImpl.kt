@@ -21,8 +21,22 @@ class NotificationRepositoryImpl @Inject constructor(
     override suspend fun unreadCount() = execute(api::unreadCount, "Unable to load unread count.") { it.unreadCount }
     override suspend fun markRead(id: String) = execute({ api.markRead(id) }, "Unable to mark notification read.") { it.toDomain() }
     override suspend fun markAllRead() = execute(api::markAllRead, "Unable to mark notifications read.") { it.markedRead }
-    override suspend fun registerDevice(token: String, installationId: String, allowReassignment: Boolean) = execute(
-        { api.registerDevice(NotificationDeviceRequestDto(token, installationId, allowInstallationReassignment = allowReassignment)) },
+    override suspend fun registerDevice(
+        token: String,
+        installationId: String,
+        allowReassignment: Boolean,
+        reassignmentDeviceId: String?,
+    ) = execute(
+        {
+            api.registerDevice(
+                NotificationDeviceRequestDto(
+                    token,
+                    installationId,
+                    allowInstallationReassignment = allowReassignment,
+                    reassignmentDeviceId = reassignmentDeviceId,
+                ),
+            )
+        },
         "Unable to enable push notifications.",
     ) { it.id }
 

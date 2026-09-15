@@ -15,8 +15,13 @@ class NotificationTokenRegistrar @Inject constructor(
 ) {
     suspend fun registerIfAuthenticated(fcmToken: String): Boolean {
         if (fcmToken.isBlank() || tokens.currentToken().isNullOrBlank()) return false
+        val allowReassignment = devices.reassignmentAllowed()
+        val reassignmentDeviceId = if (allowReassignment) devices.currentDeviceId() else null
         return when (val result = notifications.registerDevice(
-            fcmToken, devices.installationId(), devices.reassignmentAllowed(),
+            fcmToken,
+            devices.installationId(),
+            allowReassignment,
+            reassignmentDeviceId,
         )) {
             is ApiResult.Success -> {
                 devices.saveDeviceId(result.data)

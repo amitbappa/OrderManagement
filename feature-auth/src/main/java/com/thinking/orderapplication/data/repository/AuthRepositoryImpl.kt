@@ -67,11 +67,10 @@ class AuthRepositoryImpl @Inject constructor(
     }
 
     override suspend fun logout() {
+        notificationDevices.allowReassignment()
         notificationDevices.currentDeviceId()?.let { deviceId ->
-            val result = runCatching { notifications.deactivateDevice(deviceId) }.getOrNull()
-            if (result is ApiResult.Success) notificationDevices.allowReassignment()
+            runCatching { notifications.deactivateDevice(deviceId) }
         }
-        notificationDevices.clearDeviceId()
         tokenManager.clearToken()
     }
 

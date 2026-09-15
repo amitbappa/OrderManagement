@@ -7,6 +7,11 @@ interface NotificationRepository {
     suspend fun unreadCount(): ApiResult<Long>
     suspend fun markRead(id: String): ApiResult<AppNotification>
     suspend fun markAllRead(): ApiResult<Int>
-    suspend fun registerDevice(token: String, installationId: String, allowReassignment: Boolean = false): ApiResult<String>
+    suspend fun registerDevice(
+        token: String,
+        installationId: String,
+        allowReassignment: Boolean = false,
+        reassignmentDeviceId: String? = null,
+    ): ApiResult<String>
     suspend fun deactivateDevice(deviceId: String): ApiResult<Unit>
 }
