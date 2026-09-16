@@ -45,9 +45,7 @@ class FoodNestMessagingService : FirebaseMessagingService() {
         ).apply { description = "Order, payment and account updates from FoodNest" })
         val intent = Intent(this, CustomerMainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            if (payload.orderId != null && payload.orderChannel != null) {
-                data = Uri.parse("foodnest://orders/${payload.orderChannel.name}/${payload.orderId}")
-            }
+            payload.destinationUri()?.let { data = Uri.parse(it) }
         }
         val pendingIntent = PendingIntent.getActivity(
             this, payload.aggregateId.hashCode(), intent,

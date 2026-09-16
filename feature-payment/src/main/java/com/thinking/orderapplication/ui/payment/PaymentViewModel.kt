@@ -19,6 +19,7 @@ class PaymentViewModel @Inject constructor(
     private val payments: PaymentRepository,
     private val orders: OrderRepository,
     private val store: PaymentSessionStore,
+    private val razorpayResults: RazorpayResultRouter,
     channelResolver: ScreenOrderChannelResolver = LegacyMarketScreenOrderChannelResolver,
 ) : ViewModel() {
     private val channel = channelResolver.resolve(savedStateHandle[ORDER_CHANNEL_ROUTE_ARGUMENT])
@@ -27,7 +28,34 @@ class PaymentViewModel @Inject constructor(
     val state: StateFlow<PaymentUiState> = _state.asStateFlow()
     private var orderValidated = false
 
-    init { loadOrInitialize() }
+    init {
+        viewModelScope.launch {
+            razorpayResults.result.filterNotNull().collect { result ->
+                razorpayResults.consume(result)
+                val pending = store.current()
+                val providerOrderId = when (result) {
+                    is RazorpayProviderResult.Success -> result.providerOrderId
+                    is RazorpayProviderResult.Failure -> result.providerOrderId
+                }
+                val belongsToThisPayment = pending?.orderId == orderId &&
+                    pending.channel == channel &&
+                    (providerOrderId.isNullOrBlank() || pending.providerOrderId == providerOrderId)
+                if (!belongsToThisPayment) return@collect
+                when (result) {
+                    is RazorpayProviderResult.Success -> razorpaySuccess(
+                        result.paymentId,
+                        result.providerOrderId,
+                        result.signature,
+                    )
+                    is RazorpayProviderResult.Failure -> {
+                        razorpayFailure(result.message)
+                        _state.update { it.copy(checkoutExitMessage = result.message) }
+                    }
+                }
+            }
+        }
+        loadOrInitialize()
+    }
 
     fun select(scenario: SandboxPaymentScenario) { if (!_state.value.isProcessing) _state.update { it.copy(selectedScenario = scenario) } }
 
@@ -37,7 +65,10 @@ class PaymentViewModel @Inject constructor(
             _state.update { it.copy(isLoading = true, isRefreshing = true, errorMessage = null) }
             if (!validateOrder()) return@launch
             when (val existing = payments.getForOrder(orderId)) {
-                is ApiResult.Success -> accept(existing.data)
+                is ApiResult.Success -> accept(
+                    existing.data,
+                    confirmed = existing.data.status == PaymentStatus.SUCCESS,
+                )
                 is ApiResult.Error -> if (existing.statusCode == 404) initialize() else _state.update { it.copy(isLoading = false, isRefreshing = false, errorMessage = existing.message) }
             }
         }
@@ -76,7 +107,15 @@ class PaymentViewModel @Inject constructor(
         viewModelScope.launch {
             _state.update { it.copy(isProcessing = true, errorMessage = null) }
             when (val result = payments.initializeRazorpay(orderId)) {
-                is ApiResult.Success -> _state.update { it.copy(isProcessing = false, razorpayCheckout = result.data) }
+                is ApiResult.Success -> {
+                    store.save(
+                        result.data.paymentId,
+                        orderId,
+                        channel,
+                        result.data.providerOrderId,
+                    )
+                    _state.update { it.copy(isProcessing = false, razorpayCheckout = result.data) }
+                }
                 is ApiResult.Error -> _state.update { it.copy(isProcessing = false, errorMessage = result.message) }
             }
         }
@@ -95,6 +134,10 @@ class PaymentViewModel @Inject constructor(
 
     fun razorpayFailure(message: String) { _state.update { it.copy(isProcessing = false, isVerifying = false, razorpayCheckout = null, errorMessage = message) } }
 
+    fun consumeCheckoutExit() {
+        _state.update { it.copy(checkoutExitMessage = null) }
+    }
+
     fun refresh() { if (!_state.value.isProcessing) viewModelScope.launch { refreshAuthoritative() } }
 
     private suspend fun refreshAuthoritative() {
@@ -103,7 +146,7 @@ class PaymentViewModel @Inject constructor(
             is ApiResult.Success -> {
                 val orderResult = orders.getOrderDetails(orderId, channel)
                 val confirmed = paymentResult.data.status == PaymentStatus.SUCCESS &&
-                    orderResult is ApiResult.Success && orderResult.data.status == "CONFIRMED"
+                    orderResult is ApiResult.Success
                 accept(paymentResult.data, confirmed)
             }
             is ApiResult.Error -> _state.update { it.copy(isLoading = false, isProcessing = false, isRefreshing = false, errorMessage = paymentResult.message) }
@@ -123,7 +166,8 @@ class PaymentViewModel @Inject constructor(
     }
 
     private suspend fun accept(payment: Payment, confirmed: Boolean = false) {
-        if (payment.status == PaymentStatus.SUCCESS && confirmed) store.clear() else store.save(payment.id, payment.orderId)
+        if (payment.status == PaymentStatus.SUCCESS && confirmed) store.clear()
+        else store.save(payment.id, payment.orderId, channel)
         _state.update { it.copy(isLoading = false, isInitializing = false, isProcessing = false, isRefreshing = false, payment = payment, orderConfirmed = confirmed, errorMessage = null) }
     }
 

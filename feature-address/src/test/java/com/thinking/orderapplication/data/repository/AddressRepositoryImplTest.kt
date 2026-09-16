@@ -4,6 +4,7 @@ import com.google.gson.Gson
 import com.thinking.orderapplication.data.remote.api.AddressApi
 import com.thinking.orderapplication.domain.common.ApiResult
 import com.thinking.orderapplication.domain.model.AddressInput
+import com.thinking.orderapplication.domain.auth.AccountScopedStateRegistry
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -19,6 +20,7 @@ import retrofit2.converter.gson.GsonConverterFactory
 class AddressRepositoryImplTest {
     private lateinit var server: MockWebServer
     private lateinit var repository: AddressRepositoryImpl
+    private lateinit var accountStateRegistry: AccountScopedStateRegistry
 
     @Before
     fun setUp() {
@@ -28,7 +30,8 @@ class AddressRepositoryImplTest {
         val api = Retrofit.Builder().baseUrl(server.url("/"))
             .addConverterFactory(GsonConverterFactory.create(gson)).build()
             .create(AddressApi::class.java)
-        repository = AddressRepositoryImpl(api, gson)
+        accountStateRegistry = AccountScopedStateRegistry()
+        repository = AddressRepositoryImpl(api, gson, accountStateRegistry)
     }
 
     @After
@@ -58,6 +61,16 @@ class AddressRepositoryImplTest {
         server.enqueue(json("[]"))
         repository.deleteAddress(3)
         assertEquals(emptyList<Any>(), repository.addresses.value)
+    }
+
+    @Test fun `account switch clears cached addresses immediately`() = runTest {
+        server.enqueue(json("[$ADDRESS_JSON]"))
+        repository.getAddresses()
+        assertEquals(1, repository.addresses.value.size)
+
+        accountStateRegistry.clearForAccountSwitch()
+
+        assertTrue(repository.addresses.value.isEmpty())
     }
 
     @Test

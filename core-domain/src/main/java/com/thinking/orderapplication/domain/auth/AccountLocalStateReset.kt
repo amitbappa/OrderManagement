@@ -1,6 +1,31 @@
 package com.thinking.orderapplication.domain.auth
 
-/** Clears all account-scoped local state after irreversible deletion or a protected 401. */
+import java.util.concurrent.CopyOnWriteArraySet
+
+/** Clears all account-scoped local state before the signed-out state is published. */
 fun interface AccountLocalStateReset {
-    suspend fun clearAccountState()
+    suspend fun clearAccountState(preserveNotificationHandoff: Boolean)
+}
+
+suspend fun AccountLocalStateReset.clearAccountState() = clearAccountState(false)
+
+/** Contributed by singleton repositories that retain customer-specific state in memory. */
+fun interface AccountScopedStateCleaner {
+    fun clearForAccountSwitch()
+}
+
+/**
+ * Keeps account-state cleanup independent from Retrofit's authenticated graph. Repositories register
+ * only after they are instantiated, so signing out cannot introduce a Retrofit/AuthInterceptor cycle.
+ */
+class AccountScopedStateRegistry {
+    private val cleaners = CopyOnWriteArraySet<AccountScopedStateCleaner>()
+
+    fun register(cleaner: AccountScopedStateCleaner) {
+        cleaners += cleaner
+    }
+
+    fun clearForAccountSwitch() {
+        cleaners.forEach(AccountScopedStateCleaner::clearForAccountSwitch)
+    }
 }

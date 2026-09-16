@@ -2,6 +2,7 @@ package com.thinking.orderapplication.data.remote.interceptor
 
 import com.thinking.orderapplication.data.local.TokenStorage
 import com.thinking.orderapplication.domain.auth.AccountLocalStateReset
+import com.thinking.orderapplication.domain.auth.clearAccountState
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
 import okhttp3.Response

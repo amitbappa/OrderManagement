@@ -145,6 +145,8 @@ class OrderDetailsViewModel @Inject constructor(
 
 private object NoSupportRepository : SupportRepository {
     override suspend fun forOrder(orderId: Long) = ApiResult.Success(emptyList<com.thinking.orderapplication.domain.model.SupportCase>())
+    override suspend fun get(issueId: Long) = ApiResult.Error("Support is unavailable.")
+    override suspend fun mine(page: Int, size: Int) = ApiResult.Success(emptyList<com.thinking.orderapplication.domain.model.SupportCase>())
     override suspend fun create(orderId: Long, type: SupportIssueType, orderItemId: Long?, description: String, requestedAmount: BigDecimal?) = ApiResult.Error("Support is unavailable.")
     override suspend fun cancel(issueId: Long) = ApiResult.Error("Support is unavailable.")
 }

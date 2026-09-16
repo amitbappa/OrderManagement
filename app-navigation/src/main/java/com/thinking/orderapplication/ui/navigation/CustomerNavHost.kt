@@ -2,36 +2,55 @@ package com.thinking.orderapplication.ui.navigation
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import androidx.navigation.navigation
 import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.channel.ORDER_CHANNEL_ROUTE_ARGUMENT
 import com.thinking.orderapplication.domain.model.PaymentMethod
+import com.thinking.orderapplication.domain.notification.AppNotification
 import com.thinking.orderapplication.ui.address.AddressEditorRoute
 import com.thinking.orderapplication.ui.address.AddressEditorViewModel
 import com.thinking.orderapplication.ui.address.AddressManagementRoute
 import com.thinking.orderapplication.ui.auth.login.LoginRoute
 import com.thinking.orderapplication.ui.auth.register.RegisterRoute
+import com.thinking.orderapplication.ui.cart.CartBadgeViewModel
 import com.thinking.orderapplication.ui.cart.CartRoute
 import com.thinking.orderapplication.ui.checkout.CheckoutRoute
 import com.thinking.orderapplication.ui.home.CustomerHomeRoute
+import com.thinking.orderapplication.ui.notifications.NotificationBellRoute
+import com.thinking.orderapplication.ui.notifications.NotificationInboxRoute
+import com.thinking.orderapplication.ui.order.details.IssueCreationRoute
+import com.thinking.orderapplication.ui.order.details.IssueDetailsRoute
 import com.thinking.orderapplication.ui.order.details.OrderDetailsRoute
+import com.thinking.orderapplication.ui.order.details.OrderReceiptRoute
+import com.thinking.orderapplication.ui.order.details.OrderTrackingRoute
+import com.thinking.orderapplication.ui.order.details.RefundDetailsRoute
 import com.thinking.orderapplication.ui.order.history.OrderHistoryRoute
+import com.thinking.orderapplication.ui.order.history.OrderHistoryViewModel
+import com.thinking.orderapplication.ui.payment.PaymentRecoveryViewModel
+import com.thinking.orderapplication.ui.payment.PaymentRoute
 import com.thinking.orderapplication.ui.product.details.ProductDetailsRoute
 import com.thinking.orderapplication.ui.product.list.ProductListRoute
 import com.thinking.orderapplication.ui.profile.ProfileRoute
@@ -40,11 +59,7 @@ import com.thinking.orderapplication.ui.store.catalog.StoreCatalogRoute
 import com.thinking.orderapplication.ui.store.list.StoreListRoute
 import com.thinking.orderapplication.ui.wishlist.WishlistButtonRoute
 import com.thinking.orderapplication.ui.wishlist.WishlistRoute
-import com.thinking.orderapplication.ui.order.history.OrderHistoryViewModel
 import com.thinking.orderapplication.ui.wishlist.WishlistViewModel
-import com.thinking.orderapplication.ui.payment.PaymentRoute
-import com.thinking.orderapplication.ui.notifications.NotificationBellRoute
-import com.thinking.orderapplication.ui.notifications.NotificationInboxRoute
 
 @Composable
 fun CustomerNavHost(
@@ -52,29 +67,48 @@ fun CustomerNavHost(
     notificationRouter: CustomerNotificationRouter,
     sessionViewModel: SessionViewModel = hiltViewModel(),
     customerNavigationViewModel: CustomerNavigationViewModel = hiltViewModel(),
+    paymentRecoveryViewModel: PaymentRecoveryViewModel = hiltViewModel(),
+    cartBadgeViewModel: CartBadgeViewModel = hiltViewModel(),
 ) {
     val sessionState by sessionViewModel.sessionState.collectAsStateWithLifecycle()
     val activeChannel by customerNavigationViewModel.activeChannel.collectAsStateWithLifecycle()
     val restorationComplete by customerNavigationViewModel.restorationComplete.collectAsStateWithLifecycle()
     val notificationDestination by notificationRouter.destination.collectAsStateWithLifecycle()
+    val pendingPayment by paymentRecoveryViewModel.pending.collectAsStateWithLifecycle()
+    val cartItemCount by cartBadgeViewModel.itemCount.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
     if (sessionState == SessionState.Loading || !restorationComplete) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
     }
-    val navController = rememberNavController()
 
-    var initialSessionObserved by remember { mutableStateOf(false) }
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+    var selectedBottomDestination by rememberSaveable {
+        mutableStateOf(CustomerBottomDestination.HOME)
+    }
+
+    LaunchedEffect(currentRoute) {
+        CustomerBottomDestination.entries.firstOrNull { it.route == currentRoute }?.let {
+            selectedBottomDestination = it
+        }
+    }
+
+    var observedSession by remember { mutableStateOf(sessionState) }
     LaunchedEffect(sessionState) {
-        if (!initialSessionObserved) {
-            initialSessionObserved = true
-        } else {
-            navController.navigate(customerRootDestination(sessionState)) {
+        if (sessionState == SessionState.SignedIn) cartBadgeViewModel.refresh()
+        if (customerSessionRequiresRootReset(observedSession, sessionState)) {
+            if (sessionState == SessionState.SignedOut) notificationRouter.clearForAccountSwitch()
+            navController.navigate(customerRootGraph(sessionState)) {
                 popUpTo(0) { inclusive = true }
                 launchSingleTop = true
             }
+            selectedBottomDestination = CustomerBottomDestination.HOME
+            observedSession = sessionState
         }
     }
+
     LaunchedEffect(Unit) {
         customerNavigationViewModel.navigationCommands.collect { command ->
             when (command) {
@@ -82,179 +116,432 @@ fun CustomerNavHost(
                     popUpTo(CustomerRoute.HOME) { inclusive = false }
                     launchSingleTop = true
                 }
-                ChannelNavigationCommand.ShowHome -> navController.navigate(CustomerRoute.HOME) {
-                    popUpTo(CustomerRoute.HOME) { inclusive = true }
-                    launchSingleTop = true
-                }
+                ChannelNavigationCommand.ShowHome -> navController.navigateBottom(CustomerBottomDestination.HOME)
             }
         }
     }
+
     LaunchedEffect(sessionState, notificationDestination) {
         val destination = notificationDestination ?: return@LaunchedEffect
         if (sessionState == SessionState.SignedIn) {
-            navController.navigate(CustomerRoute.orderDetails(destination.channel, destination.orderId)) {
-                launchSingleTop = true
+            if (notificationRouter.belongsToCurrentAccount(destination)) {
+                navController.openCustomerTarget(destination.target, destination.origin)
             }
             notificationRouter.consume(destination)
         }
     }
 
-    NavHost(navController, startDestination = customerRootDestination(sessionState)) {
-        composable(CustomerRoute.LOGIN) {
-            LoginRoute(
-                onLoginSuccess = { navController.navigate(CustomerRoute.HOME) { popUpTo(CustomerRoute.LOGIN) { inclusive = true } } },
-                onRegisterClick = { navController.navigate(CustomerRoute.REGISTER) },
-            )
+    LaunchedEffect(sessionState, pendingPayment, currentRoute) {
+        val context = paymentRecoveryViewModel.next(pendingPayment) ?: return@LaunchedEffect
+        val channel = context.channel ?: return@LaunchedEffect
+        if (sessionState == SessionState.SignedIn && currentRoute != null) {
+            if (!customerNeedsRecoveredPaymentNavigation(currentRoute)) {
+                paymentRecoveryViewModel.consumed(context)
+                return@LaunchedEffect
+            }
+            navController.navigate(CustomerRoute.payment(channel, context.orderId, recovered = true)) {
+                popUpTo(CustomerRoute.HOME) { inclusive = false }
+                launchSingleTop = true
+            }
+            paymentRecoveryViewModel.consumed(context)
         }
-        composable(CustomerRoute.REGISTER) {
-            RegisterRoute(
-                onRegistrationSuccess = { navController.navigate(CustomerRoute.LOGIN) { popUpTo(CustomerRoute.REGISTER) { inclusive = true } } },
-                onLoginClick = navController::popBackStack,
-            )
-        }
-        composable(CustomerRoute.HOME) {
-            CustomerHomeRoute(
-                applicationName = config.applicationName,
-                lastSelectedChannel = activeChannel,
-                onSelectChannel = customerNavigationViewModel::select,
-                onProfile = { navController.navigate(CustomerRoute.PROFILE) },
-                onOrders = { navController.navigate(CustomerRoute.ACCOUNT_ORDERS) },
-                onWishlist = { navController.navigate(CustomerRoute.ACCOUNT_WISHLIST) },
-                notificationsContent = {
-                    NotificationBellRoute(onClick = { navController.navigate(CustomerRoute.NOTIFICATIONS) })
-                },
-                onLogout = sessionViewModel::logout,
-            )
-        }
-        composable(CustomerRoute.STORES, channelArguments()) { entry ->
-            val channel = entry.requireChannel()
-            if (!entry.channelMatches(activeChannel, navController)) return@composable
-            StoreListRoute(
-                imageBaseUrl = config.apiBaseUrl,
-                onStoreClick = { navController.navigate(CustomerRoute.storeCatalog(channel, it)) },
-                onLegacyProducts = { navController.navigate(CustomerRoute.products(channel)) },
-                onCartClick = { navController.navigate(CustomerRoute.cart(channel)) },
-                onProfileClick = { navController.navigate(CustomerRoute.PROFILE) },
-                onLogout = sessionViewModel::logout,
-            )
-        }
-        composable(CustomerRoute.STORE_CATALOG, channelArguments() + navArgument(CustomerRoute.STORE_ID) { type = NavType.LongType }) { entry ->
-            val channel = entry.requireChannel()
-            if (!entry.channelMatches(activeChannel, navController)) return@composable
-            StoreCatalogRoute(config.apiBaseUrl, navController::popBackStack, { navController.navigate(CustomerRoute.product(channel, it)) }, { navController.navigate(CustomerRoute.cart(channel)) })
-        }
-        composable(CustomerRoute.PRODUCTS, channelArguments()) { entry ->
-            val channel = entry.requireChannel()
-            if (!entry.channelMatches(activeChannel, navController)) return@composable
-            ProductListRoute(config.apiBaseUrl, { navController.navigate(CustomerRoute.product(channel, it)) }, sessionViewModel::logout, { navController.navigate(CustomerRoute.cart(channel)) }, { navController.navigate(CustomerRoute.orders(channel)) }, { navController.navigate(CustomerRoute.wishlist(channel)) }, { navController.navigate(CustomerRoute.PROFILE) })
-        }
-        composable(CustomerRoute.PRODUCT, channelArguments() + listOf(
-            navArgument(CustomerRoute.PRODUCT_ID) { type = NavType.LongType },
-            navArgument(CustomerRoute.VARIANT_ID) { type = NavType.LongType; defaultValue = -1L },
-        )) { entry ->
-            val channel = entry.requireChannel()
-            if (!entry.channelMatches(activeChannel, navController)) return@composable
-            ProductDetailsRoute(config.apiBaseUrl, navController::popBackStack, { navController.navigate(CustomerRoute.cart(channel)) }, { navController.navigate(CustomerRoute.wishlist(channel)) },
-                wishlistContent = { variant, open -> WishlistButtonRoute(variant, open) }, reviewsContent = { ReviewsSectionRoute() })
-        }
-        composable(CustomerRoute.CART, channelArguments()) { entry ->
-            val channel = entry.requireChannel()
-            if (!entry.channelMatches(activeChannel, navController)) return@composable
-            CartRoute({ navController.navigate(CustomerRoute.stores(channel)) { popUpTo(CustomerRoute.stores(channel)) { inclusive = false } } }, { navController.navigate(CustomerRoute.checkout(channel)) })
-        }
-        composable(CustomerRoute.CHECKOUT, channelArguments()) { entry ->
-            val channel = entry.requireChannel()
-            if (!entry.channelMatches(activeChannel, navController)) return@composable
-            CheckoutRoute(
-                navController::popBackStack,
-                { orderId, paymentMethod ->
-                    navController.navigate(customerCheckoutDestination(channel, orderId, paymentMethod))
-                },
-                { navController.navigate(CustomerRoute.ADDRESSES) },
-            )
-        }
-        composable(CustomerRoute.WISHLIST, channelArguments()) { entry ->
-            val channel = entry.requireChannel()
-            if (!entry.channelMatches(activeChannel, navController)) return@composable
-            WishlistRoute(navController::popBackStack, { navController.navigate(CustomerRoute.stores(channel)) }, { item -> navController.navigate(CustomerRoute.product(channel, item.productId, item.selectedVariantId)) }, { navController.navigate(CustomerRoute.cart(channel)) })
-        }
-        composable(CustomerRoute.ORDERS, channelArguments()) { entry ->
-            val channel = entry.requireChannel()
-            if (!entry.channelMatches(activeChannel, navController)) return@composable
-            OrderHistoryRoute(navController::popBackStack, { order -> navController.navigate(CustomerRoute.orderDetails(order.orderChannel, order.id)) }, { navController.navigate(CustomerRoute.HOME) })
-        }
-        composable(
-            CustomerRoute.ACCOUNT_ORDERS,
-            listOf(navArgument(OrderHistoryViewModel.UNIFIED_ARGUMENT) { type = NavType.BoolType; defaultValue = true }),
+    }
+
+    val showBottomBar = sessionState == SessionState.SignedIn && isCustomerBottomBarRoute(currentRoute)
+    CustomerScaffold(
+        showBottomBar = showBottomBar,
+        selectedDestination = selectedBottomDestination,
+        cartItemCount = cartItemCount,
+        showCartShortcut = activeChannel != null && isCustomerCartShortcutRoute(currentRoute),
+        onDestination = { destination ->
+            selectedBottomDestination = destination
+            navController.navigateBottom(destination)
+        },
+        onCart = {
+            activeChannel?.let { navController.navigateSingleTop(CustomerRoute.cart(it)) }
+        },
+    ) { scaffoldPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = customerRootGraph(sessionState),
+            modifier = Modifier.padding(scaffoldPadding),
         ) {
-            OrderHistoryRoute(
-                navController::popBackStack,
-                { order -> navController.navigate(CustomerRoute.orderDetails(order.orderChannel, order.id)) },
-                { navController.navigate(CustomerRoute.HOME) },
-            )
-        }
-        composable(
-            CustomerRoute.ACCOUNT_WISHLIST,
-            listOf(navArgument(WishlistViewModel.UNIFIED_ARGUMENT) { type = NavType.BoolType; defaultValue = true }),
-        ) {
-            WishlistRoute(
-                navController::popBackStack,
-                { navController.navigate(CustomerRoute.HOME) },
-                { item -> customerNavigationViewModel.activateCommerceChannel(item.orderChannel) {
-                    navController.navigate(CustomerRoute.product(item.orderChannel, item.productId, item.selectedVariantId)) {
-                        popUpTo(CustomerRoute.HOME) { inclusive = false }
-                    }
-                } },
-                { channel -> if (channel != null) customerNavigationViewModel.activateCommerceChannel(channel) {
-                    navController.navigate(CustomerRoute.cart(channel)) { popUpTo(CustomerRoute.HOME) { inclusive = false } }
-                } },
-            )
-        }
-        composable(CustomerRoute.NOTIFICATIONS) {
-            NotificationInboxRoute(
-                onBack = navController::popBackStack,
-                onOrder = { notification ->
-                    val channel = notification.orderChannel
-                    val orderId = notification.orderId
-                    if (channel != null && orderId != null) {
-                        navController.navigate(CustomerRoute.orderDetails(channel, orderId))
-                    } else {
-                        navController.navigate(CustomerRoute.PROFILE)
-                    }
-                },
-            )
-        }
-        composable(CustomerRoute.ORDER_DETAILS, channelArguments() + navArgument(CustomerRoute.ORDER_ID) { type = NavType.LongType }) { entry ->
-            val channel = entry.requireChannel()
-            OrderDetailsRoute(
-                onBack = navController::popBackStack,
-                showResumePayment = true,
-                onResumePayment = { navController.navigate(CustomerRoute.payment(channel, it)) },
-            )
-        }
-        composable(CustomerRoute.PAYMENT, channelArguments() + navArgument(CustomerRoute.ORDER_ID) { type = NavType.LongType }) { entry ->
-            val channel = entry.requireChannel()
-            PaymentRoute(
-                onBack = navController::popBackStack,
-                onBackAfterSuccess = { navController.openCustomerOrdersAfterPayment() },
-                onOrderDetails = { navController.navigate(CustomerRoute.orderDetails(channel, it)) },
-                onOrderDetailsAfterSuccess = { navController.trackCustomerOrderAfterPayment(channel, it) },
-                onSuccess = { navController.trackCustomerOrderAfterPayment(channel, it) },
-                sandboxPaymentAllowed = config.sandboxPaymentAllowed,
-            )
-        }
-        composable(CustomerRoute.PROFILE) {
-            ProfileRoute(navController::popBackStack, { navController.navigate(CustomerRoute.ADDRESSES) }, { navController.navigate(CustomerRoute.HOME) }, { navController.navigate(CustomerRoute.HOME) }, sessionViewModel::logout,
-                onBecomeSeller = config.sellerOnboardingUrl.takeIf(String::isNotBlank)?.let { url -> ({ uriHandler.openUri(url) }) })
-        }
-        composable(CustomerRoute.ADDRESSES) {
-            AddressManagementRoute(navController::popBackStack, { navController.navigate(CustomerRoute.addressEditor()) }, { navController.navigate(CustomerRoute.addressEditor(it)) })
-        }
-        composable(CustomerRoute.ADDRESS_EDITOR, listOf(navArgument(CustomerRoute.ADDRESS_ID) { type = NavType.LongType; defaultValue = AddressEditorViewModel.NEW_ADDRESS_ID })) {
-            AddressEditorRoute(
-                onBack = navController::popBackStack,
-                onSaved = { navController.popBackStack() },
-            )
+            navigation(startDestination = CustomerRoute.LOGIN, route = CustomerGraph.AUTH) {
+                composable(CustomerRoute.LOGIN) {
+                    LoginRoute(
+                        onLoginSuccess = {
+                            navController.navigate(CustomerGraph.MAIN) {
+                                popUpTo(CustomerGraph.AUTH) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        },
+                        onRegisterClick = { navController.navigateSingleTop(CustomerRoute.REGISTER) },
+                    )
+                }
+                composable(CustomerRoute.REGISTER) {
+                    RegisterRoute(
+                        onRegistrationSuccess = {
+                            navController.navigate(CustomerRoute.LOGIN) {
+                                popUpTo(CustomerRoute.REGISTER) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        },
+                        onLoginClick = navController::popBackStack,
+                    )
+                }
+            }
+
+            navigation(startDestination = CustomerRoute.HOME, route = CustomerGraph.MAIN) {
+                composable(CustomerRoute.HOME) {
+                    CustomerHomeRoute(
+                        applicationName = config.applicationName,
+                        lastSelectedChannel = activeChannel,
+                        onSelectChannel = customerNavigationViewModel::select,
+                        onProfile = { navController.navigateBottom(CustomerBottomDestination.PROFILE) },
+                        onOrders = { navController.navigateBottom(CustomerBottomDestination.ORDERS) },
+                        onWishlist = { navController.navigateSingleTop(CustomerRoute.ACCOUNT_WISHLIST) },
+                        notificationsContent = {
+                            NotificationBellRoute(onClick = {
+                                navController.navigateBottom(CustomerBottomDestination.NOTIFICATIONS)
+                            })
+                        },
+                        onLogout = sessionViewModel::logout,
+                    )
+                }
+                composable(CustomerRoute.SEARCH) {
+                    CustomerSearchRoute(
+                        onStore = { store ->
+                            customerNavigationViewModel.activateCommerceChannel(store.orderChannel) {
+                                navController.navigateSingleTop(CustomerRoute.storeCatalog(store.orderChannel, store.id))
+                            }
+                        },
+                        onProduct = { product ->
+                            customerNavigationViewModel.activateCommerceChannel(product.orderChannel) {
+                                navController.navigateSingleTop(CustomerRoute.product(product.orderChannel, product.id, product.defaultVariantId))
+                            }
+                        },
+                    )
+                }
+                composable(CustomerRoute.STORES, channelArguments()) { entry ->
+                    val channel = entry.requireChannel()
+                    if (!entry.channelMatches(activeChannel, navController)) return@composable
+                    StoreListRoute(
+                        imageBaseUrl = config.apiBaseUrl,
+                        onStoreClick = { navController.navigateSingleTop(CustomerRoute.storeCatalog(channel, it)) },
+                        onLegacyProducts = { navController.navigateSingleTop(CustomerRoute.products(channel)) },
+                        onCartClick = { navController.navigateSingleTop(CustomerRoute.cart(channel)) },
+                        onProfileClick = { navController.navigateBottom(CustomerBottomDestination.PROFILE) },
+                        onLogout = sessionViewModel::logout,
+                    )
+                }
+                composable(
+                    CustomerRoute.STORE_CATALOG,
+                    channelArguments() + navArgument(CustomerRoute.STORE_ID) { type = NavType.LongType },
+                ) { entry ->
+                    val channel = entry.requireChannel()
+                    if (!entry.channelMatches(activeChannel, navController)) return@composable
+                    StoreCatalogRoute(
+                        config.apiBaseUrl,
+                        navController::popBackStack,
+                        { navController.navigateSingleTop(CustomerRoute.product(channel, it)) },
+                        { navController.navigateSingleTop(CustomerRoute.cart(channel)) },
+                    )
+                }
+                composable(CustomerRoute.PRODUCTS, channelArguments()) { entry ->
+                    val channel = entry.requireChannel()
+                    if (!entry.channelMatches(activeChannel, navController)) return@composable
+                    ProductListRoute(
+                        imageBaseUrl = config.apiBaseUrl,
+                        onProductClick = { navController.navigateSingleTop(CustomerRoute.product(channel, it)) },
+                        onCartClick = { navController.navigateSingleTop(CustomerRoute.cart(channel)) },
+                        onOrdersClick = { navController.navigateBottom(CustomerBottomDestination.ORDERS) },
+                        onWishlistClick = { navController.navigateSingleTop(CustomerRoute.wishlist(channel)) },
+                        onProfileClick = { navController.navigateBottom(CustomerBottomDestination.PROFILE) },
+                        onLogout = sessionViewModel::logout,
+                    )
+                }
+                composable(
+                    CustomerRoute.PRODUCT,
+                    channelArguments() + listOf(
+                        navArgument(CustomerRoute.PRODUCT_ID) { type = NavType.LongType },
+                        navArgument(CustomerRoute.VARIANT_ID) { type = NavType.LongType; defaultValue = -1L },
+                    ),
+                ) { entry ->
+                    val channel = entry.requireChannel()
+                    if (!entry.channelMatches(activeChannel, navController)) return@composable
+                    ProductDetailsRoute(
+                        config.apiBaseUrl,
+                        navController::popBackStack,
+                        { navController.navigateSingleTop(CustomerRoute.cart(channel)) },
+                        { navController.navigateSingleTop(CustomerRoute.wishlist(channel)) },
+                        wishlistContent = { variant, open -> WishlistButtonRoute(variant, open) },
+                        reviewsContent = { ReviewsSectionRoute() },
+                    )
+                }
+                composable(CustomerRoute.WISHLIST, channelArguments()) { entry ->
+                    val channel = entry.requireChannel()
+                    if (!entry.channelMatches(activeChannel, navController)) return@composable
+                    WishlistRoute(
+                        navController::popBackStack,
+                        { navController.navigateSingleTop(CustomerRoute.stores(channel)) },
+                        { item -> navController.navigateSingleTop(CustomerRoute.product(channel, item.productId, item.selectedVariantId)) },
+                        { navController.navigateSingleTop(CustomerRoute.cart(channel)) },
+                    )
+                }
+                composable(
+                    CustomerRoute.ACCOUNT_ORDERS,
+                    listOf(navArgument(OrderHistoryViewModel.UNIFIED_ARGUMENT) {
+                        type = NavType.BoolType
+                        defaultValue = true
+                    }),
+                ) {
+                    OrderHistoryRoute(
+                        onBack = { navController.navigateBottom(CustomerBottomDestination.HOME) },
+                        onOrderClick = { order ->
+                            navController.navigateSingleTop(CustomerRoute.orderDetails(
+                                order.orderChannel,
+                                order.id,
+                                CustomerNavigationOrigin.ORDERS,
+                            ))
+                        },
+                        onContinueShopping = { navController.navigateBottom(CustomerBottomDestination.HOME) },
+                    )
+                }
+                composable(
+                    CustomerRoute.ACCOUNT_WISHLIST,
+                    listOf(navArgument(WishlistViewModel.UNIFIED_ARGUMENT) {
+                        type = NavType.BoolType
+                        defaultValue = true
+                    }),
+                ) {
+                    WishlistRoute(
+                        navController::popBackStack,
+                        { navController.navigateBottom(CustomerBottomDestination.HOME) },
+                        { item -> customerNavigationViewModel.activateCommerceChannel(item.orderChannel) {
+                            navController.navigateSingleTop(CustomerRoute.product(item.orderChannel, item.productId, item.selectedVariantId))
+                        } },
+                        { channel -> if (channel != null) customerNavigationViewModel.activateCommerceChannel(channel) {
+                            navController.navigateSingleTop(CustomerRoute.cart(channel))
+                        } },
+                    )
+                }
+                composable(CustomerRoute.NOTIFICATIONS) {
+                    NotificationInboxRoute(
+                        onBack = { navController.navigateBottom(CustomerBottomDestination.HOME) },
+                        onOrder = { notification ->
+                            notification.customerTarget()?.let { target ->
+                                navController.openCustomerTarget(
+                                    target,
+                                    CustomerNavigationOrigin.NOTIFICATIONS,
+                                )
+                            }
+                        },
+                    )
+                }
+                composable(CustomerRoute.PROFILE) {
+                    ProfileRoute(
+                        onBack = { navController.navigateBottom(CustomerBottomDestination.HOME) },
+                        onAddresses = { navController.navigateSingleTop(CustomerRoute.PROFILE_ADDRESSES) },
+                        onOrders = { navController.navigateBottom(CustomerBottomDestination.ORDERS) },
+                        onWishlist = { navController.navigateSingleTop(CustomerRoute.ACCOUNT_WISHLIST) },
+                        onLogout = sessionViewModel::logout,
+                        onBecomeSeller = config.sellerOnboardingUrl.takeIf(String::isNotBlank)?.let { url ->
+                            ({ uriHandler.openUri(url) })
+                        },
+                    )
+                }
+                composable(CustomerRoute.PROFILE_ADDRESSES) {
+                    AddressManagementRoute(
+                        navController::popBackStack,
+                        { navController.navigateSingleTop(CustomerRoute.profileAddressEditor()) },
+                        { navController.navigateSingleTop(CustomerRoute.profileAddressEditor(it)) },
+                    )
+                }
+                composable(
+                    CustomerRoute.PROFILE_ADDRESS_EDITOR,
+                    listOf(navArgument(CustomerRoute.ADDRESS_ID) {
+                        type = NavType.LongType
+                        defaultValue = AddressEditorViewModel.NEW_ADDRESS_ID
+                    }),
+                ) {
+                    AddressEditorRoute(
+                        onBack = navController::popBackStack,
+                        onSaved = { navController.popBackStack() },
+                    )
+                }
+            }
+
+            navigation(startDestination = CustomerRoute.CART, route = CustomerGraph.PURCHASE) {
+                composable(CustomerRoute.CART, channelArguments()) { entry ->
+                    val channel = entry.requireChannel()
+                    if (!entry.channelMatches(activeChannel, navController)) return@composable
+                    CartRoute(
+                        onBackToProducts = {
+                            if (!navController.popBackStack(CustomerRoute.stores(channel), false)) {
+                                navController.navigateSingleTop(CustomerRoute.stores(channel))
+                            }
+                        },
+                        onCheckout = { navController.navigateSingleTop(CustomerRoute.checkout(channel)) },
+                    )
+                }
+                composable(CustomerRoute.CHECKOUT, channelArguments()) { entry ->
+                    val channel = entry.requireChannel()
+                    if (!entry.channelMatches(activeChannel, navController)) return@composable
+                    val returnMessage by entry.savedStateHandle
+                        .getStateFlow<String?>(PAYMENT_RETURN_MESSAGE, null)
+                        .collectAsStateWithLifecycle()
+                    val returnedAddressId by entry.savedStateHandle
+                        .getStateFlow<Long?>(CHECKOUT_RETURNED_ADDRESS_ID, null)
+                        .collectAsStateWithLifecycle()
+                    CheckoutRoute(
+                        onBack = navController::popBackStack,
+                        onOrderCreated = { orderId, paymentMethod ->
+                            if (paymentMethod == PaymentMethod.CASH_ON_DELIVERY) {
+                                navController.trackCustomerOrderAfterPayment(channel, orderId)
+                            } else {
+                                navController.navigateSingleTop(CustomerRoute.payment(channel, orderId))
+                            }
+                        },
+                        onManageAddresses = {
+                            navController.navigateSingleTop(CustomerRoute.CHECKOUT_ADDRESSES)
+                        },
+                        onResumePayment = {
+                            navController.navigateSingleTop(CustomerRoute.payment(channel, it))
+                        },
+                        paymentReturnMessage = returnMessage,
+                        onPaymentReturnConsumed = {
+                            entry.savedStateHandle[PAYMENT_RETURN_MESSAGE] = null
+                        },
+                        returnedAddressId = returnedAddressId,
+                        onReturnedAddressConsumed = {
+                            entry.savedStateHandle[CHECKOUT_RETURNED_ADDRESS_ID] = null
+                        },
+                    )
+                }
+                composable(CustomerRoute.CHECKOUT_ADDRESSES) {
+                    AddressManagementRoute(
+                        onBack = { navController.popBackStack(CustomerRoute.CHECKOUT, false) },
+                        onAdd = { navController.navigateSingleTop(CustomerRoute.checkoutAddressEditor()) },
+                        onEdit = { navController.navigateSingleTop(CustomerRoute.checkoutAddressEditor(it)) },
+                    )
+                }
+                composable(
+                    CustomerRoute.CHECKOUT_ADDRESS_EDITOR,
+                    listOf(navArgument(CustomerRoute.ADDRESS_ID) {
+                        type = NavType.LongType
+                        defaultValue = AddressEditorViewModel.NEW_ADDRESS_ID
+                    }),
+                ) {
+                    AddressEditorRoute(
+                        onBack = { navController.popBackStack(CustomerRoute.CHECKOUT, false) },
+                        onSaved = { addressId ->
+                            runCatching { navController.getBackStackEntry(CustomerRoute.CHECKOUT) }
+                                .getOrNull()
+                                ?.savedStateHandle
+                                ?.set(CHECKOUT_RETURNED_ADDRESS_ID, addressId)
+                            navController.popBackStack(CustomerRoute.CHECKOUT, false)
+                        },
+                    )
+                }
+                composable(
+                    CustomerRoute.PAYMENT,
+                    channelArguments() + listOf(
+                        navArgument(CustomerRoute.ORDER_ID) { type = NavType.LongType },
+                        navArgument(CustomerRoute.RECOVERED) { type = NavType.BoolType; defaultValue = false },
+                    ),
+                ) { entry ->
+                    val channel = entry.requireChannel()
+                    val recovered = entry.arguments?.getBoolean(CustomerRoute.RECOVERED) == true
+                    PaymentRoute(
+                        onBack = {
+                            if (recovered) navController.navigateBottom(CustomerBottomDestination.ORDERS)
+                            else navController.returnToCheckout("Payment is still pending. You can resume it from Checkout.")
+                        },
+                        onBackAfterSuccess = { navController.openCustomerOrdersAfterPayment() },
+                        onOrderDetails = {
+                            navController.navigateSingleTop(CustomerRoute.orderDetails(
+                                channel,
+                                it,
+                                CustomerNavigationOrigin.ORDERS,
+                            ))
+                        },
+                        onOrderDetailsAfterSuccess = { navController.trackCustomerOrderAfterPayment(channel, it) },
+                        onSuccess = { navController.trackCustomerOrderAfterPayment(channel, it) },
+                        onCheckoutInterrupted = { message ->
+                            if (recovered) navController.navigateBottom(CustomerBottomDestination.ORDERS)
+                            else navController.returnToCheckout(message)
+                        },
+                        sandboxPaymentAllowed = config.sandboxPaymentAllowed,
+                    )
+                }
+            }
+
+            navigation(startDestination = CustomerRoute.ORDER_DETAILS, route = CustomerGraph.ORDER) {
+                composable(CustomerRoute.ORDER_DETAILS, orderArguments()) { entry ->
+                    val channel = entry.requireChannel()
+                    val orderId = entry.requireOrderId()
+                    val origin = entry.requireOrigin()
+                    OrderDetailsRoute(
+                        onBack = { navController.navigateToOrigin(origin) },
+                        showResumePayment = true,
+                        onResumePayment = { navController.navigateSingleTop(CustomerRoute.payment(channel, it)) },
+                        onTracking = {
+                            navController.navigateSingleTop(CustomerRoute.tracking(channel, orderId, origin))
+                        },
+                        onReceipt = {
+                            navController.navigateSingleTop(CustomerRoute.receipt(channel, orderId, origin))
+                        },
+                        onReportIssue = {
+                            navController.navigateSingleTop(CustomerRoute.issueCreation(channel, orderId, origin))
+                        },
+                        onIssueDetails = {
+                            navController.navigateSingleTop(CustomerRoute.issueDetails(it, origin))
+                        },
+                        onRefundDetails = {
+                            navController.navigateSingleTop(CustomerRoute.refundDetails(it, origin))
+                        },
+                    )
+                }
+                composable(CustomerRoute.TRACKING, orderChildArguments()) { entry ->
+                    OrderTrackingRoute(onBack = {
+                        if (entry.isDirectTarget()) navController.navigateToOrigin(entry.requireOrigin())
+                        else navController.popBackStack()
+                    })
+                }
+                composable(CustomerRoute.RECEIPT, orderChildArguments()) {
+                    OrderReceiptRoute(onBack = navController::popBackStack)
+                }
+                composable(CustomerRoute.ISSUE_CREATE, orderChildArguments()) { entry ->
+                    val origin = entry.requireOrigin()
+                    IssueCreationRoute(
+                        onBack = navController::popBackStack,
+                        onCreated = { issueId ->
+                            navController.navigate(CustomerRoute.issueDetails(issueId, origin)) {
+                                popUpTo(CustomerRoute.ISSUE_CREATE) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        },
+                    )
+                }
+                composable(CustomerRoute.ISSUE_DETAILS, issueArguments()) { entry ->
+                    val origin = entry.requireOrigin()
+                    IssueDetailsRoute(
+                        onBack = {
+                            if (entry.isDirectTarget()) navController.navigateToOrigin(origin)
+                            else navController.popBackStack()
+                        },
+                        onRefund = {
+                            navController.navigateSingleTop(CustomerRoute.refundDetails(it, origin))
+                        },
+                    )
+                }
+                composable(CustomerRoute.REFUND_DETAILS, refundArguments()) { entry ->
+                    RefundDetailsRoute(onBack = {
+                        if (entry.isDirectTarget()) navController.navigateToOrigin(entry.requireOrigin())
+                        else navController.popBackStack()
+                    })
+                }
+            }
         }
     }
 }
@@ -266,9 +553,28 @@ data class CustomerNavigationConfig(
     val sellerOnboardingUrl: String = "",
 )
 
+internal object CustomerGraph {
+    const val AUTH = "auth_graph"
+    const val MAIN = "main_graph"
+    const val PURCHASE = "purchase_graph"
+    const val ORDER = "order_graph"
+}
+
 internal object CustomerRoute {
-    const val LOGIN = "customer/login"; const val REGISTER = "customer/register"; const val HOME = "customer/home"
-    const val STORE_ID = "storeId"; const val PRODUCT_ID = "productId"; const val VARIANT_ID = "initialVariantId"; const val ORDER_ID = "orderId"; const val ADDRESS_ID = "addressId"
+    const val LOGIN = "customer/login"
+    const val REGISTER = "customer/register"
+    const val HOME = "customer/home"
+    const val SEARCH = "customer/search"
+    const val STORE_ID = "storeId"
+    const val PRODUCT_ID = "productId"
+    const val VARIANT_ID = "initialVariantId"
+    const val ORDER_ID = "orderId"
+    const val ADDRESS_ID = "addressId"
+    const val ORIGIN = "origin"
+    const val DIRECT = "direct"
+    const val RECOVERED = "recovered"
+    const val ISSUE_ID = "issueId"
+    const val REFUND_ID = "refundId"
     const val STORES = "customer/stores/{$ORDER_CHANNEL_ROUTE_ARGUMENT}"
     const val STORE_CATALOG = "$STORES/{$STORE_ID}"
     const val PRODUCTS = "customer/products/{$ORDER_CHANNEL_ROUTE_ARGUMENT}"
@@ -276,55 +582,204 @@ internal object CustomerRoute {
     const val CART = "customer/cart/{$ORDER_CHANNEL_ROUTE_ARGUMENT}"
     const val CHECKOUT = "customer/checkout/{$ORDER_CHANNEL_ROUTE_ARGUMENT}"
     const val WISHLIST = "customer/wishlist/{$ORDER_CHANNEL_ROUTE_ARGUMENT}"
-    const val ORDERS = "customer/orders/{$ORDER_CHANNEL_ROUTE_ARGUMENT}"
-    const val ORDER_DETAILS = "customer/order/{$ORDER_CHANNEL_ROUTE_ARGUMENT}/{$ORDER_ID}"
-    const val PAYMENT = "customer/payment/{$ORDER_CHANNEL_ROUTE_ARGUMENT}/{$ORDER_ID}"
-    const val PROFILE = "customer/profile"; const val ADDRESSES = "customer/addresses"; const val ADDRESS_EDITOR = "customer/address-editor?$ADDRESS_ID={$ADDRESS_ID}"
+    const val ORDER_DETAILS = "customer/order/{$ORDER_CHANNEL_ROUTE_ARGUMENT}/{$ORDER_ID}?$ORIGIN={$ORIGIN}"
+    const val TRACKING = "customer/order/{$ORDER_CHANNEL_ROUTE_ARGUMENT}/{$ORDER_ID}/tracking?$ORIGIN={$ORIGIN}&$DIRECT={$DIRECT}"
+    const val RECEIPT = "customer/order/{$ORDER_CHANNEL_ROUTE_ARGUMENT}/{$ORDER_ID}/receipt?$ORIGIN={$ORIGIN}&$DIRECT={$DIRECT}"
+    const val ISSUE_CREATE = "customer/order/{$ORDER_CHANNEL_ROUTE_ARGUMENT}/{$ORDER_ID}/issue/new?$ORIGIN={$ORIGIN}&$DIRECT={$DIRECT}"
+    const val ISSUE_DETAILS = "customer/issue/{$ISSUE_ID}?$ORIGIN={$ORIGIN}&$DIRECT={$DIRECT}"
+    const val REFUND_DETAILS = "customer/refund/{$REFUND_ID}?$ORIGIN={$ORIGIN}&$DIRECT={$DIRECT}"
+    const val PAYMENT = "customer/payment/{$ORDER_CHANNEL_ROUTE_ARGUMENT}/{$ORDER_ID}?$RECOVERED={$RECOVERED}"
+    const val PROFILE = "customer/profile"
+    const val PROFILE_ADDRESSES = "customer/profile/addresses"
+    const val PROFILE_ADDRESS_EDITOR = "customer/profile/address-editor?$ADDRESS_ID={$ADDRESS_ID}"
+    const val CHECKOUT_ADDRESSES = "customer/checkout/addresses"
+    const val CHECKOUT_ADDRESS_EDITOR = "customer/checkout/address-editor?$ADDRESS_ID={$ADDRESS_ID}"
     const val ACCOUNT_ORDERS = "customer/account/orders?unifiedAccountExperience=true"
     const val ACCOUNT_WISHLIST = "customer/account/wishlist?unifiedAccountExperience=true"
     const val NOTIFICATIONS = "customer/account/notifications"
-    fun stores(c: OrderChannel) = "customer/stores/${c.name}"
-    fun storeCatalog(c: OrderChannel, id: Long) = "${stores(c)}/$id"
-    fun products(c: OrderChannel) = "customer/products/${c.name}"
-    fun product(c: OrderChannel, id: Long, variant: Long? = null) = "${products(c)}/$id" + (variant?.let { "?$VARIANT_ID=$it" } ?: "")
-    fun cart(c: OrderChannel) = "customer/cart/${c.name}"
-    fun checkout(c: OrderChannel) = "customer/checkout/${c.name}"
-    fun wishlist(c: OrderChannel) = "customer/wishlist/${c.name}"
-    fun orders(c: OrderChannel) = "customer/orders/${c.name}"
-    fun orderDetails(c: OrderChannel, id: Long) = "customer/order/${c.name}/$id"
-    fun payment(c: OrderChannel, id: Long) = "customer/payment/${c.name}/$id"
-    fun addressEditor(id: Long = -1) = "customer/address-editor?$ADDRESS_ID=$id"
+
+    fun stores(channel: OrderChannel) = "customer/stores/${channel.name}"
+    fun storeCatalog(channel: OrderChannel, id: Long) = "${stores(channel)}/$id"
+    fun products(channel: OrderChannel) = "customer/products/${channel.name}"
+    fun product(channel: OrderChannel, id: Long, variant: Long? = null) =
+        "${products(channel)}/$id" + (variant?.let { "?$VARIANT_ID=$it" } ?: "")
+    fun cart(channel: OrderChannel) = "customer/cart/${channel.name}"
+    fun checkout(channel: OrderChannel) = "customer/checkout/${channel.name}"
+    fun wishlist(channel: OrderChannel) = "customer/wishlist/${channel.name}"
+    fun orderDetails(
+        channel: OrderChannel,
+        id: Long,
+        origin: CustomerNavigationOrigin = CustomerNavigationOrigin.ORDERS,
+    ) = "customer/order/${channel.name}/$id?$ORIGIN=${origin.name}"
+    fun tracking(channel: OrderChannel, id: Long, origin: CustomerNavigationOrigin, direct: Boolean = false) =
+        "customer/order/${channel.name}/$id/tracking?$ORIGIN=${origin.name}&$DIRECT=$direct"
+    fun receipt(channel: OrderChannel, id: Long, origin: CustomerNavigationOrigin) =
+        "customer/order/${channel.name}/$id/receipt?$ORIGIN=${origin.name}&$DIRECT=false"
+    fun issueCreation(channel: OrderChannel, id: Long, origin: CustomerNavigationOrigin) =
+        "customer/order/${channel.name}/$id/issue/new?$ORIGIN=${origin.name}&$DIRECT=false"
+    fun issueDetails(id: Long, origin: CustomerNavigationOrigin, direct: Boolean = false) =
+        "customer/issue/$id?$ORIGIN=${origin.name}&$DIRECT=$direct"
+    fun refundDetails(id: Long, origin: CustomerNavigationOrigin, direct: Boolean = false) =
+        "customer/refund/$id?$ORIGIN=${origin.name}&$DIRECT=$direct"
+    fun payment(channel: OrderChannel, id: Long, recovered: Boolean = false) =
+        "customer/payment/${channel.name}/$id?$RECOVERED=$recovered"
+    fun profileAddressEditor(id: Long = AddressEditorViewModel.NEW_ADDRESS_ID) =
+        "customer/profile/address-editor?$ADDRESS_ID=$id"
+    fun checkoutAddressEditor(id: Long = AddressEditorViewModel.NEW_ADDRESS_ID) =
+        "customer/checkout/address-editor?$ADDRESS_ID=$id"
 }
+
+private const val PAYMENT_RETURN_MESSAGE = "paymentReturnMessage"
+private const val CHECKOUT_RETURNED_ADDRESS_ID = "checkoutReturnedAddressId"
 
 private fun channelArguments() = listOf(navArgument(ORDER_CHANNEL_ROUTE_ARGUMENT) { type = NavType.StringType })
 
-private fun androidx.navigation.NavHostController.openCustomerOrdersAfterPayment() {
+private fun orderArguments() = channelArguments() + listOf(
+    navArgument(CustomerRoute.ORDER_ID) { type = NavType.LongType },
+    navArgument(CustomerRoute.ORIGIN) {
+        type = NavType.StringType
+        defaultValue = CustomerNavigationOrigin.ORDERS.name
+    },
+)
+
+private fun orderChildArguments() = orderArguments() + navArgument(CustomerRoute.DIRECT) {
+    type = NavType.BoolType
+    defaultValue = false
+}
+
+private fun issueArguments() = listOf(
+    navArgument(CustomerRoute.ISSUE_ID) { type = NavType.LongType },
+    navArgument(CustomerRoute.ORIGIN) {
+        type = NavType.StringType
+        defaultValue = CustomerNavigationOrigin.ORDERS.name
+    },
+    navArgument(CustomerRoute.DIRECT) { type = NavType.BoolType; defaultValue = false },
+)
+
+private fun refundArguments() = listOf(
+    navArgument(CustomerRoute.REFUND_ID) { type = NavType.LongType },
+    navArgument(CustomerRoute.ORIGIN) {
+        type = NavType.StringType
+        defaultValue = CustomerNavigationOrigin.ORDERS.name
+    },
+    navArgument(CustomerRoute.DIRECT) { type = NavType.BoolType; defaultValue = false },
+)
+
+private fun NavHostController.navigateBottom(destination: CustomerBottomDestination) {
+    navigate(destination.route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
+private fun NavHostController.navigateSingleTop(route: String) {
+    navigate(route) { launchSingleTop = true }
+}
+
+private fun NavHostController.openCustomerOrdersAfterPayment() {
     navigate(CustomerRoute.ACCOUNT_ORDERS) {
         popUpTo(CustomerRoute.HOME) { inclusive = false }
         launchSingleTop = true
     }
 }
 
-private fun androidx.navigation.NavHostController.trackCustomerOrderAfterPayment(channel: OrderChannel, orderId: Long) {
+private fun NavHostController.trackCustomerOrderAfterPayment(channel: OrderChannel, orderId: Long) {
     openCustomerOrdersAfterPayment()
-    navigate(CustomerRoute.orderDetails(channel, orderId)) { launchSingleTop = true }
+    navigate(CustomerRoute.orderDetails(channel, orderId, CustomerNavigationOrigin.ORDERS)) {
+        launchSingleTop = true
+    }
 }
 
-private fun androidx.navigation.NavBackStackEntry.requireChannel(): OrderChannel =
-    requireNotNull(arguments?.getString(ORDER_CHANNEL_ROUTE_ARGUMENT)?.let { runCatching { OrderChannel.valueOf(it) }.getOrNull() })
+private fun NavHostController.returnToCheckout(message: String) {
+    val checkoutEntry = runCatching { getBackStackEntry(CustomerRoute.CHECKOUT) }.getOrNull()
+    if (checkoutEntry == null) {
+        navigateBottom(CustomerBottomDestination.ORDERS)
+        return
+    }
+    checkoutEntry.savedStateHandle[PAYMENT_RETURN_MESSAGE] = message
+    popBackStack(CustomerRoute.CHECKOUT, false)
+}
+
+private fun NavHostController.openCustomerTarget(
+    target: CustomerNavigationTarget,
+    origin: CustomerNavigationOrigin,
+) {
+    if (origin == CustomerNavigationOrigin.DEEPLINK_EXTERNAL) {
+        navigateBottom(CustomerBottomDestination.HOME)
+    }
+    val route = when (target.kind) {
+        CustomerNavigationTargetKind.ORDER_DETAILS -> CustomerRoute.orderDetails(
+            requireNotNull(target.channel), requireNotNull(target.orderId), origin,
+        )
+        CustomerNavigationTargetKind.TRACKING -> CustomerRoute.tracking(
+            requireNotNull(target.channel), requireNotNull(target.orderId), origin, direct = true,
+        )
+        CustomerNavigationTargetKind.ISSUE_DETAILS -> CustomerRoute.issueDetails(
+            requireNotNull(target.issueId), origin, direct = true,
+        )
+        CustomerNavigationTargetKind.REFUND_DETAILS -> CustomerRoute.refundDetails(
+            requireNotNull(target.refundId), origin, direct = true,
+        )
+        CustomerNavigationTargetKind.PROFILE -> CustomerRoute.PROFILE
+    }
+    navigateSingleTop(route)
+}
+
+private fun NavHostController.navigateToOrigin(origin: CustomerNavigationOrigin) {
+    val destination = when (origin) {
+        CustomerNavigationOrigin.ORDERS -> CustomerBottomDestination.ORDERS
+        CustomerNavigationOrigin.NOTIFICATIONS -> CustomerBottomDestination.NOTIFICATIONS
+        CustomerNavigationOrigin.HOME,
+        CustomerNavigationOrigin.DEEPLINK_EXTERNAL,
+        -> CustomerBottomDestination.HOME
+    }
+    // Prefer the actual origin entry so its list/scroll state is preserved and the order
+    // child is removed. Restoring a saved tab stack here can otherwise restore the same
+    // Order Details entry that is trying to leave.
+    if (popBackStack(destination.route, inclusive = false)) return
+    navigate(destination.route) {
+        popUpTo(CustomerRoute.HOME) { inclusive = false }
+        launchSingleTop = true
+    }
+}
+
+private fun AppNotification.customerTarget(): CustomerNavigationTarget? = when (aggregateType) {
+    "ORDER_ISSUE" -> aggregateId?.let {
+        CustomerNavigationTarget(CustomerNavigationTargetKind.ISSUE_DETAILS, issueId = it)
+    }
+    "ORDER_REFUND" -> aggregateId?.let {
+        CustomerNavigationTarget(CustomerNavigationTargetKind.REFUND_DETAILS, refundId = it)
+    }
+    "SELLER_APPLICATION" -> CustomerNavigationTarget(CustomerNavigationTargetKind.PROFILE)
+    else -> if (orderChannel != null && orderId != null) {
+        CustomerNavigationTarget(CustomerNavigationTargetKind.ORDER_DETAILS, orderChannel, orderId)
+    } else null
+}
+
+private fun NavBackStackEntry.requireChannel(): OrderChannel =
+    requireNotNull(arguments?.getString(ORDER_CHANNEL_ROUTE_ARGUMENT)?.let {
+        runCatching { OrderChannel.valueOf(it) }.getOrNull()
+    })
+
+private fun NavBackStackEntry.requireOrderId(): Long = requireNotNull(arguments?.getLong(CustomerRoute.ORDER_ID))
+
+private fun NavBackStackEntry.requireOrigin(): CustomerNavigationOrigin =
+    arguments?.getString(CustomerRoute.ORIGIN)?.let {
+        runCatching { CustomerNavigationOrigin.valueOf(it) }.getOrNull()
+    } ?: CustomerNavigationOrigin.ORDERS
+
+private fun NavBackStackEntry.isDirectTarget(): Boolean = arguments?.getBoolean(CustomerRoute.DIRECT) == true
 
 @Composable
-private fun androidx.navigation.NavBackStackEntry.channelMatches(
+private fun NavBackStackEntry.channelMatches(
     activeChannel: OrderChannel?,
-    navController: androidx.navigation.NavHostController,
+    navController: NavHostController,
 ): Boolean {
     val matches = resolveRestoredChannel(activeChannel, requireChannel()) != null
     if (!matches) {
         LaunchedEffect(destination.route, activeChannel) {
-            navController.navigate(CustomerRoute.HOME) {
-                popUpTo(CustomerRoute.HOME) { inclusive = true }
-                launchSingleTop = true
-            }
+            navController.navigateBottom(CustomerBottomDestination.HOME)
         }
     }
     return matches
@@ -335,9 +790,23 @@ internal fun customerRootDestination(state: SessionState): String = when (state)
     SessionState.Loading, SessionState.SignedOut -> CustomerRoute.LOGIN
 }
 
-internal fun customerCheckoutDestination(channel: OrderChannel, orderId: Long, paymentMethod: PaymentMethod): String =
-    if (paymentMethod == PaymentMethod.CASH_ON_DELIVERY) {
-        CustomerRoute.orderDetails(channel, orderId)
-    } else {
-        CustomerRoute.payment(channel, orderId)
-    }
+internal fun customerRootGraph(state: SessionState): String = when (state) {
+    SessionState.SignedIn -> CustomerGraph.MAIN
+    SessionState.Loading, SessionState.SignedOut -> CustomerGraph.AUTH
+}
+
+internal fun customerSessionRequiresRootReset(previous: SessionState, current: SessionState): Boolean =
+    previous != current
+
+internal fun customerNeedsRecoveredPaymentNavigation(currentRoute: String?): Boolean =
+    currentRoute != null && currentRoute != CustomerRoute.PAYMENT
+
+internal fun customerCheckoutDestination(
+    channel: OrderChannel,
+    orderId: Long,
+    paymentMethod: PaymentMethod,
+): String = if (paymentMethod == PaymentMethod.CASH_ON_DELIVERY) {
+    CustomerRoute.orderDetails(channel, orderId)
+} else {
+    CustomerRoute.payment(channel, orderId)
+}

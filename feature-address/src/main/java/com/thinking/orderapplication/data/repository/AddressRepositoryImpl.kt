@@ -10,19 +10,32 @@ import com.thinking.orderapplication.domain.common.ApiResult
 import com.thinking.orderapplication.domain.model.Address
 import com.thinking.orderapplication.domain.model.AddressInput
 import com.thinking.orderapplication.domain.repository.AddressRepository
+import com.thinking.orderapplication.domain.auth.AccountScopedStateCleaner
+import com.thinking.orderapplication.domain.auth.AccountScopedStateRegistry
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import retrofit2.Response
 import java.io.IOException
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class AddressRepositoryImpl @Inject constructor(
     private val api: AddressApi,
     private val gson: Gson,
-) : AddressRepository {
+    accountStateRegistry: AccountScopedStateRegistry = AccountScopedStateRegistry(),
+) : AddressRepository, AccountScopedStateCleaner {
     private val _addresses = MutableStateFlow<List<Address>>(emptyList())
     override val addresses: StateFlow<List<Address>> = _addresses.asStateFlow()
+
+    init {
+        accountStateRegistry.register(this)
+    }
+
+    override fun clearForAccountSwitch() {
+        _addresses.value = emptyList()
+    }
 
     override suspend fun getAddresses(): ApiResult<List<Address>> = try {
         val response = api.getAddresses()

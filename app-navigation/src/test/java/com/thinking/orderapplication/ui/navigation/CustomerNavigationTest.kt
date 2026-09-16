@@ -4,6 +4,8 @@ import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.channel.RouteScreenOrderChannelResolver
 import com.thinking.orderapplication.domain.model.PaymentMethod
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -11,6 +13,18 @@ class CustomerNavigationTest {
     @Test fun `signed out enters Login and signed in enters Home`() {
         assertEquals(CustomerRoute.LOGIN, customerRootDestination(SessionState.SignedOut))
         assertEquals(CustomerRoute.HOME, customerRootDestination(SessionState.SignedIn))
+    }
+
+    @Test fun `restored signed-in activity preserves its stack while account transitions reset it`() {
+        assertFalse(customerSessionRequiresRootReset(SessionState.SignedIn, SessionState.SignedIn))
+        assertTrue(customerSessionRequiresRootReset(SessionState.SignedIn, SessionState.SignedOut))
+        assertTrue(customerSessionRequiresRootReset(SessionState.SignedOut, SessionState.SignedIn))
+    }
+
+    @Test fun `restored Payment destination is not replaced by cold-start recovery navigation`() {
+        assertFalse(customerNeedsRecoveredPaymentNavigation(null))
+        assertFalse(customerNeedsRecoveredPaymentNavigation(CustomerRoute.PAYMENT))
+        assertTrue(customerNeedsRecoveredPaymentNavigation(CustomerRoute.HOME))
     }
 
     @Test fun `customer routes carry explicit FOOD and MARKET channels`() {
@@ -29,8 +43,65 @@ class CustomerNavigationTest {
     @Test fun `account routes are global while entity routes retain authoritative channels`() {
         assertEquals("customer/account/orders?unifiedAccountExperience=true", CustomerRoute.ACCOUNT_ORDERS)
         assertEquals("customer/account/wishlist?unifiedAccountExperience=true", CustomerRoute.ACCOUNT_WISHLIST)
-        assertEquals("customer/order/MARKET/42", CustomerRoute.orderDetails(OrderChannel.MARKET, 42))
+        assertEquals(
+            "customer/order/MARKET/42?origin=ORDERS",
+            CustomerRoute.orderDetails(OrderChannel.MARKET, 42),
+        )
         assertEquals("customer/products/FOOD/7?initialVariantId=9", CustomerRoute.product(OrderChannel.FOOD, 7, 9))
+    }
+
+    @Test fun `frozen customer graphs and five bottom destinations are represented exactly once`() {
+        assertEquals(
+            listOf("Home", "Search", "Orders", "Notifications", "Profile"),
+            CustomerBottomDestination.entries.map { it.label },
+        )
+        assertEquals(
+            setOf("auth_graph", "main_graph", "purchase_graph", "order_graph"),
+            setOf(CustomerGraph.AUTH, CustomerGraph.MAIN, CustomerGraph.PURCHASE, CustomerGraph.ORDER),
+        )
+        assertEquals(5, CustomerBottomDestination.entries.map { it.route }.distinct().size)
+    }
+
+    @Test fun `bottom bar policy is centralized for browse and transactional destinations`() {
+        listOf(
+            CustomerRoute.HOME,
+            CustomerRoute.SEARCH,
+            CustomerRoute.ACCOUNT_ORDERS,
+            CustomerRoute.NOTIFICATIONS,
+            CustomerRoute.PROFILE,
+            CustomerRoute.STORES,
+            CustomerRoute.STORE_CATALOG,
+            CustomerRoute.PRODUCTS,
+            CustomerRoute.PRODUCT,
+        ).forEach { assertTrue("Expected bottom bar on $it", isCustomerBottomBarRoute(it)) }
+
+        listOf(
+            CustomerRoute.CART,
+            CustomerRoute.CHECKOUT,
+            CustomerRoute.PAYMENT,
+            CustomerRoute.ORDER_DETAILS,
+            CustomerRoute.TRACKING,
+            CustomerRoute.ISSUE_CREATE,
+            CustomerRoute.ISSUE_DETAILS,
+            CustomerRoute.REFUND_DETAILS,
+            CustomerRoute.PROFILE_ADDRESS_EDITOR,
+            CustomerRoute.CHECKOUT_ADDRESS_EDITOR,
+        ).forEach { assertFalse("Expected bottom bar hidden on $it", isCustomerBottomBarRoute(it)) }
+    }
+
+    @Test fun `order children and typed origins produce stable nonduplicated routes`() {
+        assertEquals(
+            "customer/order/FOOD/42/tracking?origin=NOTIFICATIONS&direct=true",
+            CustomerRoute.tracking(OrderChannel.FOOD, 42, CustomerNavigationOrigin.NOTIFICATIONS, direct = true),
+        )
+        assertEquals(
+            "customer/issue/7?origin=NOTIFICATIONS&direct=true",
+            CustomerRoute.issueDetails(7, CustomerNavigationOrigin.NOTIFICATIONS, direct = true),
+        )
+        assertEquals(
+            "customer/refund/9?origin=ORDERS&direct=false",
+            CustomerRoute.refundDetails(9, CustomerNavigationOrigin.ORDERS),
+        )
     }
 
     @Test fun `customer checkout keeps COD out of Razorpay payment navigation`() {

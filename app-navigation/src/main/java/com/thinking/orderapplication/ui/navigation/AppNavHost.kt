@@ -56,7 +56,7 @@ fun AppNavHost(
 
     val navController = rememberNavController()
     val authenticated = sessionState == SessionState.SignedIn
-    val recoverOrderId by paymentRecoveryViewModel.orderId.collectAsStateWithLifecycle()
+    val recoverPayment by paymentRecoveryViewModel.pending.collectAsStateWithLifecycle()
 
     LaunchedEffect(authenticated) {
         val destination = sessionState.rootDestination()
@@ -68,11 +68,11 @@ fun AppNavHost(
         }
     }
 
-    LaunchedEffect(authenticated, recoverOrderId) {
-        val orderId = recoverOrderId
-        if (authenticated && orderId != null) {
-            navController.navigate(AppRoute.payment(orderId)) { launchSingleTop = true }
-            paymentRecoveryViewModel.consumed()
+    LaunchedEffect(authenticated, recoverPayment) {
+        val context = paymentRecoveryViewModel.next(recoverPayment)
+        if (authenticated && context != null) {
+            navController.navigate(AppRoute.payment(context.orderId)) { launchSingleTop = true }
+            paymentRecoveryViewModel.consumed(context)
         }
     }
 

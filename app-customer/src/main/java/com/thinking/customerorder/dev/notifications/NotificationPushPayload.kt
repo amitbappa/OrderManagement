@@ -2,6 +2,8 @@ package com.thinking.customerorder.dev.notifications
 
 import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.notification.NotificationType
+import com.thinking.orderapplication.ui.navigation.CustomerNavigationTarget
+import com.thinking.orderapplication.ui.navigation.CustomerNavigationTargetKind
 import java.net.URI
 import java.util.UUID
 
@@ -23,7 +25,9 @@ data class NotificationPushPayload(
             val channel = data["orderChannel"]?.let { raw ->
                 OrderChannel.entries.firstOrNull { it.name == raw && it != OrderChannel.UNKNOWN }
             }
-            val aggregateType = data["aggregateType"]?.takeIf { it == "ORDER" || it == "SELLER_APPLICATION" }
+            val aggregateType = data["aggregateType"]?.takeIf {
+                it in setOf("ORDER", "ORDER_ISSUE", "ORDER_REFUND", "SELLER_APPLICATION")
+            }
                 ?: if (orderId != null) "ORDER" else return null
             val aggregateId = data["aggregateId"]?.toLongOrNull()?.takeIf { it > 0 }
                 ?: orderId ?: return null
@@ -36,14 +40,39 @@ data class NotificationPushPayload(
 }
 
 object NotificationDeepLinkParser {
-    fun parse(uri: String?): Pair<OrderChannel, Long>? = runCatching {
+    fun parse(uri: String?): CustomerNavigationTarget? = runCatching {
         val value = URI(uri ?: return null)
-        if (value.scheme != "foodnest" || value.host != "orders") return null
-        val segments = value.path.trim('/').split('/')
-        if (segments.size != 2) return null
-        val channel = OrderChannel.entries.firstOrNull { it.name == segments[0] && it != OrderChannel.UNKNOWN }
-            ?: return null
-        val orderId = segments[1].toLongOrNull()?.takeIf { it > 0 } ?: return null
-        channel to orderId
+        if (value.scheme != "foodnest") return null
+        val segments = value.path.trim('/').split('/').filter(String::isNotEmpty)
+        when (value.host) {
+            "orders" -> {
+                if (segments.size != 2) return null
+                val channel = OrderChannel.entries.firstOrNull {
+                    it.name == segments[0] && it != OrderChannel.UNKNOWN
+                } ?: return null
+                val orderId = segments[1].toLongOrNull()?.takeIf { it > 0 } ?: return null
+                CustomerNavigationTarget(CustomerNavigationTargetKind.ORDER_DETAILS, channel, orderId)
+            }
+            "issues" -> CustomerNavigationTarget(
+                CustomerNavigationTargetKind.ISSUE_DETAILS,
+                issueId = segments.singleOrNull()?.toLongOrNull()?.takeIf { it > 0 },
+            )
+            "refunds" -> CustomerNavigationTarget(
+                CustomerNavigationTargetKind.REFUND_DETAILS,
+                refundId = segments.singleOrNull()?.toLongOrNull()?.takeIf { it > 0 },
+            )
+            "profile" -> CustomerNavigationTarget(CustomerNavigationTargetKind.PROFILE)
+            else -> null
+        }
     }.getOrNull()
+}
+
+fun NotificationPushPayload.destinationUri(): String? = when (aggregateType) {
+    "ORDER" -> if (orderId != null && orderChannel != null) {
+        "foodnest://orders/${orderChannel.name}/$orderId"
+    } else null
+    "ORDER_ISSUE" -> "foodnest://issues/$aggregateId"
+    "ORDER_REFUND" -> "foodnest://refunds/$aggregateId"
+    "SELLER_APPLICATION" -> "foodnest://profile"
+    else -> null
 }

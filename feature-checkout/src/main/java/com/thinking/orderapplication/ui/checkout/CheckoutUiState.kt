@@ -25,4 +25,11 @@ data class CheckoutUiState(
     val activeCouponCode: String? = null,
     val couponError: String? = null,
     val storeUnavailable: Boolean = false,
+    val existingOrderId: Long? = null,
+    val existingPaymentMethod: PaymentMethod? = null,
+)
+
+data class CheckoutNavigationEvent(
+    val orderId: Long,
+    val paymentMethod: PaymentMethod,
 )

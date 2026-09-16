@@ -24,22 +24,48 @@ class CheckoutViewModel @Inject constructor(
     private val cartRepository: CartRepository,
     private val orderRepository: OrderRepository,
     private val addressRepository: AddressRepository,
-    savedStateHandle: SavedStateHandle = SavedStateHandle(),
+    private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
     channelResolver: ScreenOrderChannelResolver = LegacyMarketScreenOrderChannelResolver,
 ) : ViewModel() {
     // Freeze the channel for this checkout ViewModel's entire lifetime.
     private val channel = channelResolver.resolve(savedStateHandle[ORDER_CHANNEL_ROUTE_ARGUMENT])
-    private val _uiState = MutableStateFlow(CheckoutUiState())
+    private val restoredPaymentMethod = savedStateHandle.get<String>(PAYMENT_METHOD_KEY)
+        ?.let { runCatching { PaymentMethod.valueOf(it) }.getOrNull() }
+        ?: PaymentMethod.RAZORPAY
+    private val restoredExistingPaymentMethod = savedStateHandle.get<String>(EXISTING_PAYMENT_METHOD_KEY)
+        ?.let { runCatching { PaymentMethod.valueOf(it) }.getOrNull() }
+    private val _uiState = MutableStateFlow(CheckoutUiState(
+        selectedAddressId = savedStateHandle[ADDRESS_KEY],
+        deliveryInstructions = savedStateHandle[INSTRUCTIONS_KEY] ?: "",
+        selectedPaymentMethod = restoredPaymentMethod,
+        couponInput = savedStateHandle[COUPON_INPUT_KEY] ?: "",
+        activeCouponCode = savedStateHandle[ACTIVE_COUPON_KEY],
+        existingOrderId = savedStateHandle[EXISTING_ORDER_KEY],
+        existingPaymentMethod = restoredExistingPaymentMethod,
+    ))
     val uiState: StateFlow<CheckoutUiState> = _uiState.asStateFlow()
+    private val _navigationEvent = MutableStateFlow<CheckoutNavigationEvent?>(
+        if (savedStateHandle.get<Boolean>(NAVIGATION_PENDING_KEY) == true) {
+            val orderId = savedStateHandle.get<Long>(EXISTING_ORDER_KEY)
+            val method = restoredExistingPaymentMethod
+            if (orderId != null && method != null) CheckoutNavigationEvent(orderId, method) else null
+        } else null,
+    )
+    val navigationEvent: StateFlow<CheckoutNavigationEvent?> = _navigationEvent.asStateFlow()
 
     init {
         viewModelScope.launch {
             addressRepository.addresses.collect { addresses ->
+                val previousAddress = _uiState.value.selectedAddressId
                 _uiState.update { state ->
                     val selected = state.selectedAddressId?.takeIf { id -> addresses.any { it.id == id } }
                         ?: addresses.firstOrNull { it.isDefault }?.id
                         ?: addresses.firstOrNull()?.id
                     state.copy(addresses = addresses, selectedAddressId = selected)
+                }
+                _uiState.value.selectedAddressId?.let { selected ->
+                    savedStateHandle[ADDRESS_KEY] = selected
+                    if (selected != previousAddress) loadPreview()
                 }
             }
         }
@@ -55,7 +81,10 @@ class CheckoutViewModel @Inject constructor(
                         ?: result.data.firstOrNull { it.isDefault }?.id
                         ?: result.data.firstOrNull()?.id
                     state.copy(addresses = result.data, selectedAddressId = selected, addressError = null)
-                }.also { loadPreview() }
+                }.also {
+                    _uiState.value.selectedAddressId?.let { savedStateHandle[ADDRESS_KEY] = it }
+                    loadPreview()
+                }
                 is ApiResult.Error -> _uiState.update { it.copy(addressError = result.message) }
             }
         }
@@ -64,6 +93,7 @@ class CheckoutViewModel @Inject constructor(
     fun selectAddress(addressId: Long) {
         if (!_uiState.value.isPlacingOrder && _uiState.value.addresses.any { it.id == addressId }) {
             _uiState.update { it.copy(selectedAddressId = addressId, submissionError = null) }
+            savedStateHandle[ADDRESS_KEY] = addressId
             loadPreview()
         }
     }
@@ -71,12 +101,14 @@ class CheckoutViewModel @Inject constructor(
     fun updateDeliveryInstructions(value: String) {
         if (!_uiState.value.isPlacingOrder && value.length <= 1000) {
             _uiState.update { it.copy(deliveryInstructions = value, submissionError = null) }
+            savedStateHandle[INSTRUCTIONS_KEY] = value
         }
     }
 
     fun updateCouponInput(value: String) {
         if (!_uiState.value.isPlacingOrder && value.length <= 40) {
             _uiState.update { it.copy(couponInput = value, couponError = null) }
+            savedStateHandle[COUPON_INPUT_KEY] = value
         }
     }
 
@@ -87,11 +119,15 @@ class CheckoutViewModel @Inject constructor(
             return
         }
         _uiState.update { it.copy(activeCouponCode = code, couponInput = code, couponError = null) }
+        savedStateHandle[ACTIVE_COUPON_KEY] = code
+        savedStateHandle[COUPON_INPUT_KEY] = code
         loadPreview()
     }
 
     fun removeCoupon() {
         _uiState.update { it.copy(activeCouponCode = null, couponInput = "", couponError = null) }
+        savedStateHandle.remove<String>(ACTIVE_COUPON_KEY)
+        savedStateHandle[COUPON_INPUT_KEY] = ""
         loadPreview()
     }
 
@@ -139,6 +175,7 @@ class CheckoutViewModel @Inject constructor(
         val available = _uiState.value.preview?.availablePaymentMethods.orEmpty()
         if (available.isEmpty() || method.name in available) {
             _uiState.update { it.copy(selectedPaymentMethod = method, submissionError = null) }
+            savedStateHandle[PAYMENT_METHOD_KEY] = method.name
         }
     }
 
@@ -159,7 +196,7 @@ class CheckoutViewModel @Inject constructor(
 
     fun placeOrder() {
         val state = _uiState.value
-        if (state.isPlacingOrder || state.createdOrder != null) return
+        if (state.isPlacingOrder || state.createdOrder != null || state.existingOrderId != null) return
         if (state.storeUnavailable) {
             _uiState.update {
                 it.copy(submissionError = state.previewError
@@ -194,6 +231,10 @@ class CheckoutViewModel @Inject constructor(
                 state.activeCouponCode,
             )) {
                 is ApiResult.Success -> {
+                    val paymentMethod = result.data.paymentMethod ?: state.selectedPaymentMethod
+                    savedStateHandle[EXISTING_ORDER_KEY] = result.data.id
+                    savedStateHandle[EXISTING_PAYMENT_METHOD_KEY] = paymentMethod.name
+                    savedStateHandle[NAVIGATION_PENDING_KEY] = true
                     val refreshedCart = when (val cartResult = cartRepository.getCart(channel)) {
                         is ApiResult.Success -> cartResult.data
                         is ApiResult.Error -> null
@@ -203,8 +244,11 @@ class CheckoutViewModel @Inject constructor(
                             isPlacingOrder = false,
                             cart = refreshedCart,
                             createdOrder = result.data,
+                            existingOrderId = result.data.id,
+                            existingPaymentMethod = paymentMethod,
                         )
                     }
+                    _navigationEvent.value = CheckoutNavigationEvent(result.data.id, paymentMethod)
                 }
                 is ApiResult.Error -> {
                     val refreshedCart = if (result.statusCode in setOf(400, 404, 409)) {
@@ -226,5 +270,26 @@ class CheckoutViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    fun consumeNavigationEvent(event: CheckoutNavigationEvent) {
+        if (_navigationEvent.compareAndSet(event, null)) {
+            savedStateHandle[NAVIGATION_PENDING_KEY] = false
+        }
+    }
+
+    fun paymentReturned(message: String) {
+        _uiState.update { it.copy(submissionError = message) }
+    }
+
+    companion object {
+        private const val ADDRESS_KEY = "checkoutAddressId"
+        private const val INSTRUCTIONS_KEY = "checkoutInstructions"
+        private const val PAYMENT_METHOD_KEY = "checkoutPaymentMethod"
+        private const val COUPON_INPUT_KEY = "checkoutCouponInput"
+        private const val ACTIVE_COUPON_KEY = "checkoutActiveCoupon"
+        private const val EXISTING_ORDER_KEY = "checkoutExistingOrderId"
+        private const val EXISTING_PAYMENT_METHOD_KEY = "checkoutExistingPaymentMethod"
+        private const val NAVIGATION_PENDING_KEY = "checkoutNavigationPending"
     }
 }

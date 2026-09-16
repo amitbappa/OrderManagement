@@ -6,6 +6,7 @@ import com.thinking.orderapplication.config.LegacyMarketAppConfiguration
 import com.thinking.orderapplication.config.FixedAppConfiguration
 import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.common.ApiResult
+import com.thinking.orderapplication.domain.auth.AccountScopedStateRegistry
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -21,12 +22,14 @@ import retrofit2.converter.gson.GsonConverterFactory
 class WishlistRepositoryImplTest {
     private lateinit var server: MockWebServer
     private lateinit var repository: WishlistRepositoryImpl
+    private lateinit var accountStateRegistry: AccountScopedStateRegistry
 
     @Before
     fun setUp() {
         server = MockWebServer()
         server.start()
         val gson = Gson()
+        accountStateRegistry = AccountScopedStateRegistry()
         repository = WishlistRepositoryImpl(
             Retrofit.Builder()
                 .baseUrl(server.url("/"))
@@ -34,6 +37,7 @@ class WishlistRepositoryImplTest {
                 .build()
                 .create(WishlistApi::class.java),
             gson,
+            accountStateRegistry,
         )
     }
 
@@ -141,6 +145,18 @@ class WishlistRepositoryImplTest {
         assertEquals(OrderChannel.MARKET, repository.wishlist(OrderChannel.MARKET).value!!.items.single().orderChannel)
         assertEquals("/api/wishlist?channel=FOOD", server.takeRequest().path)
         assertEquals("/api/wishlist?channel=MARKET", server.takeRequest().path)
+    }
+
+    @Test fun `account switch clears every channel wishlist cache`() = runTest {
+        server.enqueue(jsonResponse(WISHLIST_JSON.replace("MARKET", "FOOD")))
+        server.enqueue(jsonResponse(WISHLIST_JSON))
+        repository.getWishlist(OrderChannel.FOOD)
+        repository.getWishlist(OrderChannel.MARKET)
+
+        accountStateRegistry.clearForAccountSwitch()
+
+        assertNull(repository.wishlist(OrderChannel.FOOD).value)
+        assertNull(repository.wishlist(OrderChannel.MARKET).value)
     }
 
     @Test

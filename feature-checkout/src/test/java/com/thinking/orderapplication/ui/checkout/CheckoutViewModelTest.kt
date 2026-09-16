@@ -1,5 +1,6 @@
 package com.thinking.orderapplication.ui.checkout
 
+import androidx.lifecycle.SavedStateHandle
 import com.thinking.orderapplication.MainDispatcherRule
 import com.thinking.orderapplication.domain.model.Cart
 import com.thinking.orderapplication.domain.model.CartItem
@@ -86,7 +87,7 @@ class CheckoutViewModelTest {
     fun `preview failure is safe and retryable`() = runTest {
         coEvery { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(cart())
         every { addressRepository.addresses } returns addressFlow
-        coEvery { addressRepository.getAddresses() } returns ApiResult.Success(listOf(address()))
+        coEvery { addressRepository.getAddresses() } answers { ApiResult.Success(addressFlow.value) }
         coEvery { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.MARKET, any(), any()) } returns
             ApiResult.Error("Summary unavailable", 409)
         val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository)
@@ -210,6 +211,71 @@ class CheckoutViewModelTest {
             )
         }
         coVerify(exactly = 2) { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) }
+    }
+
+    @Test
+    fun `completed order navigation event is consumed and cannot fire again after recreation`() = runTest {
+        val savedState = SavedStateHandle()
+        coEvery { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returnsMany listOf(
+            ApiResult.Success(cart()),
+            ApiResult.Success(emptyCart()),
+            ApiResult.Success(emptyCart()),
+        )
+        coEvery {
+            orderRepository.checkout(
+                com.thinking.orderapplication.config.OrderChannel.MARKET,
+                3,
+                any(),
+                any(),
+            )
+        } returns ApiResult.Success(order())
+        val first = createViewModel(savedState)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        first.placeOrder()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        val event = requireNotNull(first.navigationEvent.value)
+        first.consumeNavigationEvent(event)
+
+        val restored = createViewModel(savedState)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertNull(restored.navigationEvent.value)
+        assertEquals(7L, restored.uiState.value.existingOrderId)
+        restored.placeOrder()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        coVerify(exactly = 1) {
+            orderRepository.checkout(
+                com.thinking.orderapplication.config.OrderChannel.MARKET,
+                3,
+                any(),
+                any(),
+            )
+        }
+    }
+
+    @Test
+    fun `checkout address promo instructions and payment method survive recreation`() = runTest {
+        val savedState = SavedStateHandle()
+        val alternate = address(id = 4, isDefault = false)
+        addressFlow.value = listOf(address(), alternate)
+        coEvery { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(cart())
+        coEvery { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.MARKET, any(), any(), any()) } returns ApiResult.Success(preview())
+        val first = createViewModel(savedState)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        first.selectAddress(4)
+        first.updateDeliveryInstructions("Leave at reception")
+        first.updateCouponInput(" demo10 ")
+        first.applyCoupon()
+        first.selectPaymentMethod(PaymentMethod.CASH_ON_DELIVERY)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        val restored = createViewModel(savedState)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(4L, restored.uiState.value.selectedAddressId)
+        assertEquals("Leave at reception", restored.uiState.value.deliveryInstructions)
+        assertEquals("DEMO10", restored.uiState.value.activeCouponCode)
+        assertEquals(PaymentMethod.CASH_ON_DELIVERY, restored.uiState.value.selectedPaymentMethod)
     }
 
     @Test
@@ -450,11 +516,11 @@ class CheckoutViewModelTest {
         assertNull(viewModel.uiState.value.createdOrder)
     }
 
-    private fun createViewModel(): CheckoutViewModel {
+    private fun createViewModel(savedStateHandle: SavedStateHandle = SavedStateHandle()): CheckoutViewModel {
         every { addressRepository.addresses } returns addressFlow
-        coEvery { addressRepository.getAddresses() } returns ApiResult.Success(listOf(address()))
+        coEvery { addressRepository.getAddresses() } answers { ApiResult.Success(addressFlow.value) }
         coEvery { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.MARKET, any(), any()) } returns ApiResult.Success(preview())
-        return CheckoutViewModel(cartRepository, orderRepository, addressRepository)
+        return CheckoutViewModel(cartRepository, orderRepository, addressRepository, savedStateHandle)
     }
 
     private fun preview() = CheckoutPreview(

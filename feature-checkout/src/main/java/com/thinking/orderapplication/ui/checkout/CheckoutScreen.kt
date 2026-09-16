@@ -36,12 +36,31 @@ fun CheckoutRoute(
     onBack: () -> Unit,
     onOrderCreated: (Long, PaymentMethod) -> Unit,
     onManageAddresses: () -> Unit,
+    onResumePayment: (Long) -> Unit = {},
+    paymentReturnMessage: String? = null,
+    onPaymentReturnConsumed: () -> Unit = {},
+    returnedAddressId: Long? = null,
+    onReturnedAddressConsumed: () -> Unit = {},
     viewModel: CheckoutViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    LaunchedEffect(state.createdOrder?.id) {
-        state.createdOrder?.let { order ->
-            onOrderCreated(order.id, order.paymentMethod ?: state.selectedPaymentMethod)
+    val navigationEvent by viewModel.navigationEvent.collectAsStateWithLifecycle()
+    LaunchedEffect(navigationEvent) {
+        navigationEvent?.let { event ->
+            onOrderCreated(event.orderId, event.paymentMethod)
+            viewModel.consumeNavigationEvent(event)
+        }
+    }
+    LaunchedEffect(paymentReturnMessage) {
+        paymentReturnMessage?.let {
+            viewModel.paymentReturned(it)
+            onPaymentReturnConsumed()
+        }
+    }
+    LaunchedEffect(returnedAddressId) {
+        returnedAddressId?.let {
+            viewModel.selectAddress(it)
+            onReturnedAddressConsumed()
         }
     }
     CheckoutScreen(
@@ -57,6 +76,7 @@ fun CheckoutRoute(
         onCouponChange = viewModel::updateCouponInput,
         onApplyCoupon = viewModel::applyCoupon,
         onRemoveCoupon = viewModel::removeCoupon,
+        onResumePayment = onResumePayment,
     )
 }
 
@@ -75,6 +95,7 @@ fun CheckoutScreen(
     onCouponChange: (String) -> Unit = {},
     onApplyCoupon: () -> Unit = {},
     onRemoveCoupon: () -> Unit = {},
+    onResumePayment: (Long) -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -105,6 +126,19 @@ fun CheckoutScreen(
                 ErrorContent(state.loadError)
                 Button(onClick = onRetry, modifier = Modifier.padding(top = 16.dp)) {
                     Text("Retry")
+                }
+            }
+            state.existingOrderId != null -> Column(
+                Modifier.fillMaxSize().padding(innerPadding).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("Your order has been created.", style = MaterialTheme.typography.titleLarge)
+                state.submissionError?.let { ErrorContent(it, Modifier.padding(top = 16.dp)) }
+                if (state.existingPaymentMethod != PaymentMethod.CASH_ON_DELIVERY) {
+                    Button(
+                        onClick = { onResumePayment(state.existingOrderId) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+                    ) { Text("Resume payment") }
                 }
             }
             state.cart == null || state.cart.items.isEmpty() -> EmptyCartContent(

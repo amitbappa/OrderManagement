@@ -75,7 +75,7 @@ class SessionViewModelTest {
         try {
             server.enqueue(MockResponse().setResponseCode(401))
             val client = OkHttpClient.Builder()
-                .addInterceptor(AuthInterceptor(storage, AccountLocalStateReset { storage.clearToken() }))
+                .addInterceptor(AuthInterceptor(storage, AccountLocalStateReset { _ -> storage.clearToken() }))
                 .build()
             client.newCall(Request.Builder().url(server.url("/api/profile")).build()).execute().use {
                 assertEquals(401, it.code)

@@ -5,6 +5,7 @@ import com.thinking.orderapplication.domain.model.UserProfile
 import com.thinking.orderapplication.domain.repository.ProfileRepository
 import com.thinking.orderapplication.domain.common.ApiResult
 import com.thinking.orderapplication.domain.auth.AccountLocalStateReset
+import com.thinking.orderapplication.domain.auth.clearAccountState
 import io.mockk.*
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
