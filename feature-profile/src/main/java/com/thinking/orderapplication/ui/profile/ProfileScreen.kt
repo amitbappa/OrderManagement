@@ -20,6 +20,8 @@ fun ProfileRoute(
     onWishlist: () -> Unit,
     onLogout: () -> Unit,
     onBecomeSeller: (() -> Unit)? = null,
+    showTopLevelBack: Boolean = true,
+    showOrderHistory: Boolean = true,
     viewModel: ProfileViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -28,7 +30,8 @@ fun ProfileRoute(
         onEdit = viewModel::startEditing, onCancel = viewModel::cancelEditing,
         onName = viewModel::updateName, onEmail = viewModel::updateEmail,
         onPhone = viewModel::updatePhone, onSave = viewModel::saveProfile,
-        onDeleteAccount = viewModel::beginAccountDeletion, onBecomeSeller = onBecomeSeller)
+        onDeleteAccount = viewModel::beginAccountDeletion, onBecomeSeller = onBecomeSeller,
+        showTopLevelBack = showTopLevelBack, showOrderHistory = showOrderHistory)
     if (state.deletionState == AccountDeletionUiState.Confirming ||
         state.deletionState == AccountDeletionUiState.Submitting
     ) {
@@ -60,8 +63,16 @@ fun ProfileScreen(
     onSave: () -> Unit,
     onDeleteAccount: () -> Unit = {},
     onBecomeSeller: (() -> Unit)? = null,
+    showTopLevelBack: Boolean = true,
+    showOrderHistory: Boolean = true,
 ) {
-    Scaffold(topBar = { TopAppBar(title = { Text("Profile") }, navigationIcon = { TextButton(onClick = onBack) { Text("Back") } }, actions = { TextButton(onClick = onRefresh) { Text("Refresh") } }) }) { padding ->
+    Scaffold(topBar = { TopAppBar(
+        title = { Text("Profile") },
+        navigationIcon = {
+            if (showTopLevelBack) TextButton(onClick = onBack) { Text("Back") }
+        },
+        actions = { TextButton(onClick = onRefresh) { Text("Refresh") } },
+    ) }) { padding ->
         when {
             state.isLoading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             state.profile == null -> Column(Modifier.fillMaxSize().padding(padding).padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) { ErrorContent(state.errorMessage ?: "Profile unavailable."); Button(onClick = onRetry) { Text("Retry") } }
@@ -82,7 +93,7 @@ fun ProfileScreen(
                 }
                 HorizontalDivider()
                 Button(onClick = onAddresses, modifier = Modifier.fillMaxWidth()) { Text("Manage addresses") }
-                Button(onClick = onOrders, modifier = Modifier.fillMaxWidth()) { Text("Order history") }
+                if (showOrderHistory) Button(onClick = onOrders, modifier = Modifier.fillMaxWidth()) { Text("Order history") }
                 Button(onClick = onWishlist, modifier = Modifier.fillMaxWidth()) { Text("Wishlist") }
                 onBecomeSeller?.let { action -> Button(onClick = action, modifier = Modifier.fillMaxWidth()) { Text("Become a seller") } }
                 TextButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) { Text("Logout") }

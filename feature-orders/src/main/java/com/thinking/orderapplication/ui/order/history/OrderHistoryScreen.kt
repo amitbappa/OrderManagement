@@ -30,6 +30,8 @@ fun OrderHistoryRoute(
     onBack: () -> Unit,
     onOrderClick: (com.thinking.orderapplication.domain.model.OrderSummary) -> Unit,
     onContinueShopping: () -> Unit,
+    topLevelTitle: String = "Order history",
+    showTopLevelBack: Boolean = true,
     viewModel: OrderHistoryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -38,6 +40,8 @@ fun OrderHistoryRoute(
         onBack = onBack,
         onOrderClick = onOrderClick,
         onContinueShopping = onContinueShopping,
+        topLevelTitle = topLevelTitle,
+        showTopLevelBack = showTopLevelBack,
         onRetry = viewModel::retry,
         onRefresh = viewModel::refresh,
         onLoadMore = viewModel::loadNextPage,
@@ -52,6 +56,8 @@ fun OrderHistoryScreen(
     onBack: () -> Unit,
     onOrderClick: (com.thinking.orderapplication.domain.model.OrderSummary) -> Unit,
     onContinueShopping: () -> Unit,
+    topLevelTitle: String = "Order history",
+    showTopLevelBack: Boolean = true,
     onRetry: () -> Unit,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
@@ -62,12 +68,12 @@ fun OrderHistoryScreen(
             TopAppBar(
                 title = {
                     androidx.compose.foundation.layout.Column {
-                        Text("Order history")
+                        Text(topLevelTitle)
                         if (state.showFilters) OrderFilters(state.filter, onFilterSelected)
                     }
                 },
                 navigationIcon = {
-                    TextButton(onClick = onBack) { Text("Back") }
+                    if (showTopLevelBack) TextButton(onClick = onBack) { Text("Back") }
                 },
                 actions = {
                     TextButton(

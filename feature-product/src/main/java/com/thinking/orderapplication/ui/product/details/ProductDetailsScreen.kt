@@ -34,6 +34,7 @@ import com.thinking.orderapplication.domain.model.Product
 import com.thinking.orderapplication.domain.model.ProductVariant
 import com.thinking.orderapplication.domain.model.displayLabel
 import com.thinking.orderapplication.ui.common.CatalogImage
+import com.thinking.orderapplication.ui.common.CartTopBarAction
 import com.thinking.orderapplication.ui.common.ErrorContent
 
 @Composable
@@ -42,6 +43,7 @@ fun ProductDetailsRoute(
     onBack: () -> Unit,
     onViewCart: () -> Unit,
     onOpenWishlist: () -> Unit,
+    cartItemCount: Int = 0,
     wishlistContent: @Composable (selectedVariantId: Long?, onOpenWishlist: () -> Unit) -> Unit,
     reviewsContent: @Composable () -> Unit,
     viewModel: ProductDetailsViewModel = hiltViewModel(),
@@ -58,6 +60,7 @@ fun ProductDetailsRoute(
         onSelectVariant = viewModel::selectVariant,
         onViewCart = onViewCart,
         onOpenWishlist = onOpenWishlist,
+        cartItemCount = cartItemCount,
         wishlistContent = wishlistContent,
         reviewsContent = reviewsContent,
     )
@@ -76,6 +79,7 @@ fun ProductDetailsScreen(
     onSelectVariant: (Long) -> Unit,
     onViewCart: () -> Unit,
     onOpenWishlist: () -> Unit,
+    cartItemCount: Int = 0,
     wishlistContent: @Composable (selectedVariantId: Long?, onOpenWishlist: () -> Unit) -> Unit,
     reviewsContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
@@ -90,6 +94,7 @@ fun ProductDetailsScreen(
                         Text("Back")
                     }
                 },
+                actions = { CartTopBarAction(cartItemCount, onViewCart) },
             )
         },
     ) { innerPadding ->

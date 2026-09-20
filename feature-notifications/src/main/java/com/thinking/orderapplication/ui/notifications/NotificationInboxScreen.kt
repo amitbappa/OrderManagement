@@ -13,52 +13,40 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.thinking.orderapplication.domain.notification.AppNotification
-
-@Composable
-fun NotificationBellRoute(
-    onClick: () -> Unit,
-    viewModel: NotificationBellViewModel = hiltViewModel(),
-) {
-    val count by viewModel.unreadCount.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { viewModel.refresh() }
-    Button(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Text(if (count > 0) "Notifications ($count unread)" else "Notifications")
-    }
-}
+import com.thinking.orderapplication.feature.notifications.R
 
 @Composable
 fun NotificationInboxRoute(
-    onBack: () -> Unit,
     onOrder: (AppNotification) -> Unit,
     viewModel: NotificationInboxViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    NotificationInboxScreen(state, onBack, { viewModel.markRead(it, onOrder) },
+    NotificationInboxScreen(state, { viewModel.markRead(it, onOrder) },
         viewModel::markAllRead, viewModel::refresh, viewModel::loadMore)
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotificationInboxScreen(
     state: NotificationInboxUiState,
-    onBack: () -> Unit,
     onNotification: (AppNotification) -> Unit,
     onReadAll: () -> Unit,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
 ) {
     Scaffold(topBar = {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-            TextButton(onClick = onBack) { Text("Back") }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Notifications", style = MaterialTheme.typography.headlineSmall)
+        TopAppBar(
+            title = { Text(stringResource(R.string.updates_title)) },
+            actions = {
                 if (state.unreadCount > 0) TextButton(onClick = onReadAll) { Text("Mark all read") }
-            }
-        }
+            },
+        )
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
             NotificationPermissionCard()
@@ -67,7 +55,7 @@ fun NotificationInboxScreen(
                 state.error != null && state.notifications.isEmpty() -> Column {
                     Text(state.error); Button(onClick = onRetry) { Text("Try again") }
                 }
-                state.notifications.isEmpty() -> Text("No notifications yet.")
+                state.notifications.isEmpty() -> Text(stringResource(R.string.no_updates_yet))
                 else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(state.notifications, key = AppNotification::id) { notification ->
                         Card(

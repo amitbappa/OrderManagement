@@ -39,7 +39,6 @@ import com.thinking.orderapplication.ui.cart.CartBadgeViewModel
 import com.thinking.orderapplication.ui.cart.CartRoute
 import com.thinking.orderapplication.ui.checkout.CheckoutRoute
 import com.thinking.orderapplication.ui.home.CustomerHomeRoute
-import com.thinking.orderapplication.ui.notifications.NotificationBellRoute
 import com.thinking.orderapplication.ui.notifications.NotificationInboxRoute
 import com.thinking.orderapplication.ui.order.details.IssueCreationRoute
 import com.thinking.orderapplication.ui.order.details.IssueDetailsRoute
@@ -76,6 +75,7 @@ fun CustomerNavHost(
     val notificationDestination by notificationRouter.destination.collectAsStateWithLifecycle()
     val pendingPayment by paymentRecoveryViewModel.pending.collectAsStateWithLifecycle()
     val cartItemCount by cartBadgeViewModel.itemCount.collectAsStateWithLifecycle()
+    val preferredCartChannel by cartBadgeViewModel.preferredChannel.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
     if (sessionState == SessionState.Loading || !restorationComplete) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -151,14 +151,9 @@ fun CustomerNavHost(
     CustomerScaffold(
         showBottomBar = showBottomBar,
         selectedDestination = selectedBottomDestination,
-        cartItemCount = cartItemCount,
-        showCartShortcut = activeChannel != null && isCustomerCartShortcutRoute(currentRoute),
         onDestination = { destination ->
             selectedBottomDestination = destination
             navController.navigateBottom(destination)
-        },
-        onCart = {
-            activeChannel?.let { navController.navigateSingleTop(CustomerRoute.cart(it)) }
         },
     ) { scaffoldPadding ->
         NavHost(
@@ -197,19 +192,24 @@ fun CustomerNavHost(
                         applicationName = config.applicationName,
                         lastSelectedChannel = activeChannel,
                         onSelectChannel = customerNavigationViewModel::select,
-                        onProfile = { navController.navigateBottom(CustomerBottomDestination.PROFILE) },
-                        onOrders = { navController.navigateBottom(CustomerBottomDestination.ORDERS) },
-                        onWishlist = { navController.navigateSingleTop(CustomerRoute.ACCOUNT_WISHLIST) },
-                        notificationsContent = {
-                            NotificationBellRoute(onClick = {
-                                navController.navigateBottom(CustomerBottomDestination.NOTIFICATIONS)
-                            })
+                        cartItemCount = cartItemCount,
+                        onCart = {
+                            val channel = activeChannel ?: preferredCartChannel ?: OrderChannel.FOOD
+                            customerNavigationViewModel.activateCommerceChannel(channel) {
+                                navController.navigateSingleTop(CustomerRoute.cart(channel))
+                            }
                         },
-                        onLogout = sessionViewModel::logout,
                     )
                 }
                 composable(CustomerRoute.SEARCH) {
                     CustomerSearchRoute(
+                        cartItemCount = cartItemCount,
+                        onCart = {
+                            val channel = activeChannel ?: preferredCartChannel ?: OrderChannel.FOOD
+                            customerNavigationViewModel.activateCommerceChannel(channel) {
+                                navController.navigateSingleTop(CustomerRoute.cart(channel))
+                            }
+                        },
                         onStore = { store ->
                             customerNavigationViewModel.activateCommerceChannel(store.orderChannel) {
                                 navController.navigateSingleTop(CustomerRoute.storeCatalog(store.orderChannel, store.id))
@@ -232,6 +232,8 @@ fun CustomerNavHost(
                         onCartClick = { navController.navigateSingleTop(CustomerRoute.cart(channel)) },
                         onProfileClick = { navController.navigateBottom(CustomerBottomDestination.PROFILE) },
                         onLogout = sessionViewModel::logout,
+                        cartItemCount = cartItemCount,
+                        showLegacyAccountActions = false,
                     )
                 }
                 composable(
@@ -245,6 +247,7 @@ fun CustomerNavHost(
                         navController::popBackStack,
                         { navController.navigateSingleTop(CustomerRoute.product(channel, it)) },
                         { navController.navigateSingleTop(CustomerRoute.cart(channel)) },
+                        cartItemCount = cartItemCount,
                     )
                 }
                 composable(CustomerRoute.PRODUCTS, channelArguments()) { entry ->
@@ -258,6 +261,8 @@ fun CustomerNavHost(
                         onWishlistClick = { navController.navigateSingleTop(CustomerRoute.wishlist(channel)) },
                         onProfileClick = { navController.navigateBottom(CustomerBottomDestination.PROFILE) },
                         onLogout = sessionViewModel::logout,
+                        cartItemCount = cartItemCount,
+                        showLegacyAccountActions = false,
                     )
                 }
                 composable(
@@ -274,6 +279,7 @@ fun CustomerNavHost(
                         navController::popBackStack,
                         { navController.navigateSingleTop(CustomerRoute.cart(channel)) },
                         { navController.navigateSingleTop(CustomerRoute.wishlist(channel)) },
+                        cartItemCount = cartItemCount,
                         wishlistContent = { variant, open -> WishlistButtonRoute(variant, open) },
                         reviewsContent = { ReviewsSectionRoute() },
                     )
@@ -305,6 +311,8 @@ fun CustomerNavHost(
                             ))
                         },
                         onContinueShopping = { navController.navigateBottom(CustomerBottomDestination.HOME) },
+                        topLevelTitle = "Orders",
+                        showTopLevelBack = false,
                     )
                 }
                 composable(
@@ -327,7 +335,6 @@ fun CustomerNavHost(
                 }
                 composable(CustomerRoute.NOTIFICATIONS) {
                     NotificationInboxRoute(
-                        onBack = { navController.navigateBottom(CustomerBottomDestination.HOME) },
                         onOrder = { notification ->
                             notification.customerTarget()?.let { target ->
                                 navController.openCustomerTarget(
@@ -348,6 +355,8 @@ fun CustomerNavHost(
                         onBecomeSeller = config.sellerOnboardingUrl.takeIf(String::isNotBlank)?.let { url ->
                             ({ uriHandler.openUri(url) })
                         },
+                        showTopLevelBack = false,
+                        showOrderHistory = false,
                     )
                 }
                 composable(CustomerRoute.PROFILE_ADDRESSES) {

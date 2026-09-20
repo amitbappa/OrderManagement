@@ -52,14 +52,47 @@ class CustomerNavigationTest {
 
     @Test fun `frozen customer graphs and five bottom destinations are represented exactly once`() {
         assertEquals(
-            listOf("Home", "Search", "Orders", "Notifications", "Profile"),
-            CustomerBottomDestination.entries.map { it.label },
+            listOf(
+                com.thinking.orderapplication.app.navigation.R.string.customer_nav_home,
+                com.thinking.orderapplication.app.navigation.R.string.customer_nav_search,
+                com.thinking.orderapplication.app.navigation.R.string.customer_nav_orders,
+                com.thinking.orderapplication.app.navigation.R.string.customer_nav_updates,
+                com.thinking.orderapplication.app.navigation.R.string.customer_nav_profile,
+            ),
+            CustomerBottomDestination.entries.map { it.labelRes },
         )
         assertEquals(
             setOf("auth_graph", "main_graph", "purchase_graph", "order_graph"),
             setOf(CustomerGraph.AUTH, CustomerGraph.MAIN, CustomerGraph.PURCHASE, CustomerGraph.ORDER),
         )
         assertEquals(5, CustomerBottomDestination.entries.map { it.route }.distinct().size)
+    }
+
+    @Test fun `top Cart is limited to browse surfaces`() {
+        listOf(
+            CustomerRoute.HOME,
+            CustomerRoute.SEARCH,
+            CustomerRoute.STORES,
+            CustomerRoute.STORE_CATALOG,
+            CustomerRoute.PRODUCTS,
+            CustomerRoute.PRODUCT,
+        ).forEach { assertTrue("Expected top Cart on $it", isCustomerTopCartRoute(it)) }
+
+        listOf(
+            CustomerRoute.CART,
+            CustomerRoute.CHECKOUT,
+            CustomerRoute.PAYMENT,
+            CustomerRoute.ACCOUNT_ORDERS,
+            CustomerRoute.NOTIFICATIONS,
+            CustomerRoute.PROFILE,
+            CustomerRoute.ORDER_DETAILS,
+            CustomerRoute.TRACKING,
+            CustomerRoute.ISSUE_CREATE,
+            CustomerRoute.ISSUE_DETAILS,
+            CustomerRoute.REFUND_DETAILS,
+            CustomerRoute.PROFILE_ADDRESS_EDITOR,
+            CustomerRoute.CHECKOUT_ADDRESS_EDITOR,
+        ).forEach { assertFalse("Expected top Cart hidden on $it", isCustomerTopCartRoute(it)) }
     }
 
     @Test fun `bottom bar policy is centralized for browse and transactional destinations`() {

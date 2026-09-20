@@ -39,6 +39,7 @@ import com.thinking.orderapplication.domain.model.Product
 import com.thinking.orderapplication.domain.model.Store
 import com.thinking.orderapplication.domain.repository.ProductRepository
 import com.thinking.orderapplication.domain.repository.StoreRepository
+import com.thinking.orderapplication.ui.common.CartTopBarAction
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.async
@@ -140,6 +141,8 @@ class CustomerSearchViewModel @Inject constructor(
 
 @Composable
 fun CustomerSearchRoute(
+    cartItemCount: Int,
+    onCart: () -> Unit,
     onStore: (Store) -> Unit,
     onProduct: (Product) -> Unit,
     viewModel: CustomerSearchViewModel = hiltViewModel(),
@@ -147,6 +150,8 @@ fun CustomerSearchRoute(
     val state by viewModel.state.collectAsStateWithLifecycle()
     CustomerSearchScreen(
         state = state,
+        cartItemCount = cartItemCount,
+        onCart = onCart,
         onQuery = viewModel::updateQuery,
         onFilter = viewModel::selectFilter,
         onRetry = viewModel::load,
@@ -160,6 +165,8 @@ fun CustomerSearchRoute(
 @Composable
 fun CustomerSearchScreen(
     state: CustomerSearchUiState,
+    cartItemCount: Int,
+    onCart: () -> Unit,
     onQuery: (String) -> Unit,
     onFilter: (CustomerSearchFilter) -> Unit,
     onRetry: () -> Unit,
@@ -172,7 +179,12 @@ fun CustomerSearchScreen(
         snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
             .collect { (index, offset) -> onScroll(index, offset) }
     }
-    Scaffold(topBar = { TopAppBar(title = { Text("Search") }) }) { padding ->
+    Scaffold(topBar = {
+        TopAppBar(
+            title = { Text("Search") },
+            actions = { CartTopBarAction(cartItemCount, onCart) },
+        )
+    }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             OutlinedTextField(
                 value = state.query,
