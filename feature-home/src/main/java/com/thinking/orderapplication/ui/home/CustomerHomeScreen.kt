@@ -7,27 +7,29 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.thinking.orderapplication.config.OrderChannel
+import com.thinking.orderapplication.feature.home.R
 import com.thinking.orderapplication.ui.common.CartTopBarAction
-import com.thinking.orderapplication.ui.common.CustomerLeadingIcon
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,14 +66,14 @@ fun CustomerHomeRoute(
                 ChannelCard(
                     title = "Food",
                     subtitle = "Meals & restaurants",
-                    icon = Icons.Filled.Home,
+                    icon = painterResource(R.drawable.ic_restaurant),
                     onClick = { onSelectChannel(OrderChannel.FOOD) },
                     modifier = Modifier.weight(1f),
                 )
                 ChannelCard(
                     title = "Market",
                     subtitle = "Grocery & daily needs",
-                    icon = Icons.Filled.ShoppingCart,
+                    icon = painterResource(R.drawable.ic_storefront),
                     onClick = { onSelectChannel(OrderChannel.MARKET) },
                     modifier = Modifier.weight(1f),
                 )
@@ -84,7 +86,7 @@ fun CustomerHomeRoute(
 private fun ChannelCard(
     title: String,
     subtitle: String,
-    icon: ImageVector,
+    icon: Painter,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -99,10 +101,18 @@ private fun ChannelCard(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalAlignment = Alignment.Start,
         ) {
-            CustomerLeadingIcon(
-                imageVector = icon,
-                contentDescription = "$title ordering",
-            )
+            Surface(
+                modifier = Modifier.size(44.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+            ) {
+                Icon(
+                    painter = icon,
+                    contentDescription = "$title ordering",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(11.dp).size(22.dp),
+                )
+            }
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text(
                 text = subtitle,
