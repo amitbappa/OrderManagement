@@ -1,6 +1,5 @@
 package com.thinking.orderapplication.ui.navigation
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,10 +10,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -27,6 +34,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.SavedStateHandle
@@ -40,6 +49,8 @@ import com.thinking.orderapplication.domain.model.Store
 import com.thinking.orderapplication.domain.repository.ProductRepository
 import com.thinking.orderapplication.domain.repository.StoreRepository
 import com.thinking.orderapplication.ui.common.CartTopBarAction
+import com.thinking.orderapplication.ui.common.CustomerLeadingIcon
+import com.thinking.orderapplication.ui.common.CustomerSectionHeader
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.async
@@ -189,9 +200,13 @@ fun CustomerSearchScreen(
             OutlinedTextField(
                 value = state.query,
                 onValueChange = onQuery,
-                label = { Text("Search stores and products") },
+                placeholder = { Text("Search food, grocery, fish…") },
+                leadingIcon = {
+                    Icon(Icons.Filled.Search, contentDescription = null)
+                },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                shape = MaterialTheme.shapes.large,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             )
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -202,6 +217,13 @@ fun CustomerSearchScreen(
                         selected = state.filter == filter,
                         onClick = { onFilter(filter) },
                         label = { Text(filter.name.lowercase().replaceFirstChar(Char::uppercase)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = filter.icon(),
+                                contentDescription = null,
+                                modifier = Modifier.padding(2.dp),
+                            )
+                        },
                     )
                 }
             }
@@ -221,15 +243,27 @@ fun CustomerSearchScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (state.visibleStores.isNotEmpty()) item { Text("Stores", style = MaterialTheme.typography.titleLarge) }
+                    if (state.visibleStores.isNotEmpty()) item { CustomerSectionHeader("Stores") }
                     items(state.visibleStores.size, key = { "store-${state.visibleStores[it].orderChannel}-${state.visibleStores[it].id}" }) { index ->
                         val store = state.visibleStores[index]
-                        SearchResultCard(store.name, store.description ?: store.type.name, store.orderChannel.name) { onStore(store) }
+                        SearchResultCard(
+                            title = store.name,
+                            subtitle = store.description ?: store.type.name.lowercase().replaceFirstChar(Char::uppercase),
+                            channel = store.orderChannel.name,
+                            icon = Icons.Filled.Home,
+                            iconDescription = "Store",
+                        ) { onStore(store) }
                     }
-                    if (state.visibleProducts.isNotEmpty()) item { Text("Products", style = MaterialTheme.typography.titleLarge) }
+                    if (state.visibleProducts.isNotEmpty()) item { CustomerSectionHeader("Products") }
                     items(state.visibleProducts.size, key = { "product-${state.visibleProducts[it].orderChannel}-${state.visibleProducts[it].id}" }) { index ->
                         val product = state.visibleProducts[index]
-                        SearchResultCard(product.name, product.storeName ?: product.description.orEmpty(), product.orderChannel.name) { onProduct(product) }
+                        SearchResultCard(
+                            title = product.name,
+                            subtitle = product.storeName ?: product.description.orEmpty(),
+                            channel = product.orderChannel.name,
+                            icon = Icons.Filled.ShoppingCart,
+                            iconDescription = "Product",
+                        ) { onProduct(product) }
                     }
                 }
             }
@@ -238,14 +272,53 @@ fun CustomerSearchScreen(
 }
 
 @Composable
-private fun SearchResultCard(title: String, subtitle: String, channel: String, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Column(Modifier.padding(16.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            if (subtitle.isNotBlank()) Text(subtitle)
-            Text(channel.lowercase().replaceFirstChar(Char::uppercase), style = MaterialTheme.typography.labelMedium)
-        }
+private fun SearchResultCard(
+    title: String,
+    subtitle: String,
+    channel: String,
+    icon: ImageVector,
+    iconDescription: String,
+    onClick: () -> Unit,
+) {
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        ListItem(
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            leadingContent = {
+                CustomerLeadingIcon(icon, iconDescription)
+            },
+            headlineContent = {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+            },
+            supportingContent = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (subtitle.isNotBlank()) {
+                        Text(
+                            subtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(
+                        channel.lowercase().replaceFirstChar(Char::uppercase),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            },
+            trailingContent = {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "Open $title",
+                )
+            },
+        )
     }
+}
+
+private fun CustomerSearchFilter.icon(): ImageVector = when (this) {
+    CustomerSearchFilter.ALL -> Icons.Filled.Search
+    CustomerSearchFilter.FOOD -> Icons.Filled.Home
+    CustomerSearchFilter.MARKET -> Icons.Filled.ShoppingCart
 }
 
 private fun CustomerSearchFilter.matches(channel: OrderChannel): Boolean = when (this) {

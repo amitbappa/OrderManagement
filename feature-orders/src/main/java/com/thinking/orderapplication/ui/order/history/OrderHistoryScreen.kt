@@ -2,14 +2,20 @@ package com.thinking.orderapplication.ui.order.history
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,6 +38,7 @@ fun OrderHistoryRoute(
     onContinueShopping: () -> Unit,
     topLevelTitle: String = "Order history",
     showTopLevelBack: Boolean = true,
+    customerRootStyle: Boolean = false,
     viewModel: OrderHistoryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -42,6 +49,7 @@ fun OrderHistoryRoute(
         onContinueShopping = onContinueShopping,
         topLevelTitle = topLevelTitle,
         showTopLevelBack = showTopLevelBack,
+        customerRootStyle = customerRootStyle,
         onRetry = viewModel::retry,
         onRefresh = viewModel::refresh,
         onLoadMore = viewModel::loadNextPage,
@@ -58,6 +66,7 @@ fun OrderHistoryScreen(
     onContinueShopping: () -> Unit,
     topLevelTitle: String = "Order history",
     showTopLevelBack: Boolean = true,
+    customerRootStyle: Boolean = false,
     onRetry: () -> Unit,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
@@ -67,62 +76,81 @@ fun OrderHistoryScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    androidx.compose.foundation.layout.Column {
+                    Column {
                         Text(topLevelTitle)
-                        if (state.showFilters) OrderFilters(state.filter, onFilterSelected)
+                        if (state.showFilters && !customerRootStyle) {
+                            OrderFilters(state.filter, onFilterSelected)
+                        }
                     }
                 },
                 navigationIcon = {
                     if (showTopLevelBack) TextButton(onClick = onBack) { Text("Back") }
                 },
                 actions = {
-                    TextButton(
-                        onClick = onRefresh,
-                        enabled = !state.isRefreshing && !state.isLoading,
-                    ) {
-                        Text(if (state.isRefreshing) "Refreshing…" else "Refresh")
+                    if (customerRootStyle) {
+                        IconButton(
+                            onClick = onRefresh,
+                            enabled = !state.isRefreshing && !state.isLoading,
+                        ) {
+                            Icon(Icons.Filled.Refresh, contentDescription = "Refresh orders")
+                        }
+                    } else {
+                        TextButton(
+                            onClick = onRefresh,
+                            enabled = !state.isRefreshing && !state.isLoading,
+                        ) {
+                            Text(if (state.isRefreshing) "Refreshing…" else "Refresh")
+                        }
                     }
                 },
             )
         },
     ) { padding ->
-        when {
-            state.isLoading && state.orders.isEmpty() -> Loading(Modifier.padding(padding))
-            state.errorMessage != null && state.orders.isEmpty() -> ErrorState(
-                message = state.errorMessage,
-                onRetry = onRetry,
-                modifier = Modifier.padding(padding),
-            )
-            state.orders.isEmpty() -> EmptyOrderHistoryContent(
-                onContinueShopping = onContinueShopping,
-                modifier = Modifier.padding(padding),
-            )
-            else -> LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                state.errorMessage?.let { message ->
-                    item { ErrorContent(message) }
-                }
-                items(state.orders, key = { it.id }) { order ->
-                    OrderHistoryCard(
-                        order = order,
-                        onClick = { onOrderClick(order) },
-                    )
-                }
-                if (!state.isLastPage) {
-                    item {
-                        Button(
-                            onClick = onLoadMore,
-                            enabled = !state.isLoadingMore,
-                        ) {
-                            if (state.isLoadingMore) {
-                                CircularProgressIndicator()
-                            } else {
-                                Text("Load more")
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            if (customerRootStyle && state.showFilters) {
+                OrderFilters(
+                    selected = state.filter,
+                    onSelected = onFilterSelected,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+            when {
+                state.isLoading && state.orders.isEmpty() -> Loading(Modifier.weight(1f))
+                state.errorMessage != null && state.orders.isEmpty() -> ErrorState(
+                    message = state.errorMessage,
+                    onRetry = onRetry,
+                    modifier = Modifier.weight(1f),
+                )
+                state.orders.isEmpty() -> EmptyOrderHistoryContent(
+                    onContinueShopping = onContinueShopping,
+                    modifier = Modifier.weight(1f),
+                )
+                else -> LazyColumn(
+                    modifier = Modifier.fillMaxSize().weight(1f),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    state.errorMessage?.let { message ->
+                        item { ErrorContent(message) }
+                    }
+                    items(state.orders, key = { it.id }) { order ->
+                        OrderHistoryCard(
+                            order = order,
+                            onClick = { onOrderClick(order) },
+                            customerStyle = customerRootStyle,
+                        )
+                    }
+                    if (!state.isLastPage) {
+                        item {
+                            Button(
+                                onClick = onLoadMore,
+                                enabled = !state.isLoadingMore,
+                            ) {
+                                if (state.isLoadingMore) {
+                                    CircularProgressIndicator()
+                                } else {
+                                    Text("Load more")
+                                }
                             }
                         }
                     }
@@ -133,8 +161,12 @@ fun OrderHistoryScreen(
 }
 
 @Composable
-private fun OrderFilters(selected: OrderFilter, onSelected: (OrderFilter) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun OrderFilters(
+    selected: OrderFilter,
+    onSelected: (OrderFilter) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OrderFilter.entries.forEach { filter ->
             FilterChip(selected = selected == filter, onClick = { onSelected(filter) }, label = { Text(filter.name.lowercase().replaceFirstChar(Char::uppercase)) })
         }

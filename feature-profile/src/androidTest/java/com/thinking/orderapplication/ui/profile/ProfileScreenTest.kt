@@ -1,8 +1,10 @@
 package com.thinking.orderapplication.ui.profile
 
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.thinking.orderapplication.domain.model.UserProfile
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -58,33 +60,57 @@ class ProfileScreenTest {
 
     @Test
     fun permanentProfileHidesDuplicateBackAndOrdersActions() {
+        val callbacks = mutableListOf<String>()
         composeRule.setContent {
             ProfileScreen(
                 state = ProfileUiState(
-                    profile = UserProfile(2, "Amit", "amit@example.com", "9999999999", "USER", null, null),
+                    isLoading = false,
+                    profile = UserProfile(
+                        2,
+                        "Amit",
+                        "amit@example.com",
+                        "9999999999",
+                        "USER",
+                        "2026-09-14T11:47:40.545735",
+                        null,
+                    ),
                 ),
                 onBack = {},
-                onAddresses = {},
+                onAddresses = { callbacks += "addresses" },
                 onOrders = {},
-                onWishlist = {},
-                onLogout = {},
+                onWishlist = { callbacks += "wishlist" },
+                onLogout = { callbacks += "logout" },
                 onRetry = {},
                 onRefresh = {},
-                onEdit = {},
+                onEdit = { callbacks += "edit" },
                 onCancel = {},
                 onName = {},
                 onEmail = {},
                 onPhone = {},
                 onSave = {},
+                onDeleteAccount = { callbacks += "delete" },
+                onBecomeSeller = { callbacks += "seller" },
                 showTopLevelBack = false,
                 showOrderHistory = false,
+                customerRootStyle = true,
             )
         }
 
         composeRule.onNodeWithText("Back").assertDoesNotExist()
         composeRule.onNodeWithText("Order history").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Refresh profile").assertExists()
+        composeRule.onNodeWithText("Member since", substring = true).assertExists()
+        composeRule.onNodeWithText("User ID: 2").assertDoesNotExist()
+        composeRule.onNodeWithText("Role: USER").assertDoesNotExist()
+        composeRule.onNodeWithText("2026-09-14T11:47:40.545735").assertDoesNotExist()
+        composeRule.onNodeWithText("Edit profile").performClick()
         composeRule.onNodeWithText("Manage addresses").assertExists()
-        composeRule.onNodeWithText("Wishlist").assertExists()
-        composeRule.onNodeWithText("Logout").assertExists()
+            .performScrollTo().performClick()
+        composeRule.onNodeWithText("Wishlist").performScrollTo().performClick()
+        composeRule.onNodeWithText("Become a seller").performScrollTo().performClick()
+        composeRule.onNodeWithText("Logout").performScrollTo().performClick()
+        composeRule.onNodeWithText("Delete account").performScrollTo().performClick()
+
+        assertEquals(listOf("edit", "addresses", "wishlist", "seller", "logout", "delete"), callbacks)
     }
 }

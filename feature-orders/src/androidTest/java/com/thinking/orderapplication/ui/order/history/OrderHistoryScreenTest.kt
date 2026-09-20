@@ -2,8 +2,10 @@ package com.thinking.orderapplication.ui.order.history
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.thinking.orderapplication.domain.model.OrderStatus
 import com.thinking.orderapplication.domain.model.OrderSummary
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -21,7 +23,15 @@ class OrderHistoryScreenTest {
             MaterialTheme {
                 OrderHistoryScreen(
                     state = OrderHistoryUiState(
-                        orders = listOf(OrderSummary(7, "ORD-7", "CONFIRMED", BigDecimal.TEN, null)),
+                        orders = listOf(OrderSummary(
+                            id = 7,
+                            orderNumber = "ORD-7",
+                            status = "CONFIRMED",
+                            totalAmount = BigDecimal.TEN,
+                            createdAt = "2026-09-14T11:47:40",
+                            mappedStatus = OrderStatus.CONFIRMED,
+                            storeName = "Demo Restaurant",
+                        )),
                         isLoading = false,
                     ),
                     onBack = {},
@@ -30,11 +40,16 @@ class OrderHistoryScreenTest {
                     onRetry = {},
                     onRefresh = {},
                     onLoadMore = {},
+                    customerRootStyle = true,
                 )
             }
         }
 
         composeRule.onNodeWithText("ORD-7").performClick()
+        composeRule.onNodeWithText("Demo Restaurant").assertExists()
+        composeRule.onNodeWithText("Confirmed").assertExists()
+        composeRule.onNodeWithContentDescription("Confirmed").assertExists()
+        composeRule.onNodeWithContentDescription("Open ORD-7").assertExists()
         assertEquals(7L, openedId)
     }
 }

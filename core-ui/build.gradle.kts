@@ -8,6 +8,6 @@ android {
 }
 dependencies {
     api(project(":core-model")); implementation(platform(libs.androidx.compose.bom))
-    implementation(libs.androidx.compose.material3); implementation("androidx.compose.material:material-icons-core"); implementation(libs.androidx.compose.ui); implementation(libs.androidx.compose.ui.graphics)
+    implementation(libs.androidx.compose.material3); api("androidx.compose.material:material-icons-core"); implementation(libs.androidx.compose.ui); implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.coil.compose); testImplementation(libs.junit)
 }

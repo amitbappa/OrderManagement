@@ -314,6 +314,7 @@ fun CustomerNavHost(
                         onContinueShopping = { navController.navigateBottom(CustomerBottomDestination.HOME) },
                         topLevelTitle = "Orders",
                         showTopLevelBack = false,
+                        customerRootStyle = true,
                     )
                 }
                 composable(
@@ -362,6 +363,7 @@ fun CustomerNavHost(
                         },
                         showTopLevelBack = false,
                         showOrderHistory = false,
+                        customerRootStyle = true,
                     )
                 }
                 composable(CustomerRoute.PROFILE_ADDRESSES) {

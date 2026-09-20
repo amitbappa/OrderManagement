@@ -3,6 +3,15 @@ package com.thinking.orderapplication.ui.profile
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -10,7 +19,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.thinking.orderapplication.domain.model.UserProfile
+import com.thinking.orderapplication.ui.common.CustomerActionRow
+import com.thinking.orderapplication.ui.common.CustomerLeadingIcon
+import com.thinking.orderapplication.ui.common.CustomerSectionHeader
 import com.thinking.orderapplication.ui.common.ErrorContent
+import java.time.Month
+import java.time.format.TextStyle
+import java.util.Locale
 
 @Composable
 fun ProfileRoute(
@@ -22,6 +38,7 @@ fun ProfileRoute(
     onBecomeSeller: (() -> Unit)? = null,
     showTopLevelBack: Boolean = true,
     showOrderHistory: Boolean = true,
+    customerRootStyle: Boolean = false,
     viewModel: ProfileViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -31,7 +48,8 @@ fun ProfileRoute(
         onName = viewModel::updateName, onEmail = viewModel::updateEmail,
         onPhone = viewModel::updatePhone, onSave = viewModel::saveProfile,
         onDeleteAccount = viewModel::beginAccountDeletion, onBecomeSeller = onBecomeSeller,
-        showTopLevelBack = showTopLevelBack, showOrderHistory = showOrderHistory)
+        showTopLevelBack = showTopLevelBack, showOrderHistory = showOrderHistory,
+        customerRootStyle = customerRootStyle)
     if (state.deletionState == AccountDeletionUiState.Confirming ||
         state.deletionState == AccountDeletionUiState.Submitting
     ) {
@@ -65,47 +83,260 @@ fun ProfileScreen(
     onBecomeSeller: (() -> Unit)? = null,
     showTopLevelBack: Boolean = true,
     showOrderHistory: Boolean = true,
+    customerRootStyle: Boolean = false,
 ) {
     Scaffold(topBar = { TopAppBar(
         title = { Text("Profile") },
         navigationIcon = {
             if (showTopLevelBack) TextButton(onClick = onBack) { Text("Back") }
         },
-        actions = { TextButton(onClick = onRefresh) { Text("Refresh") } },
+        actions = {
+            if (customerRootStyle) {
+                IconButton(onClick = onRefresh) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh profile")
+                }
+            } else {
+                TextButton(onClick = onRefresh) { Text("Refresh") }
+            }
+        },
     ) }) { padding ->
         when {
             state.isLoading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             state.profile == null -> Column(Modifier.fillMaxSize().padding(padding).padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) { ErrorContent(state.errorMessage ?: "Profile unavailable."); Button(onClick = onRetry) { Text("Retry") } }
-            else -> Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                state.successMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-                state.errorMessage?.let { ErrorContent(it) }
-                if (state.isEditing) {
-                    OutlinedTextField(state.name, onName, label = { Text("Name") }, modifier = Modifier.fillMaxWidth()); state.nameError?.let { ErrorContent(it) }
-                    OutlinedTextField(state.email, onEmail, label = { Text("Email") }, modifier = Modifier.fillMaxWidth()); state.emailError?.let { ErrorContent(it) }
-                    OutlinedTextField(state.phone, onPhone, label = { Text("Phone") }, modifier = Modifier.fillMaxWidth()); state.phoneError?.let { ErrorContent(it) }
-                    Button(onClick = onSave, enabled = !state.isSaving, modifier = Modifier.fillMaxWidth()) { Text(if (state.isSaving) "Saving…" else "Save profile") }
-                    TextButton(onClick = onCancel, enabled = !state.isSaving, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
-                } else {
-                    Text(state.profile.name, style = MaterialTheme.typography.headlineMedium)
-                    Text("Email: ${state.profile.email}"); Text("Phone: ${state.profile.phone}"); Text("Role: ${state.profile.role}"); Text("User ID: ${state.profile.id}")
-                    state.profile.createdAt?.let { Text("Created: $it") }
-                    Button(onClick = onEdit, modifier = Modifier.fillMaxWidth()) { Text("Edit profile") }
-                }
-                HorizontalDivider()
-                Button(onClick = onAddresses, modifier = Modifier.fillMaxWidth()) { Text("Manage addresses") }
-                if (showOrderHistory) Button(onClick = onOrders, modifier = Modifier.fillMaxWidth()) { Text("Order history") }
-                Button(onClick = onWishlist, modifier = Modifier.fillMaxWidth()) { Text("Wishlist") }
-                onBecomeSeller?.let { action -> Button(onClick = action, modifier = Modifier.fillMaxWidth()) { Text("Become a seller") } }
-                TextButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) { Text("Logout") }
-                TextButton(
-                    onClick = onDeleteAccount,
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("Delete account") }
+            else -> if (customerRootStyle) {
+                CustomerProfileContent(
+                    state = state,
+                    profile = state.profile,
+                    onAddresses = onAddresses,
+                    onWishlist = onWishlist,
+                    onLogout = onLogout,
+                    onEdit = onEdit,
+                    onCancel = onCancel,
+                    onName = onName,
+                    onEmail = onEmail,
+                    onPhone = onPhone,
+                    onSave = onSave,
+                    onDeleteAccount = onDeleteAccount,
+                    onBecomeSeller = onBecomeSeller,
+                    modifier = Modifier.padding(padding),
+                )
+            } else {
+                LegacyProfileContent(
+                    state = state,
+                    profile = state.profile,
+                    onAddresses = onAddresses,
+                    onOrders = onOrders,
+                    onWishlist = onWishlist,
+                    onLogout = onLogout,
+                    onEdit = onEdit,
+                    onCancel = onCancel,
+                    onName = onName,
+                    onEmail = onEmail,
+                    onPhone = onPhone,
+                    onSave = onSave,
+                    onDeleteAccount = onDeleteAccount,
+                    onBecomeSeller = onBecomeSeller,
+                    showOrderHistory = showOrderHistory,
+                    modifier = Modifier.padding(padding),
+                )
             }
         }
     }
 }
+
+@Composable
+private fun CustomerProfileContent(
+    state: ProfileUiState,
+    profile: UserProfile,
+    onAddresses: () -> Unit,
+    onWishlist: () -> Unit,
+    onLogout: () -> Unit,
+    onEdit: () -> Unit,
+    onCancel: () -> Unit,
+    onName: (String) -> Unit,
+    onEmail: (String) -> Unit,
+    onPhone: (String) -> Unit,
+    onSave: () -> Unit,
+    onDeleteAccount: () -> Unit,
+    onBecomeSeller: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        state.successMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+        state.errorMessage?.let { ErrorContent(it) }
+        if (state.isEditing) {
+            ProfileEditor(state, onName, onEmail, onPhone, onSave, onCancel)
+            return@Column
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                CustomerLeadingIcon(
+                    imageVector = Icons.Filled.AccountCircle,
+                    contentDescription = "Profile",
+                    containerSize = 56.dp,
+                    iconSize = 30.dp,
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(profile.name, style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        profile.email,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    formatMemberSince(profile.createdAt)?.let { joined ->
+                        Text(
+                            joined,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+        CustomerSectionHeader("Account", Modifier.padding(top = 4.dp))
+        CustomerActionRow(
+            title = "Edit profile",
+            supportingText = "Name, email and phone",
+            icon = Icons.Filled.Edit,
+            iconContentDescription = "Edit profile",
+            onClick = onEdit,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        CustomerActionRow(
+            title = "Manage addresses",
+            supportingText = "Saved delivery locations",
+            icon = Icons.Filled.LocationOn,
+            iconContentDescription = "Addresses",
+            onClick = onAddresses,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        CustomerActionRow(
+            title = "Wishlist",
+            supportingText = "Saved products",
+            icon = Icons.Filled.FavoriteBorder,
+            iconContentDescription = "Wishlist",
+            onClick = onWishlist,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        onBecomeSeller?.let { action ->
+            CustomerActionRow(
+                title = "Become a seller",
+                supportingText = "Apply to sell on FoodNest",
+                icon = Icons.Filled.Home,
+                iconContentDescription = "Become a seller",
+                onClick = action,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+        CustomerSectionHeader("Session")
+        CustomerActionRow(
+            title = "Logout",
+            icon = Icons.AutoMirrored.Filled.ExitToApp,
+            iconContentDescription = "Logout",
+            onClick = onLogout,
+            showChevron = false,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        CustomerActionRow(
+            title = "Delete account",
+            supportingText = "Permanently remove this account",
+            icon = Icons.Filled.Delete,
+            iconContentDescription = "Delete account",
+            onClick = onDeleteAccount,
+            showChevron = false,
+            contentColor = MaterialTheme.colorScheme.error,
+            iconTint = MaterialTheme.colorScheme.error,
+            iconContainerColor = MaterialTheme.colorScheme.errorContainer,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun LegacyProfileContent(
+    state: ProfileUiState,
+    profile: UserProfile,
+    onAddresses: () -> Unit,
+    onOrders: () -> Unit,
+    onWishlist: () -> Unit,
+    onLogout: () -> Unit,
+    onEdit: () -> Unit,
+    onCancel: () -> Unit,
+    onName: (String) -> Unit,
+    onEmail: (String) -> Unit,
+    onPhone: (String) -> Unit,
+    onSave: () -> Unit,
+    onDeleteAccount: () -> Unit,
+    onBecomeSeller: (() -> Unit)?,
+    showOrderHistory: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        state.successMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+        state.errorMessage?.let { ErrorContent(it) }
+        if (state.isEditing) {
+            ProfileEditor(state, onName, onEmail, onPhone, onSave, onCancel)
+        } else {
+            Text(profile.name, style = MaterialTheme.typography.headlineMedium)
+            Text("Email: ${profile.email}"); Text("Phone: ${profile.phone}"); Text("Role: ${profile.role}"); Text("User ID: ${profile.id}")
+            profile.createdAt?.let { Text("Created: $it") }
+            Button(onClick = onEdit, modifier = Modifier.fillMaxWidth()) { Text("Edit profile") }
+        }
+        HorizontalDivider()
+        Button(onClick = onAddresses, modifier = Modifier.fillMaxWidth()) { Text("Manage addresses") }
+        if (showOrderHistory) Button(onClick = onOrders, modifier = Modifier.fillMaxWidth()) { Text("Order history") }
+        Button(onClick = onWishlist, modifier = Modifier.fillMaxWidth()) { Text("Wishlist") }
+        onBecomeSeller?.let { action -> Button(onClick = action, modifier = Modifier.fillMaxWidth()) { Text("Become a seller") } }
+        TextButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) { Text("Logout") }
+        TextButton(
+            onClick = onDeleteAccount,
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Delete account") }
+    }
+}
+
+@Composable
+private fun ProfileEditor(
+    state: ProfileUiState,
+    onName: (String) -> Unit,
+    onEmail: (String) -> Unit,
+    onPhone: (String) -> Unit,
+    onSave: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    OutlinedTextField(state.name, onName, label = { Text("Name") }, modifier = Modifier.fillMaxWidth())
+    state.nameError?.let { ErrorContent(it) }
+    OutlinedTextField(state.email, onEmail, label = { Text("Email") }, modifier = Modifier.fillMaxWidth())
+    state.emailError?.let { ErrorContent(it) }
+    OutlinedTextField(state.phone, onPhone, label = { Text("Phone") }, modifier = Modifier.fillMaxWidth())
+    state.phoneError?.let { ErrorContent(it) }
+    Button(onClick = onSave, enabled = !state.isSaving, modifier = Modifier.fillMaxWidth()) {
+        Text(if (state.isSaving) "Saving…" else "Save profile")
+    }
+    TextButton(onClick = onCancel, enabled = !state.isSaving, modifier = Modifier.fillMaxWidth()) {
+        Text("Cancel")
+    }
+}
+
+internal fun formatMemberSince(value: String?): String? {
+    if (value.isNullOrBlank()) return null
+    val match = DATE_PREFIX.matchEntire(value.take(7)) ?: return null
+    val year = match.groupValues[1].toIntOrNull() ?: return null
+    val month = match.groupValues[2].toIntOrNull()?.takeIf { it in 1..12 } ?: return null
+    val monthLabel = Month.of(month).getDisplayName(TextStyle.SHORT, Locale.getDefault())
+    return "Member since $monthLabel $year"
+}
+
+private val DATE_PREFIX = Regex("(\\d{4})-(\\d{2})")
 
 @Composable
 private fun DeleteAccountDialog(

@@ -4,9 +4,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.thinking.orderapplication.config.OrderChannel
+import com.thinking.orderapplication.domain.model.Product
+import com.thinking.orderapplication.domain.notification.AppNotification
+import com.thinking.orderapplication.domain.notification.NotificationType
 import com.thinking.orderapplication.ui.common.CartTopBarAction
 import com.thinking.orderapplication.ui.home.CustomerHomeRoute
 import com.thinking.orderapplication.ui.notifications.NotificationInboxScreen
@@ -18,6 +23,7 @@ import com.thinking.orderapplication.ui.store.list.StoreListUiState
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import java.math.BigDecimal
 
 class CustomerChromeTest {
     @get:Rule
@@ -58,12 +64,13 @@ class CustomerChromeTest {
 
     @Test
     fun homeHasBrowseChromeWithoutDuplicatePermanentActions() {
+        val selected = mutableListOf<OrderChannel>()
         composeRule.setContent {
             MaterialTheme {
                 CustomerHomeRoute(
                     applicationName = "FoodNest",
-                    lastSelectedChannel = null,
-                    onSelectChannel = {},
+                    lastSelectedChannel = OrderChannel.MARKET,
+                    onSelectChannel = { selected += it },
                     cartItemCount = 0,
                     onCart = {},
                 )
@@ -71,10 +78,59 @@ class CustomerChromeTest {
         }
 
         composeRule.onNodeWithContentDescription("Cart").assertExists()
+        composeRule.onNodeWithText("What would you like to order?").assertExists()
+        composeRule.onNodeWithText("Recently used  Market").assertExists()
+        composeRule.onNodeWithContentDescription("Food ordering").assertExists()
+        composeRule.onNodeWithContentDescription("Market ordering").assertExists()
+        composeRule.onNodeWithText("Food").performClick()
+        composeRule.onNodeWithText("Market").performClick()
+        assertEquals(listOf(OrderChannel.FOOD, OrderChannel.MARKET), selected)
         composeRule.onNodeWithText("Orders").assertDoesNotExist()
         composeRule.onNodeWithText("Profile").assertDoesNotExist()
         composeRule.onNodeWithText("Notifications").assertDoesNotExist()
         composeRule.onNodeWithText("Log out").assertDoesNotExist()
+    }
+
+    @Test
+    fun searchUsesCompactFiltersAndProductRowsWithoutChangingCallbacks() {
+        var openedProduct: Long? = null
+        composeRule.setContent {
+            MaterialTheme {
+                CustomerSearchScreen(
+                    state = CustomerSearchUiState(
+                        products = listOf(Product(
+                            id = 9,
+                            name = "Rohu Fish",
+                            description = "Fresh fish",
+                            price = BigDecimal("300.00"),
+                            stock = 4,
+                            createdAt = null,
+                            updatedAt = null,
+                            active = true,
+                            storeName = "QA Fish Market",
+                            orderChannel = OrderChannel.MARKET,
+                        )),
+                        isLoading = false,
+                    ),
+                    cartItemCount = 2,
+                    onCart = {},
+                    onQuery = {},
+                    onFilter = {},
+                    onRetry = {},
+                    onStore = {},
+                    onProduct = { openedProduct = it.id },
+                    onScroll = { _, _ -> },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Search food, grocery, fish…").assertExists()
+        listOf("All", "Food").forEach { composeRule.onNodeWithText(it).assertExists() }
+        composeRule.onAllNodesWithText("Market")[0].assertExists()
+        composeRule.onNodeWithContentDescription("Cart, 2 items").assertExists()
+        composeRule.onNodeWithContentDescription("Product").assertExists()
+        composeRule.onNodeWithText("Rohu Fish").performClick()
+        assertEquals(9L, openedProduct)
     }
 
     @Test
@@ -95,6 +151,42 @@ class CustomerChromeTest {
         composeRule.onNodeWithText("No updates yet.").assertExists()
         composeRule.onNodeWithText("Back").assertDoesNotExist()
         composeRule.onNodeWithText("Notifications").assertDoesNotExist()
+    }
+
+    @Test
+    fun updatesUseSemanticUnreadRowsAndKeepOpenCallback() {
+        var openedId: String? = null
+        composeRule.setContent {
+            MaterialTheme {
+                NotificationInboxScreen(
+                    state = NotificationInboxUiState(
+                        notifications = listOf(AppNotification(
+                            id = "update-1",
+                            type = NotificationType.CUSTOMER_ORDER_OUT_FOR_DELIVERY,
+                            title = "Order out for delivery",
+                            body = "Demo Restaurant · Order #1234",
+                            orderId = 1234,
+                            orderChannel = OrderChannel.FOOD,
+                            read = false,
+                            createdAt = "2026-09-20T10:00:00Z",
+                        )),
+                        unreadCount = 1,
+                        loading = false,
+                    ),
+                    onNotification = { openedId = it.id },
+                    onReadAll = {},
+                    onRetry = {},
+                    onLoadMore = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Out for delivery").assertExists().performClick()
+        composeRule.onNodeWithText("Demo Restaurant · Order #1234").assertExists()
+        composeRule.onNodeWithContentDescription("Out for delivery").assertExists()
+        composeRule.onNodeWithContentDescription("Unread").assertExists()
+        composeRule.onNodeWithText("Mark all read").assertExists()
+        assertEquals("update-1", openedId)
     }
 
     @Test
