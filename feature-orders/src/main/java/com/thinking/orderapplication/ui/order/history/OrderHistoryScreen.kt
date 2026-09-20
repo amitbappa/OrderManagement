@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -29,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.thinking.orderapplication.ui.common.CustomerChannelIcon
 import com.thinking.orderapplication.ui.common.ErrorContent
 
 @Composable
@@ -168,7 +170,22 @@ private fun OrderFilters(
 ) {
     Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OrderFilter.entries.forEach { filter ->
-            FilterChip(selected = selected == filter, onClick = { onSelected(filter) }, label = { Text(filter.name.lowercase().replaceFirstChar(Char::uppercase)) })
+            FilterChip(
+                selected = selected == filter,
+                onClick = { onSelected(filter) },
+                label = { Text(filter.name.lowercase().replaceFirstChar(Char::uppercase)) },
+                leadingIcon = {
+                    filter.channel?.let { channel ->
+                        CustomerChannelIcon(
+                            channel = channel,
+                            contentDescription = "${filter.name.lowercase().replaceFirstChar(Char::uppercase)} orders",
+                        )
+                    } ?: Icon(
+                        imageVector = Icons.AutoMirrored.Filled.List,
+                        contentDescription = "All orders",
+                    )
+                },
+            )
         }
     }
 }

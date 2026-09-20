@@ -33,6 +33,7 @@ class OrderHistoryScreenTest {
                             storeName = "Demo Restaurant",
                         )),
                         isLoading = false,
+                        showFilters = true,
                     ),
                     onBack = {},
                     onOrderClick = { openedId = it.id },
@@ -50,6 +51,8 @@ class OrderHistoryScreenTest {
         composeRule.onNodeWithText("Confirmed").assertExists()
         composeRule.onNodeWithContentDescription("Confirmed").assertExists()
         composeRule.onNodeWithContentDescription("Open ORD-7").assertExists()
+        composeRule.onNodeWithContentDescription("Food orders").assertExists()
+        composeRule.onNodeWithContentDescription("Market orders").assertExists()
         assertEquals(7L, openedId)
     }
 }

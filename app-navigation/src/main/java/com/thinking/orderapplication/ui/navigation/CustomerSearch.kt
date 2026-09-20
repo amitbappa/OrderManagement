@@ -12,9 +12,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,7 +33,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.SavedStateHandle
@@ -49,7 +46,8 @@ import com.thinking.orderapplication.domain.model.Store
 import com.thinking.orderapplication.domain.repository.ProductRepository
 import com.thinking.orderapplication.domain.repository.StoreRepository
 import com.thinking.orderapplication.ui.common.CartTopBarAction
-import com.thinking.orderapplication.ui.common.CustomerLeadingIcon
+import com.thinking.orderapplication.ui.common.CustomerChannelIcon
+import com.thinking.orderapplication.ui.common.CustomerChannelLeadingIcon
 import com.thinking.orderapplication.ui.common.CustomerSectionHeader
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -218,9 +216,15 @@ fun CustomerSearchScreen(
                         onClick = { onFilter(filter) },
                         label = { Text(filter.name.lowercase().replaceFirstChar(Char::uppercase)) },
                         leadingIcon = {
-                            Icon(
-                                imageVector = filter.icon(),
-                                contentDescription = null,
+                            filter.channel?.let { channel ->
+                                CustomerChannelIcon(
+                                    channel = channel,
+                                    contentDescription = "${filter.displayName()} filter",
+                                    modifier = Modifier.padding(2.dp),
+                                )
+                            } ?: Icon(
+                                imageVector = Icons.Filled.Search,
+                                contentDescription = "All results",
                                 modifier = Modifier.padding(2.dp),
                             )
                         },
@@ -249,9 +253,8 @@ fun CustomerSearchScreen(
                         SearchResultCard(
                             title = store.name,
                             subtitle = store.description ?: store.type.name.lowercase().replaceFirstChar(Char::uppercase),
-                            channel = store.orderChannel.name,
-                            icon = Icons.Filled.Home,
-                            iconDescription = "Store",
+                            channel = store.orderChannel,
+                            iconDescription = if (store.orderChannel == OrderChannel.FOOD) "Food restaurant" else "Market store",
                         ) { onStore(store) }
                     }
                     if (state.visibleProducts.isNotEmpty()) item { CustomerSectionHeader("Products") }
@@ -260,9 +263,8 @@ fun CustomerSearchScreen(
                         SearchResultCard(
                             title = product.name,
                             subtitle = product.storeName ?: product.description.orEmpty(),
-                            channel = product.orderChannel.name,
-                            icon = Icons.Filled.ShoppingCart,
-                            iconDescription = "Product",
+                            channel = product.orderChannel,
+                            iconDescription = if (product.orderChannel == OrderChannel.FOOD) "Food product" else "Market product",
                         ) { onProduct(product) }
                     }
                 }
@@ -275,8 +277,7 @@ fun CustomerSearchScreen(
 private fun SearchResultCard(
     title: String,
     subtitle: String,
-    channel: String,
-    icon: ImageVector,
+    channel: OrderChannel,
     iconDescription: String,
     onClick: () -> Unit,
 ) {
@@ -284,7 +285,7 @@ private fun SearchResultCard(
         ListItem(
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             leadingContent = {
-                CustomerLeadingIcon(icon, iconDescription)
+                CustomerChannelLeadingIcon(channel, iconDescription)
             },
             headlineContent = {
                 Text(title, style = MaterialTheme.typography.titleMedium)
@@ -299,7 +300,7 @@ private fun SearchResultCard(
                         )
                     }
                     Text(
-                        channel.lowercase().replaceFirstChar(Char::uppercase),
+                        channel.name.lowercase().replaceFirstChar(Char::uppercase),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -315,11 +316,13 @@ private fun SearchResultCard(
     }
 }
 
-private fun CustomerSearchFilter.icon(): ImageVector = when (this) {
-    CustomerSearchFilter.ALL -> Icons.Filled.Search
-    CustomerSearchFilter.FOOD -> Icons.Filled.Home
-    CustomerSearchFilter.MARKET -> Icons.Filled.ShoppingCart
+private val CustomerSearchFilter.channel: OrderChannel? get() = when (this) {
+    CustomerSearchFilter.ALL -> null
+    CustomerSearchFilter.FOOD -> OrderChannel.FOOD
+    CustomerSearchFilter.MARKET -> OrderChannel.MARKET
 }
+
+private fun CustomerSearchFilter.displayName(): String = name.lowercase().replaceFirstChar(Char::uppercase)
 
 private fun CustomerSearchFilter.matches(channel: OrderChannel): Boolean = when (this) {
     CustomerSearchFilter.ALL -> channel == OrderChannel.FOOD || channel == OrderChannel.MARKET

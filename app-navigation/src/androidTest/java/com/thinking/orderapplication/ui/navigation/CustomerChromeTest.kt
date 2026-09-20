@@ -10,6 +10,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.model.Product
+import com.thinking.orderapplication.domain.model.Store
+import com.thinking.orderapplication.domain.model.StoreType
 import com.thinking.orderapplication.domain.notification.AppNotification
 import com.thinking.orderapplication.domain.notification.NotificationType
 import com.thinking.orderapplication.ui.common.CartTopBarAction
@@ -128,9 +130,56 @@ class CustomerChromeTest {
         listOf("All", "Food").forEach { composeRule.onNodeWithText(it).assertExists() }
         composeRule.onAllNodesWithText("Market")[0].assertExists()
         composeRule.onNodeWithContentDescription("Cart, 2 items").assertExists()
-        composeRule.onNodeWithContentDescription("Product").assertExists()
+        composeRule.onNodeWithContentDescription("All results").assertExists()
+        composeRule.onNodeWithContentDescription("Food filter").assertExists()
+        composeRule.onNodeWithContentDescription("Market filter").assertExists()
+        composeRule.onNodeWithContentDescription("Market product").assertExists()
         composeRule.onNodeWithText("Rohu Fish").performClick()
         assertEquals(9L, openedProduct)
+    }
+
+    @Test
+    fun searchUsesMarketStoreSemanticIconWithoutChangingStoreCallback() {
+        var openedStore: Long? = null
+        composeRule.setContent {
+            MaterialTheme {
+                CustomerSearchScreen(
+                    state = CustomerSearchUiState(
+                        stores = listOf(Store(
+                            id = 7,
+                            code = "DEMO-7",
+                            name = "QA Fish Market",
+                            type = StoreType.FISH_MARKET,
+                            rawType = "FISH_MARKET",
+                            description = "Fresh fish",
+                            imageUrl = null,
+                            active = true,
+                            acceptingOrders = true,
+                            minimumOrderAmount = BigDecimal.ZERO,
+                            deliveryFee = BigDecimal.ZERO,
+                            handlingFee = BigDecimal.ZERO,
+                            estimatedPreparationMinutes = 10,
+                            createdAt = null,
+                            updatedAt = null,
+                            orderChannel = OrderChannel.MARKET,
+                        )),
+                        isLoading = false,
+                    ),
+                    cartItemCount = 0,
+                    onCart = {},
+                    onQuery = {},
+                    onFilter = {},
+                    onRetry = {},
+                    onStore = { openedStore = it.id },
+                    onProduct = {},
+                    onScroll = { _, _ -> },
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Market store").assertExists()
+        composeRule.onNodeWithText("QA Fish Market").performClick()
+        assertEquals(7L, openedStore)
     }
 
     @Test
