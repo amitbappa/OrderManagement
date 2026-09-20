@@ -76,6 +76,8 @@ class CustomerNavigationTest {
             CustomerRoute.STORE_CATALOG,
             CustomerRoute.PRODUCTS,
             CustomerRoute.PRODUCT,
+            CustomerRoute.WISHLIST,
+            CustomerRoute.ACCOUNT_WISHLIST,
         ).forEach { assertTrue("Expected top Cart on $it", isCustomerTopCartRoute(it)) }
 
         listOf(

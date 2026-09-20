@@ -292,6 +292,7 @@ fun CustomerNavHost(
                         { navController.navigateSingleTop(CustomerRoute.stores(channel)) },
                         { item -> navController.navigateSingleTop(CustomerRoute.product(channel, item.productId, item.selectedVariantId)) },
                         { navController.navigateSingleTop(CustomerRoute.cart(channel)) },
+                        cartItemCount = cartItemCount,
                     )
                 }
                 composable(
@@ -328,9 +329,13 @@ fun CustomerNavHost(
                         { item -> customerNavigationViewModel.activateCommerceChannel(item.orderChannel) {
                             navController.navigateSingleTop(CustomerRoute.product(item.orderChannel, item.productId, item.selectedVariantId))
                         } },
-                        { channel -> if (channel != null) customerNavigationViewModel.activateCommerceChannel(channel) {
-                            navController.navigateSingleTop(CustomerRoute.cart(channel))
-                        } },
+                        { filteredChannel ->
+                            val channel = filteredChannel ?: activeChannel ?: preferredCartChannel ?: OrderChannel.FOOD
+                            customerNavigationViewModel.activateCommerceChannel(channel) {
+                                navController.navigateSingleTop(CustomerRoute.cart(channel))
+                            }
+                        },
+                        cartItemCount = cartItemCount,
                     )
                 }
                 composable(CustomerRoute.NOTIFICATIONS) {

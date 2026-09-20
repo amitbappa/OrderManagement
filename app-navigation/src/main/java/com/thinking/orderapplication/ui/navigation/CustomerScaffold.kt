@@ -77,4 +77,6 @@ internal fun isCustomerTopCartRoute(route: String?): Boolean = route in setOf(
     CustomerRoute.STORE_CATALOG,
     CustomerRoute.PRODUCTS,
     CustomerRoute.PRODUCT,
+    CustomerRoute.WISHLIST,
+    CustomerRoute.ACCOUNT_WISHLIST,
 )

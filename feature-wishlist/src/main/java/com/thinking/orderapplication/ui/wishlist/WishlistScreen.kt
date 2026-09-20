@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.thinking.orderapplication.ui.common.ErrorContent
+import com.thinking.orderapplication.ui.common.CartTopBarAction
 
 @Composable
 fun WishlistRoute(
@@ -31,6 +32,7 @@ fun WishlistRoute(
     onContinueShopping: () -> Unit,
     onProductClick: (com.thinking.orderapplication.domain.model.WishlistItem) -> Unit,
     onViewCart: (com.thinking.orderapplication.config.OrderChannel?) -> Unit,
+    cartItemCount: Int = 0,
     viewModel: WishlistViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -40,6 +42,7 @@ fun WishlistRoute(
         onContinueShopping,
         onProductClick,
         onViewCart,
+        cartItemCount,
         onRetry = { viewModel.loadWishlist() },
         onRefresh = { viewModel.loadWishlist(refresh = true) },
         onRemove = viewModel::removeProduct,
@@ -56,6 +59,7 @@ fun WishlistScreen(
     onContinueShopping: () -> Unit,
     onProductClick: (com.thinking.orderapplication.domain.model.WishlistItem) -> Unit,
     onViewCart: (com.thinking.orderapplication.config.OrderChannel?) -> Unit,
+    cartItemCount: Int = 0,
     onRetry: () -> Unit,
     onRefresh: () -> Unit,
     onRemove: (com.thinking.orderapplication.domain.model.WishlistItem) -> Unit,
@@ -75,9 +79,10 @@ fun WishlistScreen(
                     TextButton(onClick = onBack) { Text("Back") }
                 },
                 actions = {
-                    if (!state.showFilters || state.filter != WishlistFilter.ALL) {
-                        TextButton(onClick = { onViewCart(state.filter.channel) }) { Text("Cart") }
-                    }
+                    CartTopBarAction(
+                        itemCount = cartItemCount,
+                        onClick = { onViewCart(state.filter.channel) },
+                    )
                     TextButton(
                         onClick = onRefresh,
                         enabled = !state.isRefreshing && !state.isLoading,
