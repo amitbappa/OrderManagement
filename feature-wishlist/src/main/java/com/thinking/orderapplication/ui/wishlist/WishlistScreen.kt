@@ -2,18 +2,26 @@ package com.thinking.orderapplication.ui.wishlist
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.FilterChip
 import androidx.compose.runtime.Composable
@@ -23,8 +31,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.thinking.orderapplication.ui.common.ErrorContent
 import com.thinking.orderapplication.ui.common.CartTopBarAction
+import com.thinking.orderapplication.ui.common.CustomerChannelIcon
+import com.thinking.orderapplication.ui.common.ErrorContent
 
 @Composable
 fun WishlistRoute(
@@ -69,79 +78,76 @@ fun WishlistScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = {
-                    androidx.compose.foundation.layout.Column {
-                        Text("Wishlist")
-                        if (state.showFilters) WishlistFilters(state.filter, onFilterSelected)
-                    }
-                },
+                title = { Text("Wishlist") },
                 navigationIcon = {
-                    TextButton(onClick = onBack) { Text("Back") }
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
                 },
                 actions = {
                     CartTopBarAction(
                         itemCount = cartItemCount,
                         onClick = { onViewCart(state.filter.channel) },
                     )
-                    TextButton(
+                    IconButton(
                         onClick = onRefresh,
                         enabled = !state.isRefreshing && !state.isLoading,
                     ) {
-                        Text(if (state.isRefreshing) "Refreshing…" else "Refresh")
+                        Icon(Icons.Filled.Refresh, contentDescription = "Refresh wishlist")
                     }
                 },
             )
         },
     ) { padding ->
-        when {
-            state.isLoading && state.wishlist == null -> Box(
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentAlignment = Alignment.Center,
-            ) { CircularProgressIndicator() }
-            state.errorMessage != null && state.wishlist == null -> Box(
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentAlignment = Alignment.Center,
-            ) {
-                androidx.compose.foundation.layout.Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    ErrorContent(state.errorMessage)
-                    Button(onClick = onRetry) { Text("Retry") }
-                }
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            if (state.showFilters) {
+                WishlistFilters(
+                    selected = state.filter,
+                    onSelected = onFilterSelected,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
-            state.wishlist?.items.isNullOrEmpty() -> EmptyWishlistContent(
-                onContinueShopping,
-                Modifier.padding(padding),
-            )
-            else -> LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                state.successMessage?.let { message ->
-                    item { Text(message) }
-                }
-                state.errorMessage?.let { message ->
-                    item { ErrorContent(message) }
-                }
-                items(
-                    items = state.wishlist?.items.orEmpty(),
-                    key = { "${it.orderChannel.name}:${it.id}" },
-                ) { item ->
-                    WishlistItemCard(
-                        item = item,
-                        isRemoving = state.removingItem == (item.orderChannel to item.productId),
-                        isAddingToCart = state.addingToCartItem == (item.orderChannel to item.productId),
-                        onOpenProduct = { onProductClick(item) },
-                        onRemove = { onRemove(item) },
-                        onAddToCart = { onAddToCart(item) },
-                    )
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                when {
+                    state.isLoading && state.wishlist == null -> Box(
+                        Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) { CircularProgressIndicator() }
+                    state.errorMessage != null && state.wishlist == null -> Box(
+                        Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            ErrorContent(state.errorMessage)
+                            Button(onClick = onRetry) { Text("Retry") }
+                        }
+                    }
+                    state.wishlist?.items.isNullOrEmpty() -> EmptyWishlistContent(onContinueShopping)
+                    else -> LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        state.successMessage?.let { message ->
+                            item { Text(message) }
+                        }
+                        state.errorMessage?.let { message ->
+                            item { ErrorContent(message) }
+                        }
+                        items(
+                            items = state.wishlist?.items.orEmpty(),
+                            key = { "${it.orderChannel.name}:${it.id}" },
+                        ) { item ->
+                            WishlistItemCard(
+                                item = item,
+                                isRemoving = state.removingItem == (item.orderChannel to item.productId),
+                                isAddingToCart = state.addingToCartItem == (item.orderChannel to item.productId),
+                                onOpenProduct = { onProductClick(item) },
+                                onRemove = { onRemove(item) },
+                                onAddToCart = { onAddToCart(item) },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -149,13 +155,35 @@ fun WishlistScreen(
 }
 
 @Composable
-private fun WishlistFilters(selected: WishlistFilter, onSelected: (WishlistFilter) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun WishlistFilters(
+    selected: WishlistFilter,
+    onSelected: (WishlistFilter) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         WishlistFilter.entries.forEach { filter ->
             FilterChip(
                 selected = selected == filter,
                 onClick = { onSelected(filter) },
-                label = { Text(filter.name.lowercase().replaceFirstChar(Char::uppercase)) },
+                label = {
+                    Text(
+                        text = filter.name.lowercase().replaceFirstChar(Char::uppercase),
+                        maxLines = 1,
+                    )
+                },
+                leadingIcon = filter.channel?.let { channel ->
+                    {
+                        CustomerChannelIcon(
+                            channel = channel,
+                            contentDescription = "${filter.name.lowercase().replaceFirstChar(Char::uppercase)} wishlist filter",
+                        )
+                    }
+                },
             )
         }
     }
