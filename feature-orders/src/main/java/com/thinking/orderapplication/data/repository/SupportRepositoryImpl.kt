@@ -12,6 +12,10 @@ import javax.inject.Inject
 
 class SupportRepositoryImpl @Inject constructor(private val api: SupportApi, private val gson: Gson) : SupportRepository {
     override suspend fun forOrder(orderId: Long) = execute({ api.forOrder(orderId) }) { it.map(SupportIssueDto::domain) }
+    override suspend fun get(issueId: Long) = execute({ api.get(issueId) }) { it.domain() }
+    override suspend fun mine(page: Int, size: Int) = execute({ api.mine(page, size) }) { response ->
+        response.content.map(SupportIssueDto::domain)
+    }
     override suspend fun create(orderId: Long, type: SupportIssueType, orderItemId: Long?, description: String, requestedAmount: BigDecimal?) = execute({
         api.create(orderId, CreateSupportIssueRequestDto(type.name, orderItemId, description.trim(), requestedAmount))
     }) { it.domain() }

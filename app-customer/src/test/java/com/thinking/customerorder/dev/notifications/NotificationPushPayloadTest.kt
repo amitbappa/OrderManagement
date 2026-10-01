@@ -6,6 +6,7 @@ import com.thinking.orderapplication.data.local.TokenStorage
 import com.thinking.orderapplication.domain.common.ApiResult
 import com.thinking.orderapplication.domain.notification.NotificationRepository
 import com.thinking.orderapplication.domain.notification.NotificationType
+import com.thinking.orderapplication.ui.navigation.CustomerNavigationTargetKind
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -45,7 +46,34 @@ class NotificationPushPayloadTest {
         assertNull(NotificationPushPayload.parse(mapOf("orderId" to "41")))
         assertNull(NotificationDeepLinkParser.parse("foodnest://orders/FOOD/-1"))
         assertNull(NotificationDeepLinkParser.parse("https://attacker.example/orders/FOOD/41"))
-        assertEquals(OrderChannel.MARKET to 41L, NotificationDeepLinkParser.parse("foodnest://orders/MARKET/41"))
+        val target = NotificationDeepLinkParser.parse("foodnest://orders/MARKET/41")
+        assertEquals(CustomerNavigationTargetKind.ORDER_DETAILS, target?.kind)
+        assertEquals(OrderChannel.MARKET, target?.channel)
+        assertEquals(41L, target?.orderId)
+    }
+
+    @Test fun `support and refund aggregate payloads map to typed internal destinations`() {
+        val issue = NotificationPushPayload.parse(mapOf(
+            "notificationId" to UUID.randomUUID().toString(),
+            "eventType" to "CUSTOMER_ISSUE_UNDER_REVIEW",
+            "aggregateType" to "ORDER_ISSUE",
+            "aggregateId" to "73",
+            "title" to "Issue under review",
+            "body" to "We are reviewing your case.",
+        ))!!
+        val refund = NotificationPushPayload.parse(mapOf(
+            "notificationId" to UUID.randomUUID().toString(),
+            "eventType" to "CUSTOMER_PARTIAL_REFUND_COMPLETED",
+            "aggregateType" to "ORDER_REFUND",
+            "aggregateId" to "91",
+            "title" to "Refund completed",
+            "body" to "Your refund was completed.",
+        ))!!
+
+        assertEquals(CustomerNavigationTargetKind.ISSUE_DETAILS, NotificationDeepLinkParser.parse(issue.destinationUri())?.kind)
+        assertEquals(73L, NotificationDeepLinkParser.parse(issue.destinationUri())?.issueId)
+        assertEquals(CustomerNavigationTargetKind.REFUND_DETAILS, NotificationDeepLinkParser.parse(refund.destinationUri())?.kind)
+        assertEquals(91L, NotificationDeepLinkParser.parse(refund.destinationUri())?.refundId)
     }
 
     @Test fun `seller application payload is safe and does not impersonate an order deep link`() {

@@ -4,15 +4,20 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.thinking.orderapplication.data.local.PaymentSessionStore
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import com.thinking.orderapplication.data.local.PendingPaymentIds
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
 class PaymentRecoveryViewModel @Inject constructor(store: PaymentSessionStore) : ViewModel() {
-    private val _orderId = MutableStateFlow<Long?>(null)
-    val orderId = _orderId.asStateFlow()
-    init { viewModelScope.launch { _orderId.value = store.current()?.orderId } }
-    fun consumed() { _orderId.value = null }
+    val pending = store.pending.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private var consumed: PendingPaymentIds? = null
+
+    fun next(context: PendingPaymentIds?): PendingPaymentIds? = context?.takeUnless { it == consumed }
+
+    fun consumed(context: PendingPaymentIds) {
+        consumed = context
+    }
 }

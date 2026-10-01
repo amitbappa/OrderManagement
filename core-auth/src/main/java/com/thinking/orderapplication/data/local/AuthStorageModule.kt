@@ -6,6 +6,8 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 import com.thinking.orderapplication.domain.auth.AccountLocalStateReset
+import com.thinking.orderapplication.domain.auth.AccountScopedStateRegistry
+import dagger.Provides
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -25,4 +27,10 @@ abstract class AuthStorageModule {
     abstract fun bindAccountLocalStateReset(
         implementation: AccountLocalStateResetImpl,
     ): AccountLocalStateReset
+
+    companion object {
+        @Provides
+        @Singleton
+        fun provideAccountScopedStateRegistry(): AccountScopedStateRegistry = AccountScopedStateRegistry()
+    }
 }

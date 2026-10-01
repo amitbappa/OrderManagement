@@ -3,7 +3,9 @@ package com.thinking.orderapplication.ui.payment
 import androidx.lifecycle.SavedStateHandle
 import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.data.local.PaymentSessionStore
+import com.thinking.orderapplication.data.local.PendingPaymentIds
 import com.thinking.orderapplication.domain.model.*
+import com.thinking.orderapplication.domain.auth.AccountScopedStateRegistry
 import com.thinking.orderapplication.domain.repository.*
 import com.thinking.orderapplication.domain.common.ApiResult
 import io.mockk.*
@@ -18,12 +20,15 @@ class PaymentViewModelTest {
     private val payments = mockk<PaymentRepository>()
     private val orders = mockk<OrderRepository>()
     private val store = mockk<PaymentSessionStore>()
+    private lateinit var razorpayResults: RazorpayResultRouter
 
     @Before fun setUp() {
         Dispatchers.setMain(dispatcher)
         coEvery { orders.getOrderDetails(30, OrderChannel.MARKET) } returns ApiResult.Success(order("CREATED"))
-        coEvery { store.save(any(), any()) } just Runs
+        coEvery { store.save(any(), any(), any(), any()) } just Runs
         coEvery { store.clear() } just Runs
+        coEvery { store.current() } returns PendingPaymentIds(10, 30, OrderChannel.MARKET, "rp_order_30")
+        razorpayResults = RazorpayResultRouter(AccountScopedStateRegistry())
     }
 
     @After fun tearDown() = Dispatchers.resetMain()
@@ -35,7 +40,7 @@ class PaymentViewModelTest {
 
         Assert.assertEquals(PaymentStatus.PENDING, vm.state.value.payment?.status)
         Assert.assertNull(vm.state.value.selectedScenario)
-        coVerify { store.save(10, 30) }
+        coVerify { store.save(10, 30, OrderChannel.MARKET, null) }
     }
 
     @Test fun `missing Payment initializes once for the authoritative Order`() = runTest(dispatcher) {
@@ -62,7 +67,7 @@ class PaymentViewModelTest {
         Assert.assertEquals("Payment service unavailable", vm.state.value.errorMessage)
     }
 
-    @Test fun `existing successful Payment is preserved and never initialized or retried`() = runTest(dispatcher) {
+    @Test fun `restored successful Payment is final clears recovery and never initializes or retries`() = runTest(dispatcher) {
         val successful = payment(PaymentStatus.SUCCESS, "CONFIRMED")
         coEvery { payments.getForOrder(30) } returns ApiResult.Success(successful)
         val vm = viewModel()
@@ -73,7 +78,8 @@ class PaymentViewModelTest {
         advanceUntilIdle()
 
         Assert.assertEquals(successful, vm.state.value.payment)
-        Assert.assertFalse(vm.state.value.orderConfirmed)
+        Assert.assertTrue(vm.state.value.orderConfirmed)
+        coVerify(exactly = 1) { store.clear() }
         coVerify(exactly = 0) { payments.initialize(any()) }
         coVerify(exactly = 0) { payments.retry(any()) }
         coVerify(exactly = 0) { payments.process(any(), any()) }
@@ -236,6 +242,52 @@ class PaymentViewModelTest {
         Assert.assertEquals(PaymentStatus.PENDING, vm.state.value.payment?.status)
     }
 
+    @Test fun `Razorpay initialization persists provider correlation before Activity launch`() = runTest(dispatcher) {
+        coEvery { payments.getForOrder(30) } returns ApiResult.Success(payment(PaymentStatus.PENDING))
+        coEvery { payments.initializeRazorpay(30) } returns ApiResult.Success(razorpayCheckout())
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        vm.beginRazorpay()
+        advanceUntilIdle()
+
+        Assert.assertEquals("rp_order_30", vm.state.value.razorpayCheckout?.providerOrderId)
+        coVerify { store.save(10, 30, OrderChannel.MARKET, "rp_order_30") }
+    }
+
+    @Test fun `restored Activity callback verifies only its persisted pending payment`() = runTest(dispatcher) {
+        val pending = payment(PaymentStatus.PENDING)
+        val successful = payment(PaymentStatus.SUCCESS, "CONFIRMED")
+        coEvery { payments.getForOrder(30) } returnsMany listOf(ApiResult.Success(pending), ApiResult.Success(successful))
+        coEvery { payments.verifyRazorpay(30, "rp_pay_30", "rp_order_30", "signature") } returns ApiResult.Success(successful)
+        coEvery { orders.getOrderDetails(30, OrderChannel.MARKET) } returnsMany listOf(
+            ApiResult.Success(order("CREATED")),
+            ApiResult.Success(order("CONFIRMED")),
+        )
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        razorpayResults.success("rp_pay_30", "rp_order_30", "signature")
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { payments.verifyRazorpay(30, "rp_pay_30", "rp_order_30", "signature") }
+        Assert.assertTrue(vm.state.value.orderConfirmed)
+        Assert.assertNull(razorpayResults.result.value)
+    }
+
+    @Test fun `stale callback from another provider order is consumed without mutation`() = runTest(dispatcher) {
+        coEvery { payments.getForOrder(30) } returns ApiResult.Success(payment(PaymentStatus.PENDING))
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        razorpayResults.success("rp_pay_old", "rp_order_old", "signature")
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { payments.verifyRazorpay(any(), any(), any(), any()) }
+        Assert.assertEquals(PaymentStatus.PENDING, vm.state.value.payment?.status)
+        Assert.assertNull(razorpayResults.result.value)
+    }
+
     @Test fun `wrong channel Order is rejected before Payment access or mutation`() = runTest(dispatcher) {
         coEvery { orders.getOrderDetails(30, OrderChannel.MARKET) } returns ApiResult.Error(
             "This order is not available in this application.",
@@ -255,11 +307,27 @@ class PaymentViewModelTest {
         coVerify(exactly = 0) { payments.process(any(), any()) }
     }
 
-    private fun viewModel() = PaymentViewModel(SavedStateHandle(mapOf("orderId" to 30L)), payments, orders, store)
+    private fun viewModel() = PaymentViewModel(
+        SavedStateHandle(mapOf("orderId" to 30L)),
+        payments,
+        orders,
+        store,
+        razorpayResults,
+    )
 
     private fun payment(status: PaymentStatus, orderStatus: String = "CREATED") = Payment(
         10, "PAY-X", BigDecimal("500.00"), PaymentMethod.SANDBOX, "INR", status,
         30, "ORD-30", orderStatus, null, null,
+    )
+
+    private fun razorpayCheckout() = RazorpayCheckout(
+        paymentId = 10,
+        paymentReference = "PAY-X",
+        keyId = "rzp_test_demo",
+        providerOrderId = "rp_order_30",
+        amountMinor = 50_000,
+        amount = BigDecimal("500.00"),
+        currency = "INR",
     )
 
     private fun order(status: String) = Order(

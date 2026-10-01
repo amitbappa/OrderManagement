@@ -133,7 +133,7 @@ class AuthInterceptorTest {
     }
 
     private fun client(storage: TokenStorage) = OkHttpClient.Builder()
-        .addInterceptor(AuthInterceptor(storage, AccountLocalStateReset { storage.clearToken() }))
+        .addInterceptor(AuthInterceptor(storage, AccountLocalStateReset { _ -> storage.clearToken() }))
         .build()
 
     private fun protectedRequest() = Request.Builder().url(server.url("/api/cart")).get().build()

@@ -13,9 +13,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.thinking.orderapplication.ui.common.ErrorContent
 
 @Composable
-fun AddressEditorRoute(onBack: () -> Unit, onSaved: () -> Unit, viewModel: AddressEditorViewModel = hiltViewModel()) {
+fun AddressEditorRoute(onBack: () -> Unit, onSaved: (Long) -> Unit, viewModel: AddressEditorViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    LaunchedEffect(state.savedAddress?.id) { if (state.savedAddress != null) onSaved() }
+    LaunchedEffect(state.savedAddress?.id) { state.savedAddress?.id?.let(onSaved) }
     AddressEditorScreen(state, onBack, viewModel::update, viewModel::setType, viewModel::setDefault, viewModel::save)
 }
 

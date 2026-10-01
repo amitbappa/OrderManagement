@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cart">Cart</string>
+    <plurals name="cart_item_count">
+        <item quantity="one">Cart, %1$d item</item>
+        <item quantity="other">Cart, %1$d items</item>
+    </plurals>
+</resources>

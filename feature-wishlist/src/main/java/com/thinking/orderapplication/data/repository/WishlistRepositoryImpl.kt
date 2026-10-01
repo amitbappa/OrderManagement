@@ -9,6 +9,8 @@ import com.thinking.orderapplication.data.remote.dto.AddWishlistProductRequestDt
 import com.thinking.orderapplication.data.remote.mapper.toDomain
 import com.thinking.orderapplication.domain.model.Wishlist
 import com.thinking.orderapplication.domain.repository.WishlistRepository
+import com.thinking.orderapplication.domain.auth.AccountScopedStateCleaner
+import com.thinking.orderapplication.domain.auth.AccountScopedStateRegistry
 import com.thinking.orderapplication.domain.common.ApiResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,16 +18,27 @@ import kotlinx.coroutines.flow.asStateFlow
 import retrofit2.Response
 import java.io.IOException
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class WishlistRepositoryImpl @Inject constructor(
     private val api: WishlistApi,
     private val gson: Gson,
-) : WishlistRepository {
+    accountStateRegistry: AccountScopedStateRegistry = AccountScopedStateRegistry(),
+) : WishlistRepository, AccountScopedStateCleaner {
     private val wishlists = OrderChannel.entries
         .filter { it != OrderChannel.UNKNOWN }
         .associateWith { MutableStateFlow<Wishlist?>(null) }
 
+    init {
+        accountStateRegistry.register(this)
+    }
+
     override fun wishlist(channel: OrderChannel): StateFlow<Wishlist?> = state(channel).asStateFlow()
+
+    override fun clearForAccountSwitch() {
+        wishlists.values.forEach { it.value = null }
+    }
 
     override suspend fun getWishlist(channel: OrderChannel): ApiResult<Wishlist> =
         execute(channel) { api.getWishlist(channel.backendValue) }

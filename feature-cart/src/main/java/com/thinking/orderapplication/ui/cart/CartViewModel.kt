@@ -27,6 +27,11 @@ class CartViewModel @Inject constructor(
     val uiState: StateFlow<CartUiState> = _uiState.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            cartRepository.cart(channel).collect { cart ->
+                if (cart != null) _uiState.update { it.copy(isLoading = false, cart = cart) }
+            }
+        }
         loadCart()
     }
 

@@ -45,6 +45,11 @@ class WishlistItemPresentationTest {
         assertFalse(unavailable.canAddToCart)
     }
 
+    @Test
+    fun `in stock presentation is compact`() {
+        assertEquals("In stock · 118", item(stock = 118).presentation().availabilityText)
+    }
+
     private fun item(
         selectedVariantId: Long? = null,
         selectedVariantName: String? = null,

@@ -21,11 +21,18 @@ fun PaymentRoute(
     onSuccess: (Long) -> Unit,
     onOrderDetails: (Long) -> Unit,
     onOrderDetailsAfterSuccess: (Long) -> Unit,
+    onCheckoutInterrupted: (String) -> Unit = {},
     sandboxPaymentAllowed: Boolean = false,
     viewModel: PaymentViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(state.orderConfirmed) { if (state.orderConfirmed) state.payment?.orderId?.let(onSuccess) }
+    LaunchedEffect(state.checkoutExitMessage) {
+        state.checkoutExitMessage?.let {
+            onCheckoutInterrupted(it)
+            viewModel.consumeCheckoutExit()
+        }
+    }
     val effectiveBack = if (state.payment?.status == PaymentStatus.SUCCESS) onBackAfterSuccess else onBack
     val effectiveOrderDetails = if (state.payment?.status == PaymentStatus.SUCCESS) onOrderDetailsAfterSuccess else onOrderDetails
     val checkout = state.razorpayCheckout

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.thinking.orderapplication.domain.repository.ProfileRepository
 import com.thinking.orderapplication.domain.common.ApiResult
 import com.thinking.orderapplication.domain.auth.AccountLocalStateReset
+import com.thinking.orderapplication.domain.auth.clearAccountState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

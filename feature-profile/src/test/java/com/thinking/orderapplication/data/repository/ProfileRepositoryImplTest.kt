@@ -3,12 +3,14 @@ package com.thinking.orderapplication.data.repository
 import com.google.gson.Gson
 import com.thinking.orderapplication.data.remote.api.ProfileApi
 import com.thinking.orderapplication.domain.common.ApiResult
+import com.thinking.orderapplication.domain.auth.AccountScopedStateRegistry
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import retrofit2.Retrofit
@@ -17,6 +19,7 @@ import retrofit2.converter.gson.GsonConverterFactory
 class ProfileRepositoryImplTest {
     private lateinit var server: MockWebServer
     private lateinit var repository: ProfileRepositoryImpl
+    private lateinit var accountStateRegistry: AccountScopedStateRegistry
 
     @Before
     fun setUp() {
@@ -28,7 +31,8 @@ class ProfileRepositoryImplTest {
             .addConverterFactory(GsonConverterFactory.create(gson))
             .build()
             .create(ProfileApi::class.java)
-        repository = ProfileRepositoryImpl(api, gson)
+        accountStateRegistry = AccountScopedStateRegistry()
+        repository = ProfileRepositoryImpl(api, gson, accountStateRegistry)
     }
 
     @After
@@ -81,6 +85,15 @@ class ProfileRepositoryImplTest {
             "{\"name\":\"Amit\",\"email\":\"a@b.com\",\"phone\":\"9999999999\"}",
             update.body.readUtf8(),
         )
+    }
+
+    @Test fun `account switch clears cached profile`() = runTest {
+        server.enqueue(json(PROFILE_JSON))
+        repository.getProfile()
+
+        accountStateRegistry.clearForAccountSwitch()
+
+        assertNull(repository.profile.value)
     }
 
     @Test

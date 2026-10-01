@@ -36,6 +36,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import com.thinking.orderapplication.ui.common.CatalogImage
+import com.thinking.orderapplication.ui.common.CartTopBarAction
 import com.thinking.orderapplication.ui.common.ErrorContent
 
 @Composable
@@ -46,10 +47,23 @@ fun StoreListRoute(
     onCartClick: () -> Unit,
     onProfileClick: () -> Unit,
     onLogout: () -> Unit,
+    cartItemCount: Int = 0,
+    showLegacyAccountActions: Boolean = true,
     viewModel: StoreListViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    StoreListScreen(state, imageBaseUrl, onStoreClick, viewModel::loadStores, onLegacyProducts, onCartClick, onProfileClick, onLogout)
+    StoreListScreen(
+        state,
+        imageBaseUrl,
+        onStoreClick,
+        viewModel::loadStores,
+        onLegacyProducts,
+        onCartClick,
+        onProfileClick,
+        onLogout,
+        cartItemCount,
+        showLegacyAccountActions,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -63,14 +77,18 @@ fun StoreListScreen(
     onCartClick: () -> Unit,
     onProfileClick: () -> Unit,
     onLogout: () -> Unit,
+    cartItemCount: Int = 0,
+    showLegacyAccountActions: Boolean = true,
 ) {
     Scaffold(topBar = {
         TopAppBar(
             title = { Text("Stores") },
             actions = {
-                TextButton(onClick = onCartClick) { Text("Cart") }
-                TextButton(onClick = onProfileClick) { Text("Profile") }
-                TextButton(onClick = onLogout) { Text("Logout") }
+                CartTopBarAction(cartItemCount, onCartClick)
+                if (showLegacyAccountActions) {
+                    TextButton(onClick = onProfileClick) { Text("Profile") }
+                    TextButton(onClick = onLogout) { Text("Logout") }
+                }
             },
         )
     }) { padding ->

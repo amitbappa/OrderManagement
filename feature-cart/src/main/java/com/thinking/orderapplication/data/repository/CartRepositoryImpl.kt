@@ -10,16 +10,42 @@ import com.thinking.orderapplication.data.remote.mapper.toDomain
 import com.thinking.orderapplication.domain.model.Cart
 import com.thinking.orderapplication.domain.repository.CartRepository
 import com.thinking.orderapplication.domain.common.ApiResult
+import com.thinking.orderapplication.domain.auth.AccountScopedStateCleaner
+import com.thinking.orderapplication.domain.auth.AccountScopedStateRegistry
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import retrofit2.Response
 import java.io.IOException
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class CartRepositoryImpl @Inject constructor(
     private val cartApi: CartApi,
     private val gson: Gson,
-) : CartRepository {
+    accountStateRegistry: AccountScopedStateRegistry = AccountScopedStateRegistry(),
+) : CartRepository, AccountScopedStateCleaner {
+    private val carts = OrderChannel.entries
+        .filter { it != OrderChannel.UNKNOWN }
+        .associateWith { MutableStateFlow<Cart?>(null) }
+    private val mutableTotalItemCount = MutableStateFlow(0)
+    override val totalItemCount: StateFlow<Int> = mutableTotalItemCount.asStateFlow()
+
+    init {
+        accountStateRegistry.register(this)
+    }
+
+    override fun cart(channel: OrderChannel): StateFlow<Cart?> = state(channel).asStateFlow()
+
+    override fun clearForAccountSwitch() {
+        carts.values.forEach { it.value = null }
+        mutableTotalItemCount.value = 0
+    }
+
     override suspend fun getCart(channel: OrderChannel): ApiResult<Cart> =
         execute { cartApi.getCart(channel.backendValue) }
+            .also { updateCached(channel, it) }
 
     override suspend fun addToCart(channel: OrderChannel, productId: Long, quantity: Int, variantId: Long?): ApiResult<Cart> =
         execute {
@@ -32,17 +58,17 @@ class CartRepositoryImpl @Inject constructor(
                     selectedOptionIds = if (variantId == null) null else emptyList(),
                 ),
             )
-        }
+        }.also { updateCached(channel, it) }
 
     override suspend fun updateQuantity(channel: OrderChannel, cartItemId: Long, quantity: Int): ApiResult<Cart> =
         execute {
             cartApi.updateQuantity(cartItemId, quantity, channel.backendValue)
-        }
+        }.also { updateCached(channel, it) }
 
     override suspend fun removeItem(channel: OrderChannel, cartItemId: Long): ApiResult<Cart> =
         execute {
             cartApi.removeItem(cartItemId, channel.backendValue)
-        }
+        }.also { updateCached(channel, it) }
 
     override suspend fun clearCart(channel: OrderChannel): ApiResult<Cart> = try {
         val response = cartApi.clearCart(channel.backendValue)
@@ -59,6 +85,18 @@ class CartRepositoryImpl @Inject constructor(
     } catch (_: Exception) {
         ApiResult.Error("Something went wrong. Please try again.")
     }
+
+    private fun updateCached(channel: OrderChannel, result: ApiResult<Cart>) {
+        if (result is ApiResult.Success) {
+            state(channel).value = result.data
+            mutableTotalItemCount.value = carts.values.sumOf { flow ->
+                flow.value?.items.orEmpty().sumOf { item -> item.quantity }
+            }
+        }
+    }
+
+    private fun state(channel: OrderChannel): MutableStateFlow<Cart?> =
+        requireNotNull(carts[channel]) { "A concrete FOOD or MARKET channel is required" }
 
     private suspend fun execute(
         request: suspend () -> Response<CartResponseDto>,

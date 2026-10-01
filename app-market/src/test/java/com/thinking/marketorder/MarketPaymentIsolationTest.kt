@@ -6,7 +6,9 @@ import com.thinking.orderapplication.di.AppConfigurationModule
 import com.thinking.orderapplication.domain.repository.OrderRepository
 import com.thinking.orderapplication.domain.repository.PaymentRepository
 import com.thinking.orderapplication.domain.common.ApiResult
+import com.thinking.orderapplication.domain.auth.AccountScopedStateRegistry
 import com.thinking.orderapplication.ui.payment.PaymentViewModel
+import com.thinking.orderapplication.ui.payment.RazorpayResultRouter
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -37,7 +39,14 @@ class MarketPaymentIsolationTest {
         val payments = mockk<PaymentRepository>(relaxed = true)
         val store = mockk<PaymentSessionStore>(relaxed = true)
 
-        val vm = PaymentViewModel(SavedStateHandle(mapOf("orderId" to 30L)), payments, orders, store, resolver)
+        val vm = PaymentViewModel(
+            SavedStateHandle(mapOf("orderId" to 30L)),
+            payments,
+            orders,
+            store,
+            RazorpayResultRouter(AccountScopedStateRegistry()),
+            resolver,
+        )
         advanceUntilIdle()
 
         assertNull(vm.state.value.payment)

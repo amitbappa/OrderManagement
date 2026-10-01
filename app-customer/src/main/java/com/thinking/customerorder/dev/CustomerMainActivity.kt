@@ -16,6 +16,7 @@ import com.razorpay.PaymentResultWithDataListener
 import com.razorpay.PaymentData
 import org.json.JSONObject
 import com.thinking.orderapplication.ui.payment.RazorpayCheckoutHost
+import com.thinking.orderapplication.ui.payment.RazorpayResultRouter
 import androidx.lifecycle.lifecycleScope
 import com.google.firebase.messaging.FirebaseMessaging
 import com.thinking.customerorder.dev.notifications.NotificationDeepLinkParser
@@ -31,30 +32,25 @@ class CustomerMainActivity : ComponentActivity(), RazorpayCheckoutHost, PaymentR
     @Inject lateinit var notificationRouter: CustomerNotificationRouter
     @Inject lateinit var notificationTokenRegistrar: NotificationTokenRegistrar
     @Inject lateinit var tokenStorage: TokenStorage
-    private var success: ((String, String, String) -> Unit)? = null
-    private var failure: ((Int, String) -> Unit)? = null
+    @Inject lateinit var razorpayResults: RazorpayResultRouter
     override fun launchRazorpay(options: JSONObject, onSuccess: (String, String, String) -> Unit, onFailure: (Int, String) -> Unit) {
-        success = onSuccess
-        failure = onFailure
         val keyId = options.optString("key")
         if (keyId.isBlank()) {
-            onFailure(-1, "Razorpay checkout configuration is unavailable.")
-            success = null
-            failure = null
+            razorpayResults.failure(-1, "Razorpay checkout configuration is unavailable.")
             return
         }
         Checkout().apply { setKeyID(keyId); open(this@CustomerMainActivity, options) }
     }
-    override fun onPaymentSuccess(paymentId: String, data: PaymentData) { success?.invoke(paymentId, data.orderId.orEmpty(), data.signature.orEmpty()); success = null; failure = null }
+    override fun onPaymentSuccess(paymentId: String, data: PaymentData) {
+        razorpayResults.success(paymentId, data.orderId.orEmpty(), data.signature.orEmpty())
+    }
     override fun onPaymentError(code: Int, response: String, data: PaymentData) {
         val message = if (code == Checkout.PAYMENT_CANCELED) {
             "Checkout cancelled. Refresh payment status before retrying."
         } else {
             "Razorpay checkout failed. Refresh payment status before retrying."
         }
-        failure?.invoke(code, message)
-        success = null
-        failure = null
+        razorpayResults.failure(code, message, data.orderId)
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -94,8 +90,8 @@ class CustomerMainActivity : ComponentActivity(), RazorpayCheckoutHost, PaymentR
     }
 
     private fun routeNotification(uri: String?) {
-        NotificationDeepLinkParser.parse(uri)?.let { (channel, orderId) ->
-            notificationRouter.open(channel, orderId)
+        NotificationDeepLinkParser.parse(uri)?.let { target ->
+            lifecycleScope.launch { notificationRouter.open(target) }
         }
     }
 }

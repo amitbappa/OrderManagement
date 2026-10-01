@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.thinking.orderapplication.ui.common.ErrorContent
+import com.thinking.orderapplication.ui.common.CartTopBarAction
 
 @Composable
 fun ProductListRoute(
@@ -34,6 +35,8 @@ fun ProductListRoute(
     onWishlistClick: () -> Unit,
     onProfileClick: () -> Unit,
     onLogout: () -> Unit,
+    cartItemCount: Int = 0,
+    showLegacyAccountActions: Boolean = true,
     viewModel: ProductListViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -47,6 +50,8 @@ fun ProductListRoute(
         onOrdersClick = onOrdersClick,
         onWishlistClick = onWishlistClick,
         onProfileClick = onProfileClick,
+        cartItemCount = cartItemCount,
+        showLegacyAccountActions = showLegacyAccountActions,
     )
 }
 
@@ -62,6 +67,8 @@ fun ProductListScreen(
     onOrdersClick: () -> Unit,
     onWishlistClick: () -> Unit,
     onProfileClick: () -> Unit,
+    cartItemCount: Int = 0,
+    showLegacyAccountActions: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -70,18 +77,12 @@ fun ProductListScreen(
             TopAppBar(
                 title = { Text("Products") },
                 actions = {
-                    TextButton(onClick = onProfileClick) { Text("Profile") }
-                    TextButton(onClick = onWishlistClick) {
-                        Text("Wishlist")
-                    }
-                    TextButton(onClick = onOrdersClick) {
-                        Text("Orders")
-                    }
-                    TextButton(onClick = onCartClick) {
-                        Text("Cart")
-                    }
-                    TextButton(onClick = onLogout) {
-                        Text("Logout")
+                    CartTopBarAction(cartItemCount, onCartClick)
+                    if (showLegacyAccountActions) {
+                        TextButton(onClick = onProfileClick) { Text("Profile") }
+                        TextButton(onClick = onWishlistClick) { Text("Wishlist") }
+                        TextButton(onClick = onOrdersClick) { Text("Orders") }
+                        TextButton(onClick = onLogout) { Text("Logout") }
                     }
                 },
             )

@@ -9,6 +9,8 @@ import com.thinking.orderapplication.data.remote.dto.DeleteAccountRequestDto
 import com.thinking.orderapplication.data.remote.mapper.toDomain
 import com.thinking.orderapplication.domain.model.UserProfile
 import com.thinking.orderapplication.domain.repository.ProfileRepository
+import com.thinking.orderapplication.domain.auth.AccountScopedStateCleaner
+import com.thinking.orderapplication.domain.auth.AccountScopedStateRegistry
 import com.thinking.orderapplication.domain.common.ApiResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,13 +18,24 @@ import kotlinx.coroutines.flow.asStateFlow
 import retrofit2.Response
 import java.io.IOException
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class ProfileRepositoryImpl @Inject constructor(
     private val api: ProfileApi,
     private val gson: Gson,
-) : ProfileRepository {
+    accountStateRegistry: AccountScopedStateRegistry = AccountScopedStateRegistry(),
+) : ProfileRepository, AccountScopedStateCleaner {
     private val _profile = MutableStateFlow<UserProfile?>(null)
     override val profile: StateFlow<UserProfile?> = _profile.asStateFlow()
+
+    init {
+        accountStateRegistry.register(this)
+    }
+
+    override fun clearForAccountSwitch() {
+        _profile.value = null
+    }
 
     override suspend fun getProfile(): ApiResult<UserProfile> = execute(api::getProfile)
 

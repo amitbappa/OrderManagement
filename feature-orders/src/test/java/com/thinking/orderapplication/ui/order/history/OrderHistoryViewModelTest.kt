@@ -73,6 +73,23 @@ class OrderHistoryViewModelTest {
     }
 
     @Test
+    fun `multiple active orders remain together in the Orders list`() = runTest {
+        val active = listOf(
+            summary(id = 7, number = "ORD-123"),
+            summary(id = 8, number = "ORD-456"),
+        )
+        coEvery { repository.getMyOrders(null, 0, 20) } returns ApiResult.Success(page(orders = active))
+
+        val viewModel = OrderHistoryViewModel(
+            repository,
+            SavedStateHandle(mapOf(OrderHistoryViewModel.UNIFIED_ARGUMENT to true)),
+        )
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(listOf(7L, 8L), viewModel.uiState.value.orders.map { it.id })
+    }
+
+    @Test
     fun `empty backend page becomes empty history state`() = runTest {
         coEvery { repository.getMyOrders(com.thinking.orderapplication.config.OrderChannel.MARKET, 0, 20) } returns
             ApiResult.Success(page(orders = emptyList(), isLast = true))

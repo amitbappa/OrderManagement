@@ -4,6 +4,7 @@ import com.google.gson.Gson
 import com.thinking.orderapplication.data.local.TokenManager
 import com.thinking.orderapplication.data.local.NotificationDeviceStorage
 import com.thinking.orderapplication.domain.notification.NotificationRepository
+import com.thinking.orderapplication.domain.auth.AccountLocalStateReset
 import com.thinking.orderapplication.data.remote.api.AuthApi
 import com.thinking.orderapplication.data.remote.dto.AuthenticationResponseDto
 import com.thinking.orderapplication.data.remote.dto.UserProfileResponseDto
@@ -27,6 +28,7 @@ class AuthRepositoryImplTest {
     private lateinit var repository: AuthRepositoryImpl
     private lateinit var notifications: NotificationRepository
     private lateinit var notificationDevices: NotificationDeviceStorage
+    private lateinit var accountReset: AccountLocalStateReset
 
     @Before
     fun setUp() {
@@ -34,7 +36,8 @@ class AuthRepositoryImplTest {
         tokenManager = mockk(relaxed = true)
         notifications = mockk(relaxed = true)
         notificationDevices = mockk(relaxed = true)
-        repository = AuthRepositoryImpl(authApi, tokenManager, Gson(), notifications, notificationDevices)
+        accountReset = mockk(relaxed = true)
+        repository = AuthRepositoryImpl(authApi, tokenManager, Gson(), notifications, notificationDevices, accountReset)
     }
 
     @Test
@@ -114,7 +117,7 @@ class AuthRepositoryImplTest {
         coVerify(exactly = 1) { notifications.deactivateDevice("device-id") }
         coVerify(exactly = 1) { notificationDevices.allowReassignment() }
         coVerify(exactly = 0) { notificationDevices.clearDeviceId() }
-        coVerify(exactly = 1) { tokenManager.clearToken() }
+        coVerify(exactly = 1) { accountReset.clearAccountState(true) }
     }
 
     @Test
@@ -127,7 +130,7 @@ class AuthRepositoryImplTest {
         coVerify(exactly = 1) { notifications.deactivateDevice("device-id") }
         coVerify(exactly = 1) { notificationDevices.allowReassignment() }
         coVerify(exactly = 0) { notificationDevices.clearDeviceId() }
-        coVerify(exactly = 1) { tokenManager.clearToken() }
+        coVerify(exactly = 1) { accountReset.clearAccountState(true) }
     }
 
     @Test
@@ -138,6 +141,6 @@ class AuthRepositoryImplTest {
 
         coVerify(exactly = 1) { notificationDevices.allowReassignment() }
         coVerify(exactly = 0) { notifications.deactivateDevice(any()) }
-        coVerify(exactly = 1) { tokenManager.clearToken() }
+        coVerify(exactly = 1) { accountReset.clearAccountState(true) }
     }
 }

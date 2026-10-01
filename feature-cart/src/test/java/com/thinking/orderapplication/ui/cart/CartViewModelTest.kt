@@ -7,15 +7,18 @@ import com.thinking.orderapplication.domain.repository.CartRepository
 import com.thinking.orderapplication.domain.common.ApiResult
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import java.math.BigDecimal
@@ -26,6 +29,11 @@ class CartViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val repository: CartRepository = mockk()
+
+    @Before
+    fun setUp() {
+        every { repository.cart(any()) } returns MutableStateFlow(null)
+    }
 
     @Test
     fun `initial state is loading`() = runTest {

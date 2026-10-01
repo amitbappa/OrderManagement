@@ -15,12 +15,14 @@ import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.math.BigDecimal
 import com.thinking.orderapplication.config.OrderChannel
+import com.thinking.orderapplication.domain.auth.AccountScopedStateRegistry
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 
 class CartRepositoryImplTest {
     private lateinit var server: MockWebServer
     private lateinit var repository: CartRepositoryImpl
+    private lateinit var accountStateRegistry: AccountScopedStateRegistry
 
     @Before
     fun setUp() {
@@ -32,7 +34,8 @@ class CartRepositoryImplTest {
             .addConverterFactory(GsonConverterFactory.create(gson))
             .build()
             .create(CartApi::class.java)
-        repository = CartRepositoryImpl(api, gson)
+        accountStateRegistry = AccountScopedStateRegistry()
+        repository = CartRepositoryImpl(api, gson, accountStateRegistry)
     }
 
     @After
@@ -53,6 +56,19 @@ class CartRepositoryImplTest {
         val result = repository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Success
         assertTrue(result.data.items.isEmpty())
         assertEquals(BigDecimal.ZERO, result.data.totalAmount)
+    }
+
+    @Test
+    fun `shared cart badge reflects repository state and clears on account switch`() = kotlinx.coroutines.test.runTest {
+        server.enqueue(jsonResponse(CART_JSON))
+
+        repository.getCart(OrderChannel.MARKET)
+
+        assertEquals(2, repository.totalItemCount.value)
+        assertEquals(2, repository.cart(OrderChannel.MARKET).value?.items?.sumOf { it.quantity })
+        accountStateRegistry.clearForAccountSwitch()
+        assertEquals(0, repository.totalItemCount.value)
+        assertEquals(null, repository.cart(OrderChannel.MARKET).value)
     }
 
     @Test

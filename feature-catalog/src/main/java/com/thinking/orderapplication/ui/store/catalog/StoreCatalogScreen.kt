@@ -28,6 +28,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.thinking.orderapplication.domain.model.Category
 import com.thinking.orderapplication.domain.model.StoreAvailability
 import com.thinking.orderapplication.ui.common.ErrorContent
+import com.thinking.orderapplication.ui.common.CartTopBarAction
 import com.thinking.orderapplication.ui.product.list.ProductCard
 
 @Composable
@@ -36,6 +37,7 @@ fun StoreCatalogRoute(
     onBack: () -> Unit,
     onProductClick: (Long) -> Unit,
     onCartClick: () -> Unit,
+    cartItemCount: Int = 0,
     viewModel: StoreCatalogViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -45,6 +47,7 @@ fun StoreCatalogRoute(
         onBack = onBack,
         onProductClick = onProductClick,
         onCartClick = onCartClick,
+        cartItemCount = cartItemCount,
         onCategorySelected = viewModel::selectCategory,
         onRetry = viewModel::loadCatalog,
         onLoadMore = viewModel::loadMore,
@@ -59,6 +62,7 @@ fun StoreCatalogScreen(
     onBack: () -> Unit,
     onProductClick: (Long) -> Unit,
     onCartClick: () -> Unit,
+    cartItemCount: Int = 0,
     onCategorySelected: (Long?) -> Unit,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
@@ -67,7 +71,7 @@ fun StoreCatalogScreen(
         TopAppBar(
             title = { Text(state.store?.name ?: "Store catalog") },
             navigationIcon = { TextButton(onClick = onBack) { Text("Stores") } },
-            actions = { TextButton(onClick = onCartClick) { Text("Cart") } },
+            actions = { CartTopBarAction(cartItemCount, onCartClick) },
         )
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
