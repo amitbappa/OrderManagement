@@ -34,4 +34,6 @@ fun AddressResponseDto.toDomain(): Address = Address(
     isDefault = defaultAddress,
     createdAt = createdAt,
     updatedAt = updatedAt,
+    latitude = latitude,
+    longitude = longitude,
 )

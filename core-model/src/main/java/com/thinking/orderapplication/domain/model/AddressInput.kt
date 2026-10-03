@@ -11,4 +11,6 @@ data class AddressInput(
     val country: String,
     val type: String,
     val defaultAddress: Boolean,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 )

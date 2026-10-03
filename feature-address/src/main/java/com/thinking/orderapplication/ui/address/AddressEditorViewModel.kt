@@ -35,7 +35,11 @@ class AddressEditorViewModel @Inject constructor(
         }
     }
 
-    private fun populate(a: Address) = _uiState.update { it.copy(isLoading = false, addressId = a.id, fullName = a.fullName, phone = a.phone, addressLine1 = a.addressLine1, addressLine2 = a.addressLine2.orEmpty(), city = a.city, state = a.state, postalCode = a.postalCode, country = a.country, type = a.type, defaultAddress = a.isDefault) }
+    private fun populate(a: Address) = _uiState.update { it.copy(isLoading = false, addressId = a.id, fullName = a.fullName, phone = a.phone, addressLine1 = a.addressLine1, addressLine2 = a.addressLine2.orEmpty(), city = a.city, state = a.state, postalCode = a.postalCode, country = a.country, type = a.type, defaultAddress = a.isDefault, latitude = a.latitude, longitude = a.longitude) }
+    fun setLocation(latitude: Double, longitude: Double) = _uiState.update {
+        it.copy(latitude = latitude, longitude = longitude, locationMessage = null)
+    }
+    fun locationUnavailable(message: String) = _uiState.update { it.copy(locationMessage = message) }
     fun update(field: String, value: String) = _uiState.update { s -> when (field) {
         "fullName" -> s.copy(fullName = value); "phone" -> s.copy(phone = value); "line1" -> s.copy(addressLine1 = value); "line2" -> s.copy(addressLine2 = value); "city" -> s.copy(city = value); "state" -> s.copy(state = value); "postal" -> s.copy(postalCode = value); "country" -> s.copy(country = value); else -> s
     }.copy(validationError = null) }
@@ -47,7 +51,7 @@ class AddressEditorViewModel @Inject constructor(
         if (s.isSaving) return
         val error = validate(s)
         if (error != null) { _uiState.update { it.copy(validationError = error) }; return }
-        val request = AddressInput(s.fullName, s.phone, s.addressLine1, s.addressLine2.takeIf(String::isNotBlank), s.city, s.state, s.postalCode, s.country, s.type, s.defaultAddress)
+        val request = AddressInput(s.fullName, s.phone, s.addressLine1, s.addressLine2.takeIf(String::isNotBlank), s.city, s.state, s.postalCode, s.country, s.type, s.defaultAddress, s.latitude, s.longitude)
         _uiState.update { it.copy(isSaving = true, errorMessage = null) }
         viewModelScope.launch {
             val result = s.addressId?.let { repository.updateAddress(it, request) } ?: repository.createAddress(request)
