@@ -132,5 +132,7 @@ class AddressRepositoryImpl @Inject constructor(
         country = country,
         type = type,
         defaultAddress = defaultAddress,
+        latitude = latitude,
+        longitude = longitude,
     )
 }

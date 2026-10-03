@@ -33,6 +33,16 @@ class ProfileAddressApiTest {
         server.enqueue(MockResponse().setResponseCode(204)); addressApi.deleteAddress(3); r = server.takeRequest(); assertEquals("DELETE", r.method); assertEquals("/api/addresses/3", r.path)
     }
 
+    @Test fun `address coordinates round trip through API contract`() = runTest {
+        server.enqueue(json(ADDRESS_JSON.replace("\"createdAt\"", "\"latitude\":12.9715987,\"longitude\":77.594566,\"createdAt\"")).setResponseCode(201))
+        val response = addressApi.createAddress(request().copy(latitude = 12.9715987, longitude = 77.594566))
+        val requestBody = server.takeRequest().body.readUtf8()
+        org.junit.Assert.assertTrue(requestBody.contains("\"latitude\":12.9715987"))
+        org.junit.Assert.assertTrue(requestBody.contains("\"longitude\":77.594566"))
+        assertEquals(12.9715987, response.body()?.latitude)
+        assertEquals(77.594566, response.body()?.longitude)
+    }
+
     private fun request() = AddressRequestDto("Amit", "9999999999", "Street", null, "Pune", "MH", "411001", "India", "HOME", true)
     private fun json(body: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(body)
 

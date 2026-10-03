@@ -14,4 +14,6 @@ data class Address(
     val isDefault: Boolean,
     val createdAt: String?,
     val updatedAt: String?,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 )

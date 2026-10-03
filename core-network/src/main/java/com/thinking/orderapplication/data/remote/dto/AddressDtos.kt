@@ -13,6 +13,8 @@ data class AddressRequestDto(
     val country: String,
     val type: String,
     val defaultAddress: Boolean,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 )
 
 data class AddressResponseDto(
@@ -29,6 +31,8 @@ data class AddressResponseDto(
     val defaultAddress: Boolean,
     val createdAt: String?,
     val updatedAt: String?,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 )
 
 data class CheckoutRequestDto(

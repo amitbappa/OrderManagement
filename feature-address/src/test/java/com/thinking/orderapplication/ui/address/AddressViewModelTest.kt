@@ -38,6 +38,31 @@ class AddressViewModelTest {
         fill(vm); coEvery { repository.createAddress(any()) } returns ApiResult.Success(address()); vm.save(); rule.testDispatcher.scheduler.advanceUntilIdle(); assertEquals(address(), vm.uiState.value.savedAddress)
     }
 
+    @Test fun `captured location is saved with editable address text`() = runTest {
+        val vm = AddressEditorViewModel(SavedStateHandle(mapOf("addressId" to -1L)), repository)
+        fill(vm)
+        vm.setLocation(12.9715987, 77.594566)
+        vm.update("line1", "Updated Street")
+        val captured = slot<com.thinking.orderapplication.domain.model.AddressInput>()
+        coEvery { repository.createAddress(capture(captured)) } returns ApiResult.Success(address())
+        vm.save()
+        rule.testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(12.9715987, captured.captured.latitude)
+        assertEquals(77.594566, captured.captured.longitude)
+        assertEquals("Updated Street", captured.captured.addressLine1)
+    }
+
+    @Test fun `location denial keeps address form usable`() = runTest {
+        val vm = AddressEditorViewModel(SavedStateHandle(mapOf("addressId" to -1L)), repository)
+        vm.locationUnavailable("Precise location permission was denied")
+        fill(vm)
+        coEvery { repository.createAddress(any()) } returns ApiResult.Success(address())
+        vm.save()
+        rule.testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(null, vm.uiState.value.latitude)
+        assertEquals(address(), vm.uiState.value.savedAddress)
+    }
+
     @Test fun `editor loads owned address updates and reports ownership not found`() = runTest {
         coEvery { repository.getAddress(3) } returns ApiResult.Success(address()); coEvery { repository.updateAddress(3, any()) } returns ApiResult.Success(address().copy(city = "Mumbai"))
         val vm = AddressEditorViewModel(SavedStateHandle(mapOf("addressId" to 3L)), repository); rule.testDispatcher.scheduler.advanceUntilIdle(); assertEquals("Amit", vm.uiState.value.fullName); vm.update("city", "Mumbai"); vm.save(); rule.testDispatcher.scheduler.advanceUntilIdle(); assertEquals("Mumbai", vm.uiState.value.savedAddress?.city)
