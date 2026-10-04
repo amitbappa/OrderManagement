@@ -68,6 +68,9 @@ fun OrderDetailsResponseDto.toDomain(): Order = Order(
     RiderDeliveryStatus.fromBackendValue(deliveryStatus),
     originalSubtotal, appliedPromotion?.toDomain(),
     taxName ?: "Tax", taxRate ?: BigDecimal.ZERO, receiptNumber,
+    deliveryPin = deliveryPin?.takeIf {
+        it.matches(Regex("\\d{6}")) && RiderDeliveryStatus.fromBackendValue(deliveryStatus).isPinHandoffActive
+    },
 )
 
 fun OrderSummaryResponseDto.toDomain(): OrderSummary = OrderSummary(

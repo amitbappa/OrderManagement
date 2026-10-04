@@ -168,6 +168,15 @@ private fun OrderContent(
                 Text(step, modifier = Modifier.padding(top = 8.dp))
             }
         }
+        deliveryPinForDisplay(order)?.let { pin ->
+            HorizontalDivider(Modifier.padding(vertical = 20.dp))
+            Text("Delivery PIN", style = MaterialTheme.typography.titleLarge)
+            Text(pin, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(top = 8.dp))
+            Text(
+                "Share this PIN only with your Rider when the order reaches you.",
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
         formatOrderDate(order.createdAt)?.let {
             Text("Created: $it", modifier = Modifier.padding(top = 6.dp))
         }
@@ -250,6 +259,10 @@ private fun OrderContent(
             }
         }
     }
+}
+
+internal fun deliveryPinForDisplay(order: Order): String? = order.deliveryPin?.takeIf {
+    it.matches(Regex("\\d{6}")) && order.deliveryStatus.isPinHandoffActive
 }
 
 @Composable
