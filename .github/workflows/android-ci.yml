@@ -53,7 +53,7 @@ jobs:
           path: |
             **/build/test-results/
             **/build/reports/tests/
-          retention-days: 14
+          retention-days: 1
           if-no-files-found: warn
 
   android-full:
@@ -98,7 +98,7 @@ jobs:
             **/build/test-results/
             **/build/reports/tests/
             **/build/reports/lint-results*
-          retention-days: 14
+          retention-days: 1
           if-no-files-found: warn
       - name: Upload unsigned Android validation artifacts
         uses: actions/upload-artifact@v4
@@ -114,5 +114,5 @@ jobs:
             build/ci-artifacts/foodnest-r8-mapping.txt
             build/ci-artifacts/android-artifacts.sha256
             build/ci-artifacts/android-manifest.txt
-          retention-days: 14
+          retention-days: 1
           if-no-files-found: error
