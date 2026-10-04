@@ -81,7 +81,7 @@ jobs:
             backend/target/order-backend-*.jar
             !backend/target/*.jar.original
             backend/target/ci-artifacts/backend-manifest.txt
-          retention-days: 30
+          retention-days: 1
           if-no-files-found: error
 
   android-candidate:
@@ -138,7 +138,7 @@ jobs:
             build/ci-artifacts/foodnest-r8-mapping.txt
             build/ci-artifacts/android-artifacts.sha256
             build/ci-artifacts/android-manifest.txt
-          retention-days: 30
+          retention-days: 1
           if-no-files-found: error
 
   release-candidate:
@@ -177,5 +177,5 @@ jobs:
           path: |
             candidate/release-candidate-manifest.txt
             candidate/release-candidate-manifest.txt.sha256
-          retention-days: 30
+          retention-days: 1
           if-no-files-found: error
