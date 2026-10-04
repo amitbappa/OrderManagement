@@ -21,12 +21,16 @@ class AddressEditorViewModel @Inject constructor(
     private val repository: AddressRepository,
 ) : ViewModel() {
     private val requestedId: Long = savedStateHandle[ADDRESS_ID_KEY] ?: NEW_ADDRESS_ID
-    private val _uiState = MutableStateFlow(AddressEditorUiState(isLoading = requestedId != NEW_ADDRESS_ID))
+    private val _uiState = MutableStateFlow(AddressEditorUiState(
+        isLoading = requestedId != NEW_ADDRESS_ID,
+        addressId = requestedId.takeIf { it != NEW_ADDRESS_ID },
+    ))
     val uiState: StateFlow<AddressEditorUiState> = _uiState.asStateFlow()
 
     init { if (requestedId != NEW_ADDRESS_ID) loadAddress() }
 
     fun loadAddress() {
+        _uiState.value = AddressEditorUiState(isLoading = true, addressId = requestedId)
         viewModelScope.launch {
             when (val result = repository.getAddress(requestedId)) {
                 is ApiResult.Success -> populate(result.data)
@@ -35,11 +39,35 @@ class AddressEditorViewModel @Inject constructor(
         }
     }
 
-    private fun populate(a: Address) = _uiState.update { it.copy(isLoading = false, addressId = a.id, fullName = a.fullName, phone = a.phone, addressLine1 = a.addressLine1, addressLine2 = a.addressLine2.orEmpty(), city = a.city, state = a.state, postalCode = a.postalCode, country = a.country, type = a.type, defaultAddress = a.isDefault, latitude = a.latitude, longitude = a.longitude) }
-    fun setLocation(latitude: Double, longitude: Double) = _uiState.update {
-        it.copy(latitude = latitude, longitude = longitude, locationMessage = null)
+    private fun populate(a: Address) = _uiState.update {
+        it.copy(
+            isLoading = false,
+            addressId = a.id,
+            fullName = a.fullName,
+            phone = a.phone,
+            addressLine1 = a.addressLine1,
+            addressLine2 = a.addressLine2.orEmpty(),
+            city = a.city,
+            state = a.state,
+            postalCode = a.postalCode,
+            country = a.country,
+            type = a.type,
+            defaultAddress = a.isDefault,
+            latitude = a.latitude,
+            longitude = a.longitude,
+            coordinatesPersisted = a.latitude != null && a.longitude != null,
+            coordinateSaveUnconfirmed = false,
+            savedAddress = null,
+        )
     }
-    fun locationUnavailable(message: String) = _uiState.update { it.copy(locationMessage = message) }
+    fun beginLocationCapture() = _uiState.update {
+        it.copy(isLocating = true, locationMessage = "Getting a current GPS fix…")
+    }
+    fun setLocation(latitude: Double, longitude: Double) = _uiState.update {
+        it.copy(latitude = latitude, longitude = longitude, coordinatesPersisted = false,
+            coordinateSaveUnconfirmed = false, locationMessage = null, isLocating = false)
+    }
+    fun locationUnavailable(message: String) = _uiState.update { it.copy(locationMessage = message, isLocating = false) }
     fun update(field: String, value: String) = _uiState.update { s -> when (field) {
         "fullName" -> s.copy(fullName = value); "phone" -> s.copy(phone = value); "line1" -> s.copy(addressLine1 = value); "line2" -> s.copy(addressLine2 = value); "city" -> s.copy(city = value); "state" -> s.copy(state = value); "postal" -> s.copy(postalCode = value); "country" -> s.copy(country = value); else -> s
     }.copy(validationError = null) }
@@ -48,15 +76,51 @@ class AddressEditorViewModel @Inject constructor(
 
     fun save() {
         val s = _uiState.value
-        if (s.isSaving) return
+        if (s.isSaving || s.isLocating) return
         val error = validate(s)
         if (error != null) { _uiState.update { it.copy(validationError = error) }; return }
+        if ((s.latitude == null) != (s.longitude == null)) {
+            _uiState.update { it.copy(validationError = "Precise location needs both coordinates.") }
+            return
+        }
         val request = AddressInput(s.fullName, s.phone, s.addressLine1, s.addressLine2.takeIf(String::isNotBlank), s.city, s.state, s.postalCode, s.country, s.type, s.defaultAddress, s.latitude, s.longitude)
-        _uiState.update { it.copy(isSaving = true, errorMessage = null) }
+        _uiState.update { it.copy(isSaving = true, errorMessage = null, savedAddress = null,
+            coordinateSaveUnconfirmed = false) }
         viewModelScope.launch {
             val result = s.addressId?.let { repository.updateAddress(it, request) } ?: repository.createAddress(request)
             when (result) {
-                is ApiResult.Success -> _uiState.update { it.copy(isSaving = false, savedAddress = result.data) }
+                is ApiResult.Success -> {
+                    val mutation = result.data
+                    val expectedPair = s.latitude != null && s.longitude != null
+                    val mutationHasPair = mutation.latitude != null && mutation.longitude != null
+                    val readBack = repository.getAddress(mutation.id)
+                    when (readBack) {
+                        is ApiResult.Success -> {
+                            val persisted = readBack.data
+                            val readBackHasPair = persisted.latitude != null && persisted.longitude != null
+                            val pairMatchesRequest = !expectedPair || (
+                                mutationHasPair && readBackHasPair &&
+                                    persisted.latitude == s.latitude && persisted.longitude == s.longitude
+                                )
+                            if (!pairMatchesRequest) {
+                                _uiState.update {
+                                    it.copy(isSaving = false, coordinatesPersisted = false,
+                                        coordinateSaveUnconfirmed = true,
+                                        errorMessage = "The address saved, but its precise location could not be confirmed. Please try again.")
+                                }
+                            } else {
+                                _uiState.update { it.copy(isSaving = false, errorMessage = null) }
+                                populate(persisted)
+                                _uiState.update { it.copy(savedAddress = persisted) }
+                            }
+                        }
+                        is ApiResult.Error -> _uiState.update {
+                            it.copy(isSaving = false, coordinatesPersisted = false,
+                                coordinateSaveUnconfirmed = expectedPair,
+                                errorMessage = "The address saved, but could not be reloaded to confirm it. ${readBack.message}")
+                        }
+                    }
+                }
                 is ApiResult.Error -> _uiState.update { it.copy(isSaving = false, errorMessage = result.message) }
             }
         }
