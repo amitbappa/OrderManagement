@@ -7,6 +7,7 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -35,6 +36,8 @@ fun AddressEditorRoute(onBack: () -> Unit, onSaved: (Long) -> Unit, viewModel: A
     }
     LaunchedEffect(state.savedAddress?.id) { state.savedAddress?.id?.let(onSaved) }
     AddressEditorScreen(state, onBack, viewModel::update, viewModel::setType, viewModel::setDefault, viewModel::save) {
+        if (state.isLocating) return@AddressEditorScreen
+        viewModel.beginLocationCapture()
         if (context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
             captureLocation(context, viewModel)
         } else {
@@ -60,10 +63,12 @@ private fun captureLocation(context: Context, viewModel: AddressEditorViewModel)
             if (completed) return
             completed = true
             manager.removeUpdates(this)
-            if (location.accuracy <= 100f && location.latitude in -90.0..90.0 && location.longitude in -180.0..180.0) {
+            if (usableDeliveryFix(location.hasAccuracy(), location.accuracy,
+                    (SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1_000_000,
+                    location.latitude, location.longitude)) {
                 viewModel.setLocation(location.latitude, location.longitude)
             } else {
-                viewModel.locationUnavailable("Location accuracy is too low. Move to an open area and try again.")
+                viewModel.locationUnavailable("A recent, accurate GPS fix was not available. Move to an open area and try again. Your address text can still be saved.")
             }
         }
     }
@@ -73,13 +78,19 @@ private fun captureLocation(context: Context, viewModel: AddressEditorViewModel)
             if (!completed) {
                 completed = true
                 manager.removeUpdates(listener)
-                viewModel.locationUnavailable("Location timed out. Try again, or save the address text without coordinates.")
+                viewModel.locationUnavailable("Location timed out. Move to an open area and try again, or save the address text without coordinates.")
             }
-        }, 20_000)
+        }, 60_000)
     } catch (_: SecurityException) {
         viewModel.locationUnavailable("Location permission is needed to add a precise delivery location.")
     }
 }
+
+internal fun usableDeliveryFix(hasAccuracy: Boolean, accuracyMeters: Float, ageMillis: Long,
+                               latitude: Double, longitude: Double): Boolean =
+    hasAccuracy && accuracyMeters.isFinite() && accuracyMeters in 0f..100f &&
+        ageMillis in 0..30_000 && latitude.isFinite() && longitude.isFinite() &&
+        latitude in -90.0..90.0 && longitude in -180.0..180.0
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,14 +101,29 @@ fun AddressEditorScreen(state: AddressEditorUiState, onBack: () -> Unit, onField
             Field("Full name", state.fullName) { onField("fullName", it) }; Field("Phone", state.phone) { onField("phone", it) }; Field("Address line 1", state.addressLine1) { onField("line1", it) }; Field("Address line 2 (optional)", state.addressLine2) { onField("line2", it) }; Field("City", state.city) { onField("city", it) }; Field("State", state.state) { onField("state", it) }; Field("Postal code", state.postalCode) { onField("postal", it) }; Field("Country", state.country) { onField("country", it) }
             Text("Address type"); Row { AddressEditorViewModel.TYPES.forEach { type -> TextButton(onClick = { onType(type) }) { Text(if (state.type == type) "✓ $type" else type) } } }
             Text("Location")
-            Text(if (state.latitude != null && state.longitude != null) "✓ Precise delivery location added" else "Precise location not added")
+            Text(preciseLocationStatus(state))
+            if (state.latitude != null && state.longitude != null && !state.coordinatesPersisted && !state.coordinateSaveUnconfirmed) {
+                Text("Save address to keep this precise location.")
+            }
             Text("Used to help your delivery partner find your delivery location.")
             state.locationMessage?.let { Text(it) }
-            OutlinedButton(onClick = onUseCurrentLocation) { Text("Use current location") }
+            OutlinedButton(onClick = onUseCurrentLocation, enabled = !state.isLocating) {
+                Text(if (state.isLocating) "Getting current location…" else locationActionLabel(state))
+            }
             Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(state.defaultAddress, onDefault); Text("Make default") }
-            Button(onClick = onSave, enabled = !state.isSaving, modifier = Modifier.fillMaxWidth()) { Text(if (state.isSaving) "Saving…" else "Save address") }
+            Button(onClick = onSave, enabled = !state.isSaving && !state.isLocating, modifier = Modifier.fillMaxWidth()) { Text(if (state.isSaving) "Saving…" else "Save address") }
         }
     }
 }
+
+internal fun preciseLocationStatus(state: AddressEditorUiState): String = when {
+    state.latitude == null || state.longitude == null -> "Precise location not added"
+    state.coordinatesPersisted -> "✓ Precise location added"
+    state.coordinateSaveUnconfirmed -> "Precise location not confirmed"
+    else -> "Precise location captured"
+}
+
+internal fun locationActionLabel(state: AddressEditorUiState): String =
+    if (state.latitude != null && state.longitude != null) "Update current location" else "Use current location"
 
 @Composable private fun Field(label: String, value: String, change: (String) -> Unit) { OutlinedTextField(value, change, label = { Text(label) }, modifier = Modifier.fillMaxWidth()) }
