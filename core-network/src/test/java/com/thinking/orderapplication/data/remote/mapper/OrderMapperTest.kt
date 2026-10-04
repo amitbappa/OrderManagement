@@ -4,11 +4,31 @@ import com.thinking.orderapplication.data.remote.dto.OrderItemResponseDto
 import com.thinking.orderapplication.data.remote.dto.OrderResponseDto
 import com.thinking.orderapplication.data.remote.dto.OrderPageResponseDto
 import com.thinking.orderapplication.data.remote.dto.OrderSummaryResponseDto
+import com.thinking.orderapplication.data.remote.dto.OrderDetailsResponseDto
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.math.BigDecimal
 
 class OrderMapperTest {
+    @Test
+    fun `delivery PIN maps only for eligible active handoff status`() {
+        val active = OrderDetailsResponseDto(
+            7, "ORD-7", "SHIPPED", BigDecimal.TEN, null, emptyList(),
+            deliveryStatus = "ARRIVED_CUSTOMER", deliveryPin = "123456",
+        ).toDomain()
+        val delivered = OrderDetailsResponseDto(
+            8, "ORD-8", "DELIVERED", BigDecimal.TEN, null, emptyList(),
+            deliveryStatus = "DELIVERED", deliveryPin = "654321",
+        ).toDomain()
+        val malformed = OrderDetailsResponseDto(
+            9, "ORD-9", "SHIPPED", BigDecimal.TEN, null, emptyList(),
+            deliveryStatus = "TO_CUSTOMER", deliveryPin = "12ab",
+        ).toDomain()
+
+        assertEquals("123456", active.deliveryPin)
+        assertEquals(null, delivered.deliveryPin)
+        assertEquals(null, malformed.deliveryPin)
+    }
     @Test
     fun `order and item fields map without recalculating total`() {
         val order = OrderResponseDto(

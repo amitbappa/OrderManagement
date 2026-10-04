@@ -69,6 +69,7 @@ data class Order(
     val taxName: String = "Tax",
     val taxRate: BigDecimal = BigDecimal.ZERO,
     val receiptNumber: String? = null,
+    val deliveryPin: String? = null,
 )
 
 data class OrderItem(
