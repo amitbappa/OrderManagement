@@ -149,6 +149,10 @@ private fun OrderContent(
         Text(order.orderNumber, style = MaterialTheme.typography.headlineSmall)
         Text("Order ID: ${order.id}", modifier = Modifier.padding(top = 8.dp))
         order.storeName?.let { Text("Store: $it", modifier = Modifier.padding(top = 6.dp)) }
+        order.deliveryMethod?.let {
+            val label = when (it) { "SELLER" -> "Delivered by the Store"; "THIRD_PARTY" -> "Delivered by a delivery partner"; else -> "Delivered by Bazaarilla" }
+            Text(label, modifier = Modifier.padding(top = 6.dp))
+        }
         Text(
             "Status: ${formatOrderStatus(order.status)}",
             color = MaterialTheme.colorScheme.primary,
