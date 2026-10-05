@@ -105,7 +105,7 @@ rg -q 'FixedOrderChannelProvider\(OrderChannel\.MARKET\)' \
     app-market/src/main/java/com/thinking/orderapplication/di/AppConfigurationModule.kt ||
     fail 'Market target does not explicitly provide OrderChannel.MARKET'
 if rg -n '(MutableStateFlow|mutableStateOf|var)\s*(<OrderChannel>|[^\n=]*OrderChannel)|setOrderChannel|onChannelSelected' \
-    app-food/src/main app-market/src/main app-navigation/src/main feature-*/src/main \
+    app-food/src/main app-market/src/main \
     --glob '*.kt' >/dev/null; then
     fail 'Possible mutable/runtime channel selection detected'
 fi

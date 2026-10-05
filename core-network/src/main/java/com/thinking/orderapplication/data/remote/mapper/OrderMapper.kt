@@ -71,6 +71,7 @@ fun OrderDetailsResponseDto.toDomain(): Order = Order(
     deliveryPin = deliveryPin?.takeIf {
         it.matches(Regex("\\d{6}")) && RiderDeliveryStatus.fromBackendValue(deliveryStatus).isPinHandoffActive
     },
+    deliveryMethod = deliveryMethod,
 )
 
 fun OrderSummaryResponseDto.toDomain(): OrderSummary = OrderSummary(

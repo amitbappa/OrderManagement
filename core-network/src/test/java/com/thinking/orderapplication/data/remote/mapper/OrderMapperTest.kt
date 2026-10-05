@@ -11,6 +11,14 @@ import java.math.BigDecimal
 
 class OrderMapperTest {
     @Test
+    fun `customer receives only the useful delivery method`() {
+        val order = OrderDetailsResponseDto(
+            6, "ORD-6", "CONFIRMED", BigDecimal.TEN, null, emptyList(),
+            deliveryMethod = "SELLER",
+        ).toDomain()
+        assertEquals("SELLER", order.deliveryMethod)
+    }
+    @Test
     fun `delivery PIN maps only for eligible active handoff status`() {
         val active = OrderDetailsResponseDto(
             7, "ORD-7", "SHIPPED", BigDecimal.TEN, null, emptyList(),

@@ -37,4 +37,5 @@ data class OrderDetailsResponseDto(
     val platformFee: BigDecimal? = null,
     val receiptNumber: String? = null,
     val deliveryPin: String? = null,
+    val deliveryMethod: String? = null,
 )
