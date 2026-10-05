@@ -1,5 +1,8 @@
 package com.thinking.orderapplication.ui.navigation
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
@@ -39,7 +42,11 @@ internal fun CustomerScaffold(
 ) {
     Scaffold(
         bottomBar = {
-            if (showBottomBar) {
+            AnimatedVisibility(
+                visible = showBottomBar,
+                enter = slideInVertically(initialOffsetY = { it }),
+                exit = slideOutVertically(targetOffsetY = { it }),
+            ) {
                 NavigationBar {
                     CustomerBottomDestination.entries.forEach { destination ->
                         val label = stringResource(destination.labelRes)

@@ -154,9 +154,13 @@ fun CustomerSearchRoute(
     onCart: () -> Unit,
     onStore: (Store) -> Unit,
     onProduct: (Product) -> Unit,
+    initialFilter: CustomerSearchFilter? = null,
     viewModel: CustomerSearchViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(initialFilter) {
+        initialFilter?.let(viewModel::selectFilter)
+    }
     CustomerSearchScreen(
         state = state,
         cartItemCount = cartItemCount,

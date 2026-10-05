@@ -32,6 +32,7 @@ import com.thinking.orderapplication.domain.model.PaymentMethod
 import com.thinking.orderapplication.domain.notification.AppNotification
 import com.thinking.orderapplication.ui.address.AddressEditorRoute
 import com.thinking.orderapplication.ui.address.AddressEditorViewModel
+import com.thinking.orderapplication.ui.address.AddressListViewModel
 import com.thinking.orderapplication.ui.address.AddressManagementRoute
 import com.thinking.orderapplication.ui.auth.login.LoginRoute
 import com.thinking.orderapplication.ui.auth.register.RegisterRoute
@@ -88,11 +89,14 @@ fun CustomerNavHost(
     var selectedBottomDestination by rememberSaveable {
         mutableStateOf(CustomerBottomDestination.HOME)
     }
+    var homeBottomBarVisible by rememberSaveable { mutableStateOf(true) }
+    var homeSearchFilter by rememberSaveable { mutableStateOf(CustomerSearchFilter.FOOD) }
 
     LaunchedEffect(currentRoute) {
         CustomerBottomDestination.entries.firstOrNull { it.route == currentRoute }?.let {
             selectedBottomDestination = it
         }
+        if (currentRoute != CustomerRoute.HOME) homeBottomBarVisible = true
     }
 
     var observedSession by remember { mutableStateOf(sessionState) }
@@ -147,7 +151,9 @@ fun CustomerNavHost(
         }
     }
 
-    val showBottomBar = sessionState == SessionState.SignedIn && isCustomerBottomBarRoute(currentRoute)
+    val showBottomBar = sessionState == SessionState.SignedIn &&
+        isCustomerBottomBarRoute(currentRoute) &&
+        (currentRoute != CustomerRoute.HOME || homeBottomBarVisible)
     CustomerScaffold(
         showBottomBar = showBottomBar,
         selectedDestination = selectedBottomDestination,
@@ -188,10 +194,27 @@ fun CustomerNavHost(
 
             navigation(startDestination = CustomerRoute.HOME, route = CustomerGraph.MAIN) {
                 composable(CustomerRoute.HOME) {
+                    val addressViewModel: AddressListViewModel = hiltViewModel()
+                    val addressState by addressViewModel.uiState.collectAsStateWithLifecycle()
+                    val deliveryAddress = addressState.addresses
+                        .firstOrNull { it.isDefault }
+                        ?.let { "${it.type.lowercase().replaceFirstChar(Char::uppercase)} · ${it.addressLine1}, ${it.city}" }
+                        ?: addressState.addresses.firstOrNull()
+                            ?.let { "${it.type.lowercase().replaceFirstChar(Char::uppercase)} · ${it.addressLine1}, ${it.city}" }
+                        ?: if (addressState.isLoading) "Loading delivery address…" else "Choose delivery address"
                     CustomerHomeRoute(
                         applicationName = config.applicationName,
-                        lastSelectedChannel = activeChannel,
-                        onSelectChannel = customerNavigationViewModel::select,
+                        deliveryAddress = deliveryAddress,
+                        onDeliveryAddress = { navController.navigateSingleTop(CustomerRoute.PROFILE_ADDRESSES) },
+                        onBrowse = customerNavigationViewModel::select,
+                        onSearch = { channel ->
+                            homeSearchFilter = if (channel == OrderChannel.FOOD) {
+                                CustomerSearchFilter.FOOD
+                            } else {
+                                CustomerSearchFilter.MARKET
+                            }
+                            navController.navigateBottom(CustomerBottomDestination.SEARCH)
+                        },
                         cartItemCount = cartItemCount,
                         onCart = {
                             val channel = activeChannel ?: preferredCartChannel ?: OrderChannel.FOOD
@@ -199,11 +222,13 @@ fun CustomerNavHost(
                                 navController.navigateSingleTop(CustomerRoute.cart(channel))
                             }
                         },
+                        onBottomBarVisibilityChange = { homeBottomBarVisible = it },
                     )
                 }
                 composable(CustomerRoute.SEARCH) {
                     CustomerSearchRoute(
                         cartItemCount = cartItemCount,
+                        initialFilter = homeSearchFilter,
                         onCart = {
                             val channel = activeChannel ?: preferredCartChannel ?: OrderChannel.FOOD
                             customerNavigationViewModel.activateCommerceChannel(channel) {

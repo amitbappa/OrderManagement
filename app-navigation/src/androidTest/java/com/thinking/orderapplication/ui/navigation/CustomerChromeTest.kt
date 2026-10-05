@@ -65,14 +65,16 @@ class CustomerChromeTest {
     }
 
     @Test
-    fun homeHasBrowseChromeWithoutDuplicatePermanentActions() {
-        val selected = mutableListOf<OrderChannel>()
+    fun homeUsesCompactScopedCommerceControlsWithoutDuplicatePermanentActions() {
+        val browsed = mutableListOf<OrderChannel>()
         composeRule.setContent {
             MaterialTheme {
                 CustomerHomeRoute(
                     applicationName = "FoodNest",
-                    lastSelectedChannel = OrderChannel.MARKET,
-                    onSelectChannel = { selected += it },
+                    deliveryAddress = "Home · Park Street, Kolkata",
+                    onDeliveryAddress = {},
+                    onBrowse = { browsed += it },
+                    onSearch = {},
                     cartItemCount = 0,
                     onCart = {},
                 )
@@ -80,13 +82,17 @@ class CustomerChromeTest {
         }
 
         composeRule.onNodeWithContentDescription("Cart").assertExists()
-        composeRule.onNodeWithText("What would you like to order?").assertExists()
-        composeRule.onNodeWithText("Recently used  Market").assertExists()
-        composeRule.onNodeWithContentDescription("Food ordering").assertExists()
-        composeRule.onNodeWithContentDescription("Market ordering").assertExists()
-        composeRule.onNodeWithText("Food").performClick()
-        composeRule.onNodeWithText("Market").performClick()
-        assertEquals(listOf(OrderChannel.FOOD, OrderChannel.MARKET), selected)
+        composeRule.onNodeWithContentDescription("Delivery address").assertExists()
+        composeRule.onNodeWithText("Home · Park Street, Kolkata").assertExists()
+        composeRule.onNodeWithContentDescription("Food mode").assertIsSelected()
+        composeRule.onNodeWithText("Search restaurants or dishes").assertExists()
+        composeRule.onNodeWithText("Biryani").performClick()
+        assertEquals(listOf(OrderChannel.FOOD), browsed)
+        composeRule.onNodeWithContentDescription("Market mode").performClick()
+        composeRule.onNodeWithContentDescription("Market mode").assertIsSelected()
+        composeRule.onNodeWithText("Search groceries or products").assertExists()
+        composeRule.onNodeWithText("Vegetables").assertExists()
+        composeRule.onNodeWithText("What would you like to order?").assertDoesNotExist()
         composeRule.onNodeWithText("Orders").assertDoesNotExist()
         composeRule.onNodeWithText("Profile").assertDoesNotExist()
         composeRule.onNodeWithText("Notifications").assertDoesNotExist()
