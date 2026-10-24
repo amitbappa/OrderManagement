@@ -65,7 +65,7 @@ fun PaymentScreen(state: PaymentUiState, onBack: () -> Unit, onOrderDetails: (Lo
                 Text("Development sandbox controls", color = MaterialTheme.colorScheme.error)
             }
             if (state.isLoading && state.payment == null) { CircularProgressIndicator(); return@Column }
-            if (razorpayAvailable && state.payment?.status != PaymentStatus.SUCCESS) {
+            if (razorpayAvailable && shouldOfferRazorpay(state.payment)) {
                 Button(
                     onClick = onRazorpay,
                     enabled = !state.isProcessing && !state.isVerifying && state.razorpayCheckout == null,
@@ -143,3 +143,8 @@ internal fun paymentStatusLabel(status: PaymentStatus): String = when (status) {
 }
 
 fun isSandboxPaymentFlowAvailable(isDebugBuild: Boolean): Boolean = isDebugBuild
+
+/** Mirrors existing checkout-initiation guards; advanced orders use status refresh, never a new checkout. */
+internal fun shouldOfferRazorpay(payment: Payment?): Boolean = payment == null ||
+    (payment.method == PaymentMethod.RAZORPAY && payment.orderStatus == "CREATED" &&
+        payment.status in setOf(PaymentStatus.PENDING, PaymentStatus.FAILED))

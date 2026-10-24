@@ -1,0 +1,73 @@
+package com.thinking.orderapplication.ui.navigation
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.thinking.orderapplication.app.navigation.R
+import com.thinking.orderapplication.domain.model.Store
+import com.thinking.orderapplication.ui.store.list.StoreCard
+
+// Split around the existing promotions so sponsored content remains reachable in a large catalog.
+internal const val HOME_FIRST_RESTAURANTS = 3
+
+internal fun LazyListScope.homeDiscoveryResults(
+    state: HomeDiscoveryState,
+    imageBaseUrl: String,
+    onRetry: () -> Unit,
+    onStore: (Store) -> Unit,
+    remaining: Boolean = false,
+) {
+    if (!remaining) item(key = "food-discovery-status", contentType = "discovery-status") {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("home-discovery-status"),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                stringResource(R.string.home_restaurants),
+                style = MaterialTheme.typography.titleLarge,
+            )
+            state.selectedCategory?.let {
+                Text(stringResource(R.string.home_menu_section_results, it), style = MaterialTheme.typography.bodyMedium)
+            }
+            state.removedCategory?.let {
+                Text(stringResource(R.string.home_category_removed, it), Modifier.testTag("home-category-removed"))
+            }
+            when {
+                state.isLoading -> CircularProgressIndicator(Modifier.testTag("home-discovery-loading"))
+                state.errorMessage != null -> {
+                    Text(state.errorMessage, color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = onRetry) { Text(stringResource(R.string.home_discovery_retry)) }
+                }
+                state.unsupportedCategory -> Text(stringResource(R.string.home_menu_section_unsupported))
+                state.resultsReady && state.restaurants.isEmpty() -> Text(stringResource(R.string.home_restaurants_empty))
+            }
+            state.warningMessage?.let {
+                Text(stringResource(R.string.home_discovery_partial_error), color = MaterialTheme.colorScheme.error)
+                Text(it, color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = onRetry, enabled = !state.isRefreshing) { Text(stringResource(R.string.home_discovery_retry)) }
+            }
+            if (state.isRefreshing) {
+                CircularProgressIndicator(Modifier.testTag("home-discovery-refreshing"))
+            }
+        }
+    }
+    if (!state.resultsReady) return
+    val restaurants = if (remaining) state.restaurants.drop(HOME_FIRST_RESTAURANTS)
+        else state.restaurants.take(HOME_FIRST_RESTAURANTS)
+    items(restaurants, key = { "food-restaurant-${it.id}" }, contentType = { "restaurant" }) { store ->
+        Column(Modifier.padding(horizontal = 16.dp).testTag("home-restaurant-${store.id}")) {
+            StoreCard(store, imageBaseUrl) { onStore(store) }
+        }
+    }
+}

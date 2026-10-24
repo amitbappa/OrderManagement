@@ -1,8 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="home_restaurants">Restaurants</string>
+    <string name="home_menu_section_results">Restaurants with a “%1$s” menu section</string>
+    <string name="home_menu_section_unsupported">No restaurants with this menu section are available. Choose All to explore restaurants.</string>
+    <string name="home_restaurants_empty">No restaurants are available.</string>
+    <string name="home_discovery_partial_error">Some information could not be loaded. Showing available results.</string>
+    <string name="home_category_removed">“%1$s” was unavailable. Switched to All.</string>
+    <string name="home_discovery_retry">Retry</string>
+    <string name="home_catalog_back">Back</string>
     <string name="customer_nav_home">Home</string>
     <string name="customer_nav_search">Search</string>
     <string name="customer_nav_orders">Orders</string>
     <string name="customer_nav_updates">Updates</string>
     <string name="customer_nav_profile">Profile</string>
+    <string name="discovery_dishes">Dishes</string>
+    <string name="discovery_partial">Some restaurant availability could not be checked. View details before ordering.</string>
+    <string name="discovery_empty">No matching results.</string>
+    <string name="discovery_load_more">Load more</string>
+    <string name="discovery_refresh">Refresh categories and results</string>
+    <string name="discovery_restart">Restart results</string>
+    <string name="discovery_category_removed">%1$s is no longer available. Switched to All.</string>
+    <string name="discovery_price">%1$s %2$s</string>
+    <string name="discovery_reference_price">Reference price: %1$s %2$s</string>
+    <string name="discovery_availability_unknown">Restaurant availability unknown</string>
+    <string name="discovery_item_unavailable">Item currently unavailable</string>
+    <string name="discovery_ordering_unavailable">Ordering currently unavailable</string>
+    <string name="discovery_item_available">Item available · Check options in details</string>
+    <string name="discovery_variant_preview">%1$s · Stock: %2$d · Active options: %3$d</string>
+    <string name="discovery_view_details">View details and full options</string>
 </resources>

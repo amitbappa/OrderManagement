@@ -10,6 +10,20 @@ import org.junit.Test
 import java.math.BigDecimal
 
 class OrderMapperTest {
+
+    @org.junit.Test
+    fun `preview and final order retain delivery coordinates while legacy missing remains null`() {
+        val gson = com.google.gson.Gson()
+        for (coordinates in listOf("\"latitude\":22.573,\"longitude\":88.364", "\"latitude\":null,\"longitude\":null")) {
+            val address = "{\"addressLine1\":\"Selected delivery\",$coordinates}"
+            val preview = gson.fromJson("""{"address":$address,"items":[],"priceBreakdown":{"itemTotal":10,"optionTotal":0,"deliveryFee":0,"handlingFee":0,"tax":0,"discount":0,"payableAmount":10},"currency":"INR","availablePaymentMethods":[]}""", com.thinking.orderapplication.data.remote.dto.CheckoutPreviewResponseDto::class.java).toDomain()
+            val final = gson.fromJson("""{"id":1,"orderNumber":"QA","status":"CREATED","totalAmount":10,"shippingAddress":$address}""", com.thinking.orderapplication.data.remote.dto.OrderResponseDto::class.java).toDomain()
+            val expected = if (coordinates.contains("null")) null else 22.573
+            org.junit.Assert.assertEquals(expected, preview.address?.latitude)
+            org.junit.Assert.assertEquals(preview.address, final.shippingAddress)
+            org.junit.Assert.assertEquals(if (expected == null) null else 88.364, final.shippingAddress?.longitude)
+        }
+    }
     @Test
     fun `customer receives only the useful delivery method`() {
         val order = OrderDetailsResponseDto(

@@ -25,6 +25,7 @@ data class Product(
     val customizable: Boolean = false,
     val defaultVariantId: Long? = null,
     val variants: List<ProductVariant> = emptyList(),
+    val currency: String? = null,
 ) {
     val isInStock: Boolean
         get() = stock > 0

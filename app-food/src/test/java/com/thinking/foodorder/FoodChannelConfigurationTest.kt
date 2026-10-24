@@ -110,7 +110,7 @@ class FoodChannelConfigurationTest {
         cart.getCart(OrderChannel.FOOD)
         assertEquals("/api/cart?channel=FOOD", server.takeRequest().path)
 
-        val products = ProductRepositoryImpl(service(ProductApi::class.java), gson)
+        val products = ProductRepositoryImpl(service(ProductApi::class.java), gson, api())
         server.enqueue(json(product("MARKET")))
         assertEquals(404, (products.getProduct(5, OrderChannel.FOOD) as ApiResult.Error).statusCode)
         assertEquals("/api/products/5?channel=FOOD", server.takeRequest().path)

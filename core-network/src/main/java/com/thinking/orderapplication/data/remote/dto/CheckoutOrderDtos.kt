@@ -41,6 +41,8 @@ data class OrderAddressResponseDto(
     val state: String?,
     val postalCode: String?,
     val country: String?,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 )
 
 data class OrderPriceBreakdownDto(

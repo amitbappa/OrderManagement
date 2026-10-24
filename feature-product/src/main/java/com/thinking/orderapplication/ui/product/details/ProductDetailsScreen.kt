@@ -33,6 +33,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.thinking.orderapplication.domain.model.Product
 import com.thinking.orderapplication.domain.model.ProductVariant
 import com.thinking.orderapplication.domain.model.displayLabel
+import com.thinking.orderapplication.domain.model.catalogPrice
+import androidx.compose.ui.res.stringResource
+import com.thinking.orderapplication.core.ui.R
 import com.thinking.orderapplication.ui.common.CatalogImage
 import com.thinking.orderapplication.ui.common.CartTopBarAction
 import com.thinking.orderapplication.ui.common.ErrorContent
@@ -177,11 +180,12 @@ private fun ProductContent(
             fontWeight = FontWeight.Bold,
         )
         Text(
-            text = "Price: ${displayedPrice.toPlainString()}",
+            text = "Price: ${displayedPrice.catalogPrice(product.currency)}",
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(top = 16.dp),
         )
+        if (product.currency == null) Text(stringResource(R.string.catalog_currency_unknown))
         product.description?.takeIf(String::isNotBlank)?.let { description ->
             HorizontalDivider(Modifier.padding(vertical = 20.dp))
             Text("Description", style = MaterialTheme.typography.titleMedium)

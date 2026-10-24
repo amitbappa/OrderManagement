@@ -25,6 +25,11 @@ import com.thinking.orderapplication.ui.checkout.CheckoutViewModel
 import com.thinking.orderapplication.ui.checkout.OrderConfirmationRoute
 import com.thinking.orderapplication.domain.model.PaymentMethod
 import com.thinking.orderapplication.ui.order.details.OrderDetailsRoute
+import com.thinking.orderapplication.ui.order.details.OrderTrackingRoute
+import com.thinking.orderapplication.ui.order.details.OrderReceiptRoute
+import com.thinking.orderapplication.ui.order.details.IssueCreationRoute
+import com.thinking.orderapplication.ui.order.details.IssueDetailsRoute
+import com.thinking.orderapplication.ui.order.details.RefundDetailsRoute
 import com.thinking.orderapplication.ui.order.history.OrderHistoryRoute
 import com.thinking.orderapplication.ui.product.details.ProductDetailsRoute
 import com.thinking.orderapplication.ui.review.ReviewsSectionRoute
@@ -218,7 +223,37 @@ fun AppNavHost(
                 onBack = navController::popBackStack,
                 showResumePayment = true,
                 onResumePayment = { navController.navigate(AppRoute.payment(it)) },
+                onTracking = { navController.navigate(AppRoute.orderTracking(it)) },
+                onReceipt = { navController.navigate(AppRoute.orderReceipt(it)) },
+                onReportIssue = { navController.navigate(AppRoute.issueCreation(it)) },
+                onIssueDetails = { navController.navigate(AppRoute.issueDetails(it)) },
+                onRefundDetails = { navController.navigate(AppRoute.refundDetails(it)) },
             )
+        }
+        composable(AppRoute.ORDER_TRACKING,
+            listOf(navArgument(AppRoute.ORDER_ID_ARGUMENT) { type = NavType.LongType })) {
+            OrderTrackingRoute(onBack = navController::popBackStack)
+        }
+        composable(AppRoute.ORDER_RECEIPT,
+            listOf(navArgument(AppRoute.ORDER_ID_ARGUMENT) { type = NavType.LongType })) {
+            OrderReceiptRoute(onBack = navController::popBackStack)
+        }
+        composable(AppRoute.ISSUE_CREATE,
+            listOf(navArgument(AppRoute.ORDER_ID_ARGUMENT) { type = NavType.LongType })) {
+            IssueCreationRoute(onBack = navController::popBackStack, onCreated = { issueId ->
+                navController.navigate(AppRoute.issueDetails(issueId)) {
+                    popUpTo(AppRoute.ISSUE_CREATE) { inclusive = true }
+                }
+            })
+        }
+        composable(AppRoute.ISSUE_DETAILS,
+            listOf(navArgument(AppRoute.ISSUE_ID_ARGUMENT) { type = NavType.LongType })) {
+            IssueDetailsRoute(onBack = navController::popBackStack,
+                onRefund = { navController.navigate(AppRoute.refundDetails(it)) })
+        }
+        composable(AppRoute.REFUND_DETAILS,
+            listOf(navArgument(AppRoute.REFUND_ID_ARGUMENT) { type = NavType.LongType })) {
+            RefundDetailsRoute(onBack = navController::popBackStack)
         }
         composable(
             route = AppRoute.PAYMENT,

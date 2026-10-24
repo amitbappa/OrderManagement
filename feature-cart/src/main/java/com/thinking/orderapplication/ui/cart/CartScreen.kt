@@ -26,22 +26,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.thinking.orderapplication.ui.common.ErrorContent
+import com.thinking.orderapplication.core.ui.R
 
 @Composable
 fun CartRoute(
     onBackToProducts: () -> Unit,
     onCheckout: () -> Unit,
     viewModel: CartViewModel = hiltViewModel(),
+    onBack: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     CartScreen(
         state = state,
         onBackToProducts = onBackToProducts,
+        onBack = onBack,
         onRetry = viewModel::loadCart,
         onQuantityChange = viewModel::updateQuantity,
         onRemove = viewModel::removeItem,
@@ -67,6 +71,7 @@ fun CartScreen(
     onMessageShown: () -> Unit,
     onCheckout: () -> Unit,
     modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(state.operationMessage) {
@@ -125,8 +130,8 @@ fun CartScreen(
             TopAppBar(
                 title = { Text("Shopping cart") },
                 navigationIcon = {
-                    TextButton(onClick = onBackToProducts) {
-                        Text("Products")
+                    TextButton(onClick = onBack ?: onBackToProducts) {
+                        Text(if (onBack == null) "Products" else stringResource(R.string.back))
                     }
                 },
                 actions = {

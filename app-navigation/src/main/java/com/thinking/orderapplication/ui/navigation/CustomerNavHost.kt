@@ -1,6 +1,7 @@
 package com.thinking.orderapplication.ui.navigation
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
@@ -14,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
@@ -39,7 +41,6 @@ import com.thinking.orderapplication.ui.auth.register.RegisterRoute
 import com.thinking.orderapplication.ui.cart.CartBadgeViewModel
 import com.thinking.orderapplication.ui.cart.CartRoute
 import com.thinking.orderapplication.ui.checkout.CheckoutRoute
-import com.thinking.orderapplication.ui.home.CustomerHomeRoute
 import com.thinking.orderapplication.ui.notifications.NotificationInboxRoute
 import com.thinking.orderapplication.ui.order.details.IssueCreationRoute
 import com.thinking.orderapplication.ui.order.details.IssueDetailsRoute
@@ -90,7 +91,8 @@ fun CustomerNavHost(
         mutableStateOf(CustomerBottomDestination.HOME)
     }
     var homeBottomBarVisible by rememberSaveable { mutableStateOf(true) }
-    var homeSearchFilter by rememberSaveable { mutableStateOf(CustomerSearchFilter.FOOD) }
+    // A pending Home entry is an intent, not a second owner of Search's saved filter.
+    var pendingHomeSearchChannel by rememberSaveable { mutableStateOf<OrderChannel?>(null) }
 
     LaunchedEffect(currentRoute) {
         CustomerBottomDestination.entries.firstOrNull { it.route == currentRoute }?.let {
@@ -109,6 +111,7 @@ fun CustomerNavHost(
                 launchSingleTop = true
             }
             selectedBottomDestination = CustomerBottomDestination.HOME
+            pendingHomeSearchChannel = null
             observedSession = sessionState
         }
     }
@@ -202,22 +205,33 @@ fun CustomerNavHost(
                         ?: addressState.addresses.firstOrNull()
                             ?.let { "${it.type.lowercase().replaceFirstChar(Char::uppercase)} · ${it.addressLine1}, ${it.city}" }
                         ?: if (addressState.isLoading) "Loading delivery address…" else "Choose delivery address"
-                    CustomerHomeRoute(
-                        applicationName = config.applicationName,
+                    CustomerHomeDiscoveryRoute(
+                        imageBaseUrl = config.apiBaseUrl,
+                        onRetryAddress = addressViewModel::retryFailedLoad,
+                        onProduct = { product ->
+                            customerNavigationViewModel.activateCommerceChannel(product.orderChannel) {
+                                // Summary previews never preselect an incomplete variant list.
+                                navController.navigateSingleTop(CustomerRoute.product(product.orderChannel, product.id))
+                            }
+                        },
+                        onStore = { store ->
+                            customerNavigationViewModel.activateCommerceChannel(store.orderChannel) {
+                                navController.navigateSingleTop(CustomerRoute.storeCatalog(store.orderChannel, store.id))
+                            }
+                        },
+                        modifier = Modifier.consumeWindowInsets(scaffoldPadding),
                         deliveryAddress = deliveryAddress,
                         onDeliveryAddress = { navController.navigateSingleTop(CustomerRoute.PROFILE_ADDRESSES) },
                         onBrowse = customerNavigationViewModel::select,
                         onSearch = { channel ->
-                            homeSearchFilter = if (channel == OrderChannel.FOOD) {
-                                CustomerSearchFilter.FOOD
-                            } else {
-                                CustomerSearchFilter.MARKET
-                            }
+                            pendingHomeSearchChannel = channel
                             navController.navigateBottom(CustomerBottomDestination.SEARCH)
+                            // A scoped Home request opens Search, even if its saved tab had a child.
+                            navController.popBackStack(CustomerRoute.SEARCH, inclusive = false)
                         },
                         cartItemCount = cartItemCount,
-                        onCart = {
-                            val channel = activeChannel ?: preferredCartChannel ?: OrderChannel.FOOD
+                        initialChannel = activeChannel ?: OrderChannel.FOOD,
+                        onCart = { channel ->
                             customerNavigationViewModel.activateCommerceChannel(channel) {
                                 navController.navigateSingleTop(CustomerRoute.cart(channel))
                             }
@@ -228,7 +242,8 @@ fun CustomerNavHost(
                 composable(CustomerRoute.SEARCH) {
                     CustomerSearchRoute(
                         cartItemCount = cartItemCount,
-                        initialFilter = homeSearchFilter,
+                        requestedChannel = pendingHomeSearchChannel,
+                        onSearchRequestConsumed = { pendingHomeSearchChannel = null },
                         onCart = {
                             val channel = activeChannel ?: preferredCartChannel ?: OrderChannel.FOOD
                             customerNavigationViewModel.activateCommerceChannel(channel) {
@@ -273,6 +288,8 @@ fun CustomerNavHost(
                         { navController.navigateSingleTop(CustomerRoute.product(channel, it)) },
                         { navController.navigateSingleTop(CustomerRoute.cart(channel)) },
                         cartItemCount = cartItemCount,
+                        backLabel = if (navController.previousBackStackEntry?.destination?.route == CustomerRoute.HOME)
+                            stringResource(com.thinking.orderapplication.app.navigation.R.string.home_catalog_back) else "Stores",
                     )
                 }
                 composable(CustomerRoute.PRODUCTS, channelArguments()) { entry ->
@@ -417,6 +434,11 @@ fun CustomerNavHost(
                     val channel = entry.requireChannel()
                     if (!entry.channelMatches(activeChannel, navController)) return@composable
                     CartRoute(
+                        onBack = {
+                            if (!navController.popBackStack()) {
+                                navController.navigateBottom(CustomerBottomDestination.HOME)
+                            }
+                        },
                         onBackToProducts = {
                             if (!navController.popBackStack(CustomerRoute.stores(channel), false)) {
                                 navController.navigateSingleTop(CustomerRoute.stores(channel))

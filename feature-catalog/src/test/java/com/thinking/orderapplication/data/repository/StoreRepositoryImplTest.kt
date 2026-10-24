@@ -129,6 +129,19 @@ class StoreRepositoryImplTest {
     private fun api() = Retrofit.Builder().baseUrl(server.url("/"))
         .addConverterFactory(GsonConverterFactory.create()).build().create(StoreApi::class.java)
 
+    @Test fun `channel menu sections preserve IDs and reject foreign or unresolved channels`() = kotlinx.coroutines.test.runTest {
+        val category = """{"id":81,"storeId":15,"storeName":"Restaurant","orderChannel":"FOOD","name":"Pizza","displayOrder":1,"active":true}"""
+        server.enqueue(json(200, "[$category]"))
+        val mapped = (repository.getChannelCategories(OrderChannel.FOOD) as ApiResult.Success).data.single()
+        assertEquals(81L, mapped.id)
+        assertEquals(15L, mapped.storeId)
+        assertEquals("/api/categories?channel=FOOD", server.takeRequest().path)
+        for (channel in listOf("MARKET", "UNKNOWN")) {
+            server.enqueue(json(200, "[$category]".replace("FOOD", channel)))
+            assertEquals(404, (repository.getChannelCategories(OrderChannel.FOOD) as ApiResult.Error).statusCode)
+        }
+    }
+
     private fun json(status: Int, body: String) = MockResponse().setResponseCode(status).setHeader("Content-Type", "application/json").setBody(body)
     private companion object {
         const val STORE = """{"id":1,"code":"M","name":"Market","type":"MARKET","orderChannel":"MARKET","description":null,"imageUrl":null,"active":true,"acceptingOrders":true,"minimumOrderAmount":0,"deliveryFee":0,"handlingFee":0,"estimatedPreparationMinutes":10,"createdAt":null,"updatedAt":null,"timeZone":"Asia/Kolkata","availability":{"available":false,"reason":"OUTSIDE_BUSINESS_HOURS","timeZone":"Asia/Kolkata","currentLocalDateTime":"2026-09-13T23:00:00","currentDayHours":[],"closesAt":null,"nextOpenAt":"2026-09-14T03:30:00Z","temporaryUnavailableUntil":null,"customerMessage":"Store is closed"}}"""

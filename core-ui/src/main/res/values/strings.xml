@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="catalog_currency_unknown">Currency unavailable</string>
+    <string name="back">Back</string>
     <string name="cart">Cart</string>
     <plurals name="cart_item_count">
         <item quantity="one">Cart, %1$d item</item>

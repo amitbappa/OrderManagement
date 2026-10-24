@@ -25,6 +25,8 @@ fun ProductCard(
     imageBaseUrl: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    // Summary cards may supply authoritative server price/merchant/availability presentation.
+    summary: (@Composable () -> Unit)? = null,
 ) {
     Card(
         modifier = modifier
@@ -52,40 +54,42 @@ fun ProductCard(
                     modifier = Modifier.padding(top = 6.dp),
                 )
             }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Price: ${(product.initialVariant()?.price ?: product.price).toPlainString()}",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    text = if (product.available && if (product.variants.isEmpty()) {
-                            product.isInStock
+            if (summary != null) summary() else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Price: ${(product.initialVariant()?.price ?: product.price).toPlainString()}",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        text = if (product.available && if (product.variants.isEmpty()) {
+                                product.isInStock
+                            } else {
+                                product.initialVariant()?.canOrder == true
+                            }
+                        ) {
+                            "In stock: ${product.initialVariant()?.stock ?: product.stock}"
                         } else {
-                            product.initialVariant()?.canOrder == true
-                        }
-                    ) {
-                        "In stock: ${product.initialVariant()?.stock ?: product.stock}"
-                    } else {
-                        "Out of stock"
-                    },
-                    color = if (product.isInStock) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.error
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                )
+                            "Out of stock"
+                        },
+                        color = if (product.isInStock) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+                product.initialVariant()?.let { variant ->
+                    Text(variant.displayLabel, style = MaterialTheme.typography.labelMedium)
+                }
+                product.categoryName?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
             }
-            product.initialVariant()?.let { variant ->
-                Text(variant.displayLabel, style = MaterialTheme.typography.labelMedium)
-            }
-            product.categoryName?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
         }
     }
 }
