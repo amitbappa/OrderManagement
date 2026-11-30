@@ -42,6 +42,24 @@ class PaymentScreenStateTest {
         assertFalse(isSandboxPaymentFlowAvailable(false))
     }
 
+    @Test fun `new checkout is limited to created pending or failed orders`() {
+        assertTrue(shouldOfferRazorpay(payment(PaymentStatus.PENDING).copy(method = PaymentMethod.RAZORPAY)))
+        assertTrue(shouldOfferRazorpay(payment(PaymentStatus.FAILED).copy(method = PaymentMethod.RAZORPAY)))
+        listOf("CONFIRMED","SHIPPED","DELIVERED","CANCELLED").forEach { assertFalse(shouldOfferRazorpay(payment(PaymentStatus.PENDING).copy(method = PaymentMethod.RAZORPAY, orderStatus=it))) }
+    }
+    @Test fun `refund and successful states never offer a fresh Razorpay checkout`() {
+        listOf(PaymentStatus.SUCCESS,PaymentStatus.REFUND_PENDING,PaymentStatus.REFUNDED,PaymentStatus.REFUND_FAILED).forEach { assertFalse(shouldOfferRazorpay(payment(it).copy(method = PaymentMethod.RAZORPAY))) }
+    }
+
+    @Test fun `sandbox and cash payments never offer Razorpay checkout`() {
+        listOf(PaymentMethod.SANDBOX, PaymentMethod.CASH_ON_DELIVERY).forEach { method ->
+            listOf(PaymentStatus.PENDING, PaymentStatus.FAILED).forEach { status ->
+                assertFalse(shouldOfferRazorpay(payment(status).copy(method = method)))
+            }
+        }
+        assertTrue(shouldOfferRazorpay(null))
+    }
+
     private fun payment(status: PaymentStatus) = Payment(
         10, "PAY-X", BigDecimal("500.00"), PaymentMethod.SANDBOX, "INR", status,
         30, "ORD-30", "CREATED", null, null,

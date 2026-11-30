@@ -154,12 +154,16 @@ fun CustomerSearchRoute(
     onCart: () -> Unit,
     onStore: (Store) -> Unit,
     onProduct: (Product) -> Unit,
-    initialFilter: CustomerSearchFilter? = null,
+    requestedChannel: OrderChannel? = null,
+    onSearchRequestConsumed: () -> Unit = {},
     viewModel: CustomerSearchViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    LaunchedEffect(initialFilter) {
-        initialFilter?.let(viewModel::selectFilter)
+    LaunchedEffect(requestedChannel) {
+        requestedChannel?.let { channel ->
+            viewModel.selectFilter(if (channel == OrderChannel.FOOD) CustomerSearchFilter.FOOD else CustomerSearchFilter.MARKET)
+            onSearchRequestConsumed()
+        }
     }
     CustomerSearchScreen(
         state = state,

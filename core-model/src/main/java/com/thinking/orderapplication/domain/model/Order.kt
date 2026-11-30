@@ -10,6 +10,7 @@ data class OrderAddressSnapshot(
     val fullName: String?, val phone: String?, val addressLine1: String?,
     val addressLine2: String?, val city: String?, val state: String?,
     val postalCode: String?, val country: String?,
+    val latitude: Double? = null, val longitude: Double? = null,
 )
 
 data class OrderPriceBreakdown(

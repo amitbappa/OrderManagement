@@ -97,7 +97,8 @@ class CatalogMapperTest {
 
         assertEquals(listOf(1L, 2L), product.selectableVariants.map { it.id })
         assertEquals(listOf(1L), product.orderableVariants.map { it.id })
-        assertEquals("Variant 2 — ₹449 — Out of stock", product.selectableVariants[1].selectionLabel)
+        org.junit.Assert.assertNull(product.selectableVariants[1].currency)
+        assertEquals("Variant 2 — 449.00 — Out of stock", product.selectableVariants[1].selectionLabel)
     }
 
     private fun variant(

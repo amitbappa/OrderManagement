@@ -26,7 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.thinking.orderapplication.domain.model.Category
-import com.thinking.orderapplication.domain.model.StoreAvailability
+import com.thinking.orderapplication.ui.common.statusLabel
+import com.thinking.orderapplication.ui.common.scheduleLabel
 import com.thinking.orderapplication.ui.common.ErrorContent
 import com.thinking.orderapplication.ui.common.CartTopBarAction
 import com.thinking.orderapplication.ui.product.list.ProductCard
@@ -39,6 +40,7 @@ fun StoreCatalogRoute(
     onCartClick: () -> Unit,
     cartItemCount: Int = 0,
     viewModel: StoreCatalogViewModel = hiltViewModel(),
+    backLabel: String = "Stores",
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     StoreCatalogScreen(
@@ -51,6 +53,7 @@ fun StoreCatalogRoute(
         onCategorySelected = viewModel::selectCategory,
         onRetry = viewModel::loadCatalog,
         onLoadMore = viewModel::loadMore,
+        backLabel = backLabel,
     )
 }
 
@@ -66,23 +69,25 @@ fun StoreCatalogScreen(
     onCategorySelected: (Long?) -> Unit,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
+    backLabel: String = "Stores",
 ) {
     Scaffold(topBar = {
         TopAppBar(
             title = { Text(state.store?.name ?: "Store catalog") },
-            navigationIcon = { TextButton(onClick = onBack) { Text("Stores") } },
+            navigationIcon = { TextButton(onClick = onBack) { Text(backLabel) } },
             actions = { CartTopBarAction(cartItemCount, onCartClick) },
         )
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            state.store?.availability?.let { availability ->
+            state.store?.let { store ->
+                val availability = store.availability
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Text(
-                        if (availability.available) "Open now" else availability.customerMessage,
-                        color = if (availability.available) androidx.compose.material3.MaterialTheme.colorScheme.primary
+                        availability.statusLabel(),
+                        color = if (availability?.available == true) androidx.compose.material3.MaterialTheme.colorScheme.primary
                         else androidx.compose.material3.MaterialTheme.colorScheme.error,
                     )
-                    Text(availability.todayHoursLabel())
+                    availability?.let { Text(it.scheduleLabel()) }
                 }
             }
             if (state.categories.isNotEmpty()) CategoryRow(
@@ -122,14 +127,6 @@ fun StoreCatalogScreen(
                 }
             }
         }
-    }
-}
-
-private fun StoreAvailability.todayHoursLabel(): String = if (currentDayHours.isEmpty()) {
-    "Closed today"
-} else {
-    "Today: " + currentDayHours.joinToString(", ") { interval ->
-        "${interval.openTime}–${interval.closeTime}" + if (interval.overnight) " (next day)" else ""
     }
 }
 

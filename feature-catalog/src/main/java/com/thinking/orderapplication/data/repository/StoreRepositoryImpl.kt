@@ -3,7 +3,9 @@ package com.thinking.orderapplication.data.repository
 import com.google.gson.Gson
 import com.thinking.orderapplication.data.remote.api.StoreApi
 import com.thinking.orderapplication.data.remote.dto.ErrorResponseDto
-import com.thinking.orderapplication.data.remote.mapper.toDomain
+import com.thinking.orderapplication.data.remote.mapper.*
+import com.thinking.orderapplication.domain.model.*
+import kotlinx.coroutines.CancellationException
 import com.thinking.orderapplication.domain.model.Category
 import com.thinking.orderapplication.domain.model.Store
 import com.thinking.orderapplication.domain.repository.StoreRepository
@@ -18,6 +20,27 @@ class StoreRepositoryImpl @Inject constructor(
     private val api: StoreApi,
     private val gson: Gson,
 ) : StoreRepository {
+    override suspend fun getDiscoveryMetadata(locale: String) = execute(
+        { api.getDiscoveryMetadata(locale = locale) },
+    ) { it.toDiscoveryDomain() }
+
+    override suspend fun getDiscoveryPage(categoryKey: String, kind: DiscoveryResultKind, cursor: String?): ApiResult<DiscoveryPage> =
+        if (kind == DiscoveryResultKind.DISHES) execute(
+            { api.getDiscoveryDishes(categoryKey = categoryKey, cursor = cursor) },
+        ) { body ->
+            body.validateDiscovery(categoryKey, kind)
+            DiscoveryPage(body.taxonomyRevision, dishes = body.items.map { it.toDiscoveryDomain(categoryKey) },
+                partial = body.dataStatus == "PARTIAL", warningCodes = body.warnings.map { it.code },
+                hasNext = body.page.hasNext, nextCursor = body.page.nextCursor)
+        } else execute(
+            { api.getDiscoveryRestaurants(categoryKey = categoryKey, cursor = cursor) },
+        ) { body ->
+            body.validateDiscovery(categoryKey, kind)
+            DiscoveryPage(body.taxonomyRevision, restaurants = body.items.map { it.toDiscoveryDomain(categoryKey) },
+                partial = body.dataStatus == "PARTIAL", warningCodes = body.warnings.map { it.code },
+                hasNext = body.page.hasNext, nextCursor = body.page.nextCursor)
+        }
+
     override suspend fun getStores(channel: OrderChannel) = execute(
         { api.getStores(channel.backendValue) },
     ) { stores ->
@@ -37,6 +60,13 @@ class StoreRepositoryImpl @Inject constructor(
             }
         }
 
+    override suspend fun getChannelCategories(channel: OrderChannel) =
+        execute({ api.getChannelCategories(channel.backendValue) }) { categories ->
+            categories.map { it.toDomain() }.also { mapped ->
+                if (mapped.any { it.orderChannel != channel }) throw ChannelMismatchException()
+            }
+        }
+
     private suspend fun <T, R> execute(
         request: suspend () -> Response<T>,
         transform: (T) -> R,
@@ -46,8 +76,13 @@ class StoreRepositoryImpl @Inject constructor(
         when {
             response.isSuccessful && body != null -> ApiResult.Success(transform(body))
             response.isSuccessful -> ApiResult.Error("The server returned an empty response.", response.code())
-            else -> ApiResult.Error(parseError(response) ?: defaultMessage(response.code()), response.code())
+            else -> {
+                val error = parseError(response)
+                ApiResult.Error(error?.message?.takeIf(String::isNotBlank) ?: defaultMessage(response.code()), response.code(), error?.code)
+            }
         }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
     } catch (_: ChannelMismatchException) {
         ApiResult.Error("Store or category not found.", 404)
     } catch (_: IOException) {
@@ -56,10 +91,9 @@ class StoreRepositoryImpl @Inject constructor(
         ApiResult.Error("The catalog response could not be read. Please try again.")
     }
 
-    private fun parseError(response: Response<*>): String? = response.errorBody()?.string()
+    private fun parseError(response: Response<*>): ErrorResponseDto? = response.errorBody()?.string()
         ?.takeIf(String::isNotBlank)
-        ?.let { runCatching { gson.fromJson(it, ErrorResponseDto::class.java).message }.getOrNull() }
-        ?.takeIf(String::isNotBlank)
+        ?.let { runCatching { gson.fromJson(it, ErrorResponseDto::class.java) }.getOrNull() }
 
     private fun defaultMessage(code: Int) = when (code) {
         400 -> "The catalog request is invalid."

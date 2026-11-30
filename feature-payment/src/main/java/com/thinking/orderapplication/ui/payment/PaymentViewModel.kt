@@ -103,7 +103,7 @@ class PaymentViewModel @Inject constructor(
     }
 
     fun beginRazorpay() {
-        if (_state.value.isProcessing || _state.value.razorpayCheckout != null) return
+        if (_state.value.isProcessing || _state.value.razorpayCheckout != null || !shouldOfferRazorpay(_state.value.payment)) return
         viewModelScope.launch {
             _state.update { it.copy(isProcessing = true, errorMessage = null) }
             when (val result = payments.initializeRazorpay(orderId)) {
@@ -149,7 +149,7 @@ class PaymentViewModel @Inject constructor(
                     orderResult is ApiResult.Success
                 accept(paymentResult.data, confirmed)
             }
-            is ApiResult.Error -> _state.update { it.copy(isLoading = false, isProcessing = false, isRefreshing = false, errorMessage = paymentResult.message) }
+            is ApiResult.Error -> _state.update { it.copy(isLoading = false, isProcessing = false, isRefreshing = false, isVerifying = false, razorpayCheckout = null, errorMessage = paymentResult.message) }
         }
     }
 
@@ -168,7 +168,7 @@ class PaymentViewModel @Inject constructor(
     private suspend fun accept(payment: Payment, confirmed: Boolean = false) {
         if (payment.status == PaymentStatus.SUCCESS && confirmed) store.clear()
         else store.save(payment.id, payment.orderId, channel)
-        _state.update { it.copy(isLoading = false, isInitializing = false, isProcessing = false, isRefreshing = false, payment = payment, orderConfirmed = confirmed, errorMessage = null) }
+        _state.update { it.copy(isLoading = false, isInitializing = false, isProcessing = false, isRefreshing = false, isVerifying = false, razorpayCheckout = null, payment = payment, orderConfirmed = confirmed, errorMessage = null) }
     }
 
     private suspend fun validateOrder(): Boolean {

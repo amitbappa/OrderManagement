@@ -31,6 +31,15 @@ class StoreApiTest {
     }
 
     private fun json(body: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(body)
+
+    @Test fun `channel categories use existing public endpoint and preserve merchant ownership`() = kotlinx.coroutines.test.runTest {
+        server.enqueue(json("""[{"id":91,"storeId":7,"storeName":"Restaurant","orderChannel":"FOOD","name":"Pizza","displayOrder":1,"active":true}]"""))
+        val category = api.getChannelCategories("FOOD").body()!!.single()
+        assertEquals("/api/categories?channel=FOOD", server.takeRequest().path)
+        assertEquals(91L, category.id)
+        assertEquals(7L, category.storeId)
+        assertEquals("Pizza", category.name)
+    }
     private companion object {
         const val STORE = """{"id":7,"code":"MARKET","name":"Market","type":"MARKET","description":null,"imageUrl":null,"active":true,"acceptingOrders":true,"minimumOrderAmount":0,"deliveryFee":0,"handlingFee":0,"estimatedPreparationMinutes":10,"createdAt":"2026-08-01T00:00:00","updatedAt":"2026-08-01T00:00:00"}"""
     }

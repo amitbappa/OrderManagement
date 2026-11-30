@@ -67,16 +67,17 @@ class CustomerChromeTest {
     @Test
     fun homeUsesCompactScopedCommerceControlsWithoutDuplicatePermanentActions() {
         val browsed = mutableListOf<OrderChannel>()
+        var category: String? = null
         composeRule.setContent {
             MaterialTheme {
                 CustomerHomeRoute(
-                    applicationName = "FoodNest",
                     deliveryAddress = "Home · Park Street, Kolkata",
                     onDeliveryAddress = {},
                     onBrowse = { browsed += it },
                     onSearch = {},
                     cartItemCount = 0,
                     onCart = {},
+                    onFoodCategory = { category = it },
                 )
             }
         }
@@ -87,7 +88,8 @@ class CustomerChromeTest {
         composeRule.onNodeWithContentDescription("Food mode").assertIsSelected()
         composeRule.onNodeWithText("Search restaurants or dishes").assertExists()
         composeRule.onNodeWithText("Biryani").performClick()
-        assertEquals(listOf(OrderChannel.FOOD), browsed)
+        assertEquals("Biryani", category)
+        assertEquals(emptyList<OrderChannel>(), browsed)
         composeRule.onNodeWithContentDescription("Market mode").performClick()
         composeRule.onNodeWithContentDescription("Market mode").assertIsSelected()
         composeRule.onNodeWithText("Search groceries or products").assertExists()

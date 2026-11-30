@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_all_categories">All</string>
+    <string name="home_food">Food</string>
+    <string name="home_market">Market</string>
+    <string name="home_mode_description">%1$s mode</string>
+    <string name="home_deliver_to">Deliver to</string>
+    <string name="home_delivery_address">Delivery address</string>
+    <string name="home_search_food">Search restaurants or dishes</string>
+    <string name="home_search_market">Search groceries or products</string>
+</resources>

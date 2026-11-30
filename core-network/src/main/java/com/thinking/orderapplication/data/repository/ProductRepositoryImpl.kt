@@ -2,6 +2,7 @@ package com.thinking.orderapplication.data.repository
 
 import com.google.gson.Gson
 import com.thinking.orderapplication.data.remote.api.ProductApi
+import com.thinking.orderapplication.data.remote.api.StoreApi
 import com.thinking.orderapplication.data.remote.dto.ErrorResponseDto
 import com.thinking.orderapplication.data.remote.mapper.toDomain
 import com.thinking.orderapplication.domain.model.Product
@@ -10,12 +11,15 @@ import com.thinking.orderapplication.domain.repository.ProductRepository
 import com.thinking.orderapplication.domain.common.ApiResult
 import retrofit2.Response
 import java.io.IOException
+import java.util.Currency
+import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 import com.thinking.orderapplication.config.OrderChannel
 
 class ProductRepositoryImpl @Inject constructor(
     private val productApi: ProductApi,
     private val gson: Gson,
+    private val storeApi: StoreApi,
 ) : ProductRepository {
     override suspend fun getProducts(channel: OrderChannel): ApiResult<List<Product>> =
         safeApiCall(
@@ -26,11 +30,32 @@ class ProductRepositoryImpl @Inject constructor(
             },
         )
 
-    override suspend fun getProduct(id: Long, channel: OrderChannel): ApiResult<Product> =
-        safeApiCall(
+    override suspend fun getProduct(id: Long, channel: OrderChannel): ApiResult<Product> {
+        val result = safeApiCall(
             request = { productApi.getProduct(id, channel.backendValue) },
             transform = { dto -> dto.toDomain().requireChannel(channel) },
         )
+        if (result !is ApiResult.Success) return result
+        val product = result.data
+        val storeId = product.storeId ?: return result
+        // Full ProductResponse has no currency. Resolve its owning merchant once per detail load,
+        // never for each card/list item. Failed context must not turn into a device-locale currency.
+        val currency = try {
+            val response = storeApi.getStore(storeId, channel.backendValue)
+            response.body()?.takeIf {
+                response.isSuccessful && it.id == storeId &&
+                    OrderChannel.fromBackendValue(it.orderChannel) == channel
+            }?.currency?.let { code ->
+                runCatching { Currency.getInstance(code).currencyCode }.getOrNull()
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        return ApiResult.Success(product.copy(currency = currency,
+            variants = product.variants.map { it.copy(currency = currency) }))
+    }
 
     override suspend fun getStoreProducts(
         storeId: Long,
@@ -66,6 +91,8 @@ class ProductRepositoryImpl @Inject constructor(
                     statusCode = response.code(),
                 )
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: ChannelMismatchException) {
             ApiResult.Error("Product not found.", 404)
         } catch (_: IOException) {

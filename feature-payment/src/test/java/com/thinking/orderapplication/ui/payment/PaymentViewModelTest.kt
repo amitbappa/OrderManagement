@@ -243,7 +243,7 @@ class PaymentViewModelTest {
     }
 
     @Test fun `Razorpay initialization persists provider correlation before Activity launch`() = runTest(dispatcher) {
-        coEvery { payments.getForOrder(30) } returns ApiResult.Success(payment(PaymentStatus.PENDING))
+        coEvery { payments.getForOrder(30) } returns ApiResult.Success(payment(PaymentStatus.PENDING).copy(method = PaymentMethod.RAZORPAY))
         coEvery { payments.initializeRazorpay(30) } returns ApiResult.Success(razorpayCheckout())
         val vm = viewModel()
         advanceUntilIdle()
@@ -307,6 +307,36 @@ class PaymentViewModelTest {
         coVerify(exactly = 0) { payments.process(any(), any()) }
     }
 
+    @Test fun `pending verification refresh releases spinner and checkout without assuming payment success`() = runTest(dispatcher) {
+        coEvery { payments.getForOrder(30) } returns ApiResult.Success(payment(PaymentStatus.PENDING))
+        coEvery { payments.initializeRazorpay(30) } returns ApiResult.Success(razorpayCheckout())
+        coEvery { payments.verifyRazorpay(30,"rp_pay_30","rp_order_30","signature") } returns ApiResult.Success(payment(PaymentStatus.PENDING))
+        val vm=viewModel();advanceUntilIdle();vm.beginRazorpay();advanceUntilIdle()
+        vm.razorpaySuccess("rp_pay_30","rp_order_30","signature");advanceUntilIdle()
+        Assert.assertFalse(vm.state.value.isVerifying);Assert.assertNull(vm.state.value.razorpayCheckout)
+        Assert.assertEquals(PaymentStatus.PENDING,vm.state.value.payment?.status);coVerify(exactly=0){store.clear()}
+    }
+    @Test fun `refresh failure after verification clears busy state but preserves recovery session`() = runTest(dispatcher) {
+        coEvery { payments.getForOrder(30) } returnsMany listOf(ApiResult.Success(payment(PaymentStatus.PENDING)),ApiResult.Error("synthetic timeout",503))
+        coEvery { payments.verifyRazorpay(30,"rp_pay_30","rp_order_30","signature") } returns ApiResult.Success(payment(PaymentStatus.SUCCESS,"SHIPPED"))
+        val vm=viewModel();advanceUntilIdle();vm.razorpaySuccess("rp_pay_30","rp_order_30","signature");advanceUntilIdle()
+        Assert.assertFalse(vm.state.value.isVerifying);Assert.assertNull(vm.state.value.razorpayCheckout)
+        Assert.assertEquals("synthetic timeout",vm.state.value.errorMessage);coVerify(exactly=0){store.clear()}
+    }
+    @Test fun `successful late capture with shipped order clears recovery using authoritative state`() = runTest(dispatcher) {
+        coEvery { payments.getForOrder(30) } returnsMany listOf(ApiResult.Success(payment(PaymentStatus.PENDING)),ApiResult.Success(payment(PaymentStatus.SUCCESS,"SHIPPED")))
+        coEvery { payments.verifyRazorpay(30,"rp_pay_30","rp_order_30","signature") } returns ApiResult.Success(payment(PaymentStatus.SUCCESS,"SHIPPED"))
+        coEvery { orders.getOrderDetails(30,OrderChannel.MARKET) } returns ApiResult.Success(order("SHIPPED"))
+        val vm=viewModel();advanceUntilIdle();vm.razorpaySuccess("rp_pay_30","rp_order_30","signature");advanceUntilIdle()
+        Assert.assertFalse(vm.state.value.isVerifying);Assert.assertTrue(vm.state.value.orderConfirmed);coVerify(exactly=1){store.clear()}
+    }
+
+    @Test fun `refund state cannot initiate another checkout even through direct ViewModel action`() = runTest(dispatcher) {
+        coEvery { payments.getForOrder(30) } returns ApiResult.Success(payment(PaymentStatus.REFUND_PENDING))
+        val vm=viewModel();advanceUntilIdle();vm.beginRazorpay();advanceUntilIdle()
+        coVerify(exactly=0){payments.initializeRazorpay(any())}
+    }
+
     private fun viewModel() = PaymentViewModel(
         SavedStateHandle(mapOf("orderId" to 30L)),
         payments,
@@ -314,6 +344,16 @@ class PaymentViewModelTest {
         store,
         razorpayResults,
     )
+
+    @Test fun `sandbox payment does not initialize Razorpay`() = runTest(dispatcher) {
+        coEvery { payments.getForOrder(30) } returns ApiResult.Success(payment(PaymentStatus.PENDING))
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.beginRazorpay()
+        advanceUntilIdle()
+        coVerify(exactly = 0) { payments.initializeRazorpay(any()) }
+        Assert.assertNull(vm.state.value.razorpayCheckout)
+    }
 
     private fun payment(status: PaymentStatus, orderStatus: String = "CREATED") = Payment(
         10, "PAY-X", BigDecimal("500.00"), PaymentMethod.SANDBOX, "INR", status,

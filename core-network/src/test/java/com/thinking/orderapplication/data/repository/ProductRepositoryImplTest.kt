@@ -1,6 +1,7 @@
 package com.thinking.orderapplication.data.repository
 
 import com.google.gson.Gson
+import com.thinking.orderapplication.data.remote.api.StoreApi
 import com.thinking.orderapplication.data.remote.api.ProductApi
 import com.thinking.orderapplication.domain.common.ApiResult
 import com.thinking.orderapplication.config.FixedAppConfiguration
@@ -30,7 +31,7 @@ class ProductRepositoryImplTest {
             .addConverterFactory(GsonConverterFactory.create(gson))
             .build()
             .create(ProductApi::class.java)
-        repository = ProductRepositoryImpl(api, gson)
+        repository = ProductRepositoryImpl(api, gson, storeApi())
     }
 
     @After
@@ -130,7 +131,7 @@ class ProductRepositoryImplTest {
 
     @Test
     fun `food accepts food Product and rejects market Product`() = kotlinx.coroutines.test.runTest {
-        val food = ProductRepositoryImpl(api(), Gson())
+        val food = ProductRepositoryImpl(api(), Gson(), storeApi())
         server.enqueue(jsonResponse(PRODUCT_JSON.replace("MARKET", "FOOD")))
         assertEquals(10L, (food.getProduct(10, OrderChannel.FOOD) as ApiResult.Success).data.id)
         server.enqueue(jsonResponse(PRODUCT_JSON))
@@ -142,6 +143,53 @@ class ProductRepositoryImplTest {
         server.enqueue(jsonResponse("""{"content":[${PRODUCT_JSON.replace("MARKET", "FOOD")}],"number":0,"size":20,"totalElements":1,"totalPages":1,"first":true,"last":true,"empty":false}"""))
         assertEquals(404, (repository.getStoreProducts(1, com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Error).statusCode)
     }
+
+    @Test
+    fun `detail currency comes from exact merchant in two currencies regardless of device locale`() = kotlinx.coroutines.test.runTest {
+        val previous = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.US)
+            for (code in listOf("INR", "EUR")) {
+                server.enqueue(jsonResponse(productWithStore()))
+                server.enqueue(jsonResponse("""{"id":1,"orderChannel":"MARKET","currency":"$code"}"""))
+                val result = repository.getProduct(10, OrderChannel.MARKET) as ApiResult.Success
+                assertEquals(code, result.data.currency)
+                assertEquals(code, result.data.variants.single().currency)
+                assertEquals("4999.00", result.data.price.toPlainString())
+                assertEquals("12.30", result.data.variants.single().price.toPlainString())
+                assertEquals("/api/products/10?channel=MARKET", server.takeRequest().path)
+                assertEquals("/api/stores/1?channel=MARKET", server.takeRequest().path)
+            }
+        } finally { java.util.Locale.setDefault(previous) }
+    }
+
+    @Test
+    fun `missing failed invalid or foreign merchant currency never falls back to device denomination`() = kotlinx.coroutines.test.runTest {
+        for (merchant in listOf(
+            """{"id":2,"orderChannel":"MARKET","currency":"USD"}""",
+            """{"id":1,"orderChannel":"FOOD","currency":"USD"}""",
+            """{"id":1,"orderChannel":"MARKET"}""",
+            """{"id":1,"orderChannel":"MARKET","currency":"bogus"}""",
+        )) {
+            server.enqueue(jsonResponse(productWithStore())); server.enqueue(jsonResponse(merchant))
+            val product = (repository.getProduct(10, OrderChannel.MARKET) as ApiResult.Success).data
+            org.junit.Assert.assertNull(product.currency)
+            org.junit.Assert.assertNull(product.variants.single().currency)
+            assertEquals("1 piece — 12.30", product.variants.single().selectionLabel)
+        }
+        server.enqueue(jsonResponse(productWithStore())); server.enqueue(errorResponse(503, "Unavailable"))
+        org.junit.Assert.assertNull((repository.getProduct(10, OrderChannel.MARKET) as ApiResult.Success).data.currency)
+    }
+
+    private fun productWithStore(): String {
+        val json = Gson().fromJson(PRODUCT_JSON, com.google.gson.JsonObject::class.java)
+        json.addProperty("storeId", 1)
+        json.add("variants", Gson().fromJson("""[{"id":20,"productId":10,"name":"Default","sku":"QA","quantityValue":1,"unitType":"PIECE","price":12.30,"stock":5,"defaultVariant":true,"active":true,"available":true}]""", com.google.gson.JsonArray::class.java))
+        return json.toString()
+    }
+
+    private fun storeApi() = Retrofit.Builder().baseUrl(server.url("/"))
+        .addConverterFactory(GsonConverterFactory.create()).build().create(StoreApi::class.java)
 
     private fun api() = Retrofit.Builder().baseUrl(server.url("/"))
         .addConverterFactory(GsonConverterFactory.create()).build().create(ProductApi::class.java)

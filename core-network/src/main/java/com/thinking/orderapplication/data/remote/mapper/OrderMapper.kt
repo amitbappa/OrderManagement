@@ -102,6 +102,7 @@ private fun AppliedPromotionResponseDto.toDomain() = AppliedPromotion(
 
 private fun OrderAddressResponseDto.toDomain() = OrderAddressSnapshot(
     fullName, phone, addressLine1, addressLine2, city, state, postalCode, country,
+    latitude, longitude,
 )
 
 private fun OrderPriceBreakdownDto.toDomain() = OrderPriceBreakdown(

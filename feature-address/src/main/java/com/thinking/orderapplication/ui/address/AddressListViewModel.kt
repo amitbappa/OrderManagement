@@ -19,6 +19,8 @@ class AddressListViewModel @Inject constructor(
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(AddressListUiState())
     val uiState: StateFlow<AddressListUiState> = _uiState.asStateFlow()
+    private var loadingAddresses = false
+    private var addressLoadFailed = false
 
     init {
         viewModelScope.launch { repository.addresses.collect { list -> _uiState.update { it.copy(addresses = list) } } }
@@ -26,13 +28,30 @@ class AddressListViewModel @Inject constructor(
     }
 
     fun loadAddresses(refresh: Boolean = false) {
+        if (loadingAddresses) return
+        loadingAddresses = true
         _uiState.update { it.copy(isLoading = !refresh, isRefreshing = refresh, errorMessage = null) }
         viewModelScope.launch {
-            when (val result = repository.getAddresses()) {
-                is ApiResult.Success -> _uiState.update { it.copy(isLoading = false, isRefreshing = false, addresses = result.data) }
-                is ApiResult.Error -> _uiState.update { it.copy(isLoading = false, isRefreshing = false, errorMessage = result.message) }
+            try {
+                when (val result = repository.getAddresses()) {
+                    is ApiResult.Success -> {
+                        addressLoadFailed = false
+                        _uiState.update { it.copy(isLoading = false, isRefreshing = false, addresses = result.data) }
+                    }
+                    is ApiResult.Error -> {
+                        addressLoadFailed = true
+                        _uiState.update { it.copy(isLoading = false, isRefreshing = false, errorMessage = result.message) }
+                    }
+                }
+            } finally {
+                loadingAddresses = false
             }
         }
+    }
+
+    /** Home Retry recovers a failed read without refetching an already healthy address list. */
+    fun retryFailedLoad() {
+        if (addressLoadFailed) loadAddresses()
     }
 
     fun requestDelete(address: Address) { if (_uiState.value.deletingAddressId == null) _uiState.update { it.copy(pendingDelete = address) } }
