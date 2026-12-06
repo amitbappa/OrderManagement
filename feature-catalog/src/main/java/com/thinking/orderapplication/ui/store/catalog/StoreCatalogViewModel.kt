@@ -33,6 +33,7 @@ class StoreCatalogViewModel @Inject constructor(
 
     fun loadCatalog() = viewModelScope.launch {
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+        val disclosures = async { storeRepository.getDisclosures(storeId) }
         val store = async { storeRepository.getStore(storeId, channel) }
         val categories = async { storeRepository.getCategories(storeId, channel) }
         val products = async { productRepository.getStoreProducts(storeId, channel) }
@@ -46,7 +47,14 @@ class StoreCatalogViewModel @Inject constructor(
             else -> null
         }
         if (error != null) {
-            _uiState.update { it.copy(isLoading = false, errorMessage = error.message) }
+            if (error.statusCode == 404 || error.statusCode == 410) {
+                _uiState.value = StoreCatalogUiState(
+                    isLoading = false,
+                    errorMessage = "This store is no longer available for browsing.",
+                )
+            } else {
+                _uiState.update { it.copy(isLoading = false, errorMessage = error.message) }
+            }
             return@launch
         }
         val storeData = (storeResult as ApiResult.Success).data
@@ -55,6 +63,7 @@ class StoreCatalogViewModel @Inject constructor(
         _uiState.value = StoreCatalogUiState(
             isLoading = false,
             store = storeData,
+            disclosures = disclosures.await(),
             categories = categoryData,
             products = page.products,
             currentPage = page.pageNumber,

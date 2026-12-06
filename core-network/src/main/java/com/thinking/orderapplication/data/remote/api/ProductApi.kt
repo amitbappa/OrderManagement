@@ -8,6 +8,9 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 
 interface ProductApi {
+    @GET("api/marketplace/products/{id}/disclosures")
+    suspend fun verifiedDisclosures(@Path("id") id: Long, @Query("variantId") variantId: Long?): Response<Map<String, String>>
+
     @GET("api/products")
     suspend fun getProducts(@Query("channel") channel: String): Response<List<ProductResponseDto>>
 

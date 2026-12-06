@@ -9,6 +9,8 @@ import com.thinking.orderapplication.domain.common.ApiResult
 import com.thinking.orderapplication.config.OrderChannel
 
 interface StoreRepository {
+    suspend fun getDisclosures(storeId: Long): Map<String, String> = emptyMap()
+
     suspend fun getDiscoveryMetadata(locale: String): ApiResult<DiscoveryMetadata>
     suspend fun getDiscoveryPage(categoryKey: String,
         kind: DiscoveryResultKind,

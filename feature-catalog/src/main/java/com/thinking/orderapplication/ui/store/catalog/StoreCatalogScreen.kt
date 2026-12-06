@@ -90,6 +90,8 @@ fun StoreCatalogScreen(
                     availability?.let { Text(it.scheduleLabel()) }
                 }
             }
+            state.disclosures["legalName"]?.let { Text("Legal supplier: ${it}", Modifier.padding(horizontal = 16.dp)) }
+            state.disclosures["foodRegistration"]?.let { Text("Verified FSSAI: ${it}", Modifier.padding(horizontal = 16.dp)) }
             if (state.categories.isNotEmpty()) CategoryRow(
                 state.categories, state.selectedCategoryId, onCategorySelected,
             )

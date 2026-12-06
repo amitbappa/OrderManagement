@@ -20,6 +20,12 @@ class StoreRepositoryImpl @Inject constructor(
     private val api: StoreApi,
     private val gson: Gson,
 ) : StoreRepository {
+    override suspend fun getDisclosures(storeId: Long): Map<String, String> =
+        when (val result = execute({ api.getDisclosures(storeId) }) { it }) {
+            is ApiResult.Success -> result.data.filterKeys { it in setOf("legalName", "foodRegistration") }
+            is ApiResult.Error -> emptyMap()
+        }
+
     override suspend fun getDiscoveryMetadata(locale: String) = execute(
         { api.getDiscoveryMetadata(locale = locale) },
     ) { it.toDiscoveryDomain() }

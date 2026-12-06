@@ -5,6 +5,7 @@ import com.thinking.orderapplication.domain.model.Product
 import com.thinking.orderapplication.domain.model.Store
 
 data class StoreCatalogUiState(
+    val disclosures: Map<String, String> = emptyMap(),
     val isLoading: Boolean = true,
     val isLoadingMore: Boolean = false,
     val store: Store? = null,

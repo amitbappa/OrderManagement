@@ -6,6 +6,8 @@ import com.thinking.orderapplication.domain.common.ApiResult
 import com.thinking.orderapplication.config.OrderChannel
 
 interface ProductRepository {
+    suspend fun verifiedDisclosures(id: Long, variantId: Long?): Map<String, String>? = null
+
     suspend fun getProducts(channel: OrderChannel): ApiResult<List<Product>>
     suspend fun getProduct(id: Long, channel: OrderChannel): ApiResult<Product>
     suspend fun getStoreProducts(
