@@ -93,7 +93,8 @@ fun CheckoutPreviewResponseDto.toDomain(): CheckoutPreview = CheckoutPreview(
     items.map { CartItem(it.id, it.productId, it.productName, it.price, it.quantity, it.total) },
     address?.toDomain(), priceBreakdown.toDomain(), estimatedPreparationMinutes,
     availablePaymentMethods, appliedPromotion?.toDomain(), currency?.takeIf(String::isNotBlank) ?: "INR",
-    store?.availability?.toDomain(),
+    store?.availability?.toDomain(), selectedPaymentMethod, codAvailabilityReason,
+    deliveryOwner, deliveryProviderName, quoteVersion,
 )
 
 private fun AppliedPromotionResponseDto.toDomain() = AppliedPromotion(

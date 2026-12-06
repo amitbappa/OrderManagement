@@ -11,6 +11,11 @@ data class CheckoutPreviewResponseDto(
     val currency: String? = null,
     val estimatedPreparationMinutes: Int?,
     val availablePaymentMethods: List<String> = emptyList(),
+    val selectedPaymentMethod: String? = null,
+    val codAvailabilityReason: String? = null,
+    val deliveryOwner: String? = null,
+    val deliveryProviderName: String? = null,
+    val quoteVersion: String? = null,
 )
 
 data class AppliedPromotionResponseDto(

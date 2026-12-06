@@ -161,6 +161,7 @@ fun CheckoutScreen(
                             modifier = Modifier.padding(top = 8.dp),
                         )
                     }
+                    preview.deliveryProviderName?.let { Text("Delivery by $it") }
                     val price = preview.priceBreakdown
                     val currency = preview.currency
                     Text("Items subtotal: ${price.itemTotal.add(price.optionTotal).formatPrice(currency)}", modifier = Modifier.padding(top = 8.dp))
@@ -180,7 +181,9 @@ fun CheckoutScreen(
                 if (state.isPreviewLoading) CircularProgressIndicator(Modifier.padding(top = 12.dp))
                 state.previewError?.let {
                     ErrorContent(it, Modifier.padding(top = 12.dp))
-                    TextButton(onClick = onRefreshPreview) { Text("Refresh summary") }
+                }
+                TextButton(onClick = onRefreshPreview, enabled = !state.isPlacingOrder && !state.isPreviewLoading) {
+                    Text("Refresh checkout")
                 }
                 Text("Promo code", style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(top = 20.dp))
@@ -224,7 +227,7 @@ fun CheckoutScreen(
                 listOf(
                     PaymentMethod.RAZORPAY to "Pay Online",
                     PaymentMethod.CASH_ON_DELIVERY to "Cash on Delivery",
-                ).filter { (method, _) -> availableMethods.isEmpty() || method.name in availableMethods }
+                ).filter { (method, _) -> method.name in availableMethods }
                     .forEach { (method, label) ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(
@@ -240,7 +243,10 @@ fun CheckoutScreen(
                 }
                 Button(
                     onClick = onPlaceOrder,
-                    enabled = !state.isPlacingOrder && !state.storeUnavailable && state.preview != null,
+                    enabled = !state.isPlacingOrder && !state.storeUnavailable && !state.isPreviewLoading &&
+                        state.selectedPaymentMethod.name in availableMethods &&
+                        (state.preview?.quotedPaymentMethod == null ||
+                            state.preview.quotedPaymentMethod == state.selectedPaymentMethod.name),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 24.dp),

@@ -41,4 +41,5 @@ data class CheckoutRequestDto(
     val expectedPayableAmount: BigDecimal? = null,
     val paymentMethod: String? = null,
     val couponCode: String? = null,
+    val quoteVersion: String? = null,
 )

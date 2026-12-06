@@ -53,6 +53,8 @@ class CheckoutViewModel @Inject constructor(
     )
     val navigationEvent: StateFlow<CheckoutNavigationEvent?> = _navigationEvent.asStateFlow()
 
+    private var previewGeneration = 0L
+
     init {
         viewModelScope.launch {
             addressRepository.addresses.collect { addresses ->
@@ -134,27 +136,32 @@ class CheckoutViewModel @Inject constructor(
     fun loadPreview() {
         val addressId = _uiState.value.selectedAddressId ?: return
         if (_uiState.value.cart?.items.isNullOrEmpty()) return
+        val generation = ++previewGeneration
+        val requestState = _uiState.value
+        _uiState.update { it.copy(isPreviewLoading = true, previewError = null) }
         viewModelScope.launch {
-            _uiState.update { it.copy(isPreviewLoading = true, previewError = null) }
-            val requestedCoupon = _uiState.value.activeCouponCode
-            when (val result = orderRepository.preview(channel, addressId, _uiState.value.deliveryInstructions, requestedCoupon)) {
+            val requestedCoupon = requestState.activeCouponCode
+            val result = orderRepository.preview(channel, addressId, requestState.deliveryInstructions,
+                requestedCoupon, requestState.selectedPaymentMethod)
+            if (generation != previewGeneration || _uiState.value.selectedAddressId != addressId) return@launch
+            when (result) {
                 is ApiResult.Success -> _uiState.update {
-                    val available = result.data.availablePaymentMethods
-                    val selected = it.selectedPaymentMethod.takeIf { method -> method.name in available }
-                        ?: PaymentMethod.RAZORPAY.takeIf { method -> method.name in available }
-                        ?: PaymentMethod.CASH_ON_DELIVERY.takeIf { method -> method.name in available }
-                        ?: it.selectedPaymentMethod
+                    val codUnavailable = it.selectedPaymentMethod == PaymentMethod.CASH_ON_DELIVERY &&
+                        PaymentMethod.CASH_ON_DELIVERY.name !in result.data.availablePaymentMethods
                     it.copy(
                         isPreviewLoading = false,
                         preview = result.data,
                         previewError = null,
-                        selectedPaymentMethod = selected,
+                        submissionError = if (codUnavailable) {
+                            "Cash on delivery is no longer available. Select Pay Online and review the new total."
+                        } else it.submissionError,
                         couponError = if (requestedCoupon != null) null else it.couponError,
                         storeUnavailable = result.data.storeAvailability?.available == false,
                     )
                 }
                 is ApiResult.Error -> {
-                    if (requestedCoupon != null) {
+                    if (requestedCoupon != null && (result.statusCode == 400 || result.code?.startsWith("PROMOTION_") == true)) {
+                        savedStateHandle.remove<String>(ACTIVE_COUPON_KEY)
                         _uiState.update { it.copy(isPreviewLoading = false, activeCouponCode = null, couponError = result.message) }
                         loadPreview()
                     } else _uiState.update {
@@ -173,9 +180,10 @@ class CheckoutViewModel @Inject constructor(
     fun selectPaymentMethod(method: PaymentMethod) {
         if (_uiState.value.isPlacingOrder) return
         val available = _uiState.value.preview?.availablePaymentMethods.orEmpty()
-        if (available.isEmpty() || method.name in available) {
+        if (method.name in available && method != _uiState.value.selectedPaymentMethod) {
             _uiState.update { it.copy(selectedPaymentMethod = method, submissionError = null) }
             savedStateHandle[PAYMENT_METHOD_KEY] = method.name
+            loadPreview()
         }
     }
 
@@ -215,6 +223,12 @@ class CheckoutViewModel @Inject constructor(
             return
         }
 
+        val preview = state.preview
+        if (state.isPreviewLoading || preview == null ||
+            state.selectedPaymentMethod.name !in preview.availablePaymentMethods ||
+            (preview.quotedPaymentMethod != null && preview.quotedPaymentMethod != state.selectedPaymentMethod.name)
+        ) return
+
         // Set the guard before launching so two immediate taps cannot enqueue
         // separate checkout requests.
         _uiState.update {
@@ -226,9 +240,10 @@ class CheckoutViewModel @Inject constructor(
                 channel,
                 addressId,
                 state.deliveryInstructions.trim().takeIf(String::isNotEmpty),
-                state.preview?.priceBreakdown?.payableAmount,
+                preview.priceBreakdown.payableAmount,
                 state.selectedPaymentMethod,
                 state.activeCouponCode,
+                preview.quoteVersion,
             )) {
                 is ApiResult.Success -> {
                     val paymentMethod = result.data.paymentMethod ?: state.selectedPaymentMethod

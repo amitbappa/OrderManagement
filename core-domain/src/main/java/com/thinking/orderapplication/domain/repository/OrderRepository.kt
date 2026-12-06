@@ -12,7 +12,7 @@ import java.math.BigDecimal
 
 interface OrderRepository {
     suspend fun preview(channel: OrderChannel, addressId: Long, deliveryInstructions: String? = null,
-                        couponCode: String? = null): ApiResult<CheckoutPreview>
+                        couponCode: String? = null, paymentMethod: PaymentMethod = PaymentMethod.RAZORPAY): ApiResult<CheckoutPreview>
     suspend fun checkout(
         channel: OrderChannel,
         addressId: Long,
@@ -20,6 +20,7 @@ interface OrderRepository {
         expectedPayableAmount: BigDecimal? = null,
         paymentMethod: PaymentMethod = PaymentMethod.RAZORPAY,
         couponCode: String? = null,
+        quoteVersion: String? = null,
     ): ApiResult<Order>
     suspend fun getMyOrders(channel: OrderChannel?, page: Int, size: Int): ApiResult<OrderPage>
     suspend fun getOrderDetails(orderId: Long, channel: OrderChannel? = null): ApiResult<Order>
