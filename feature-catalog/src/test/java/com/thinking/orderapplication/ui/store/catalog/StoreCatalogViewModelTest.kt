@@ -29,6 +29,7 @@ class StoreCatalogViewModelTest {
     private val products: ProductRepository = mockk()
 
     @Test fun `loads catalog and category selection calls backend identifier`() = runTest {
+        coEvery { stores.getDisclosures(1) } returns mapOf("legalName" to "Synthetic seller", "foodRegistration" to "12345678901234")
         coEvery { stores.getStore(1, OrderChannel.MARKET) } returns ApiResult.Success(store())
         coEvery { stores.getCategories(1, OrderChannel.MARKET) } returns ApiResult.Success(listOf(category()))
         coEvery { products.getStoreProducts(1, OrderChannel.MARKET, null, 0, 20) } returns ApiResult.Success(page(product()))
@@ -37,6 +38,7 @@ class StoreCatalogViewModelTest {
         dispatcher.testDispatcher.scheduler.advanceUntilIdle()
 
         assertEquals("Market", viewModel.uiState.value.store?.name)
+        assertEquals("Synthetic seller", viewModel.uiState.value.disclosures["legalName"])
         viewModel.selectCategory(4)
         dispatcher.testDispatcher.scheduler.advanceUntilIdle()
 
@@ -45,6 +47,7 @@ class StoreCatalogViewModelTest {
     }
 
     @Test fun `empty page is an empty catalog not an error`() = runTest {
+        coEvery { stores.getDisclosures(1) } returns mapOf("legalName" to "Synthetic seller", "foodRegistration" to "12345678901234")
         coEvery { stores.getStore(1, OrderChannel.MARKET) } returns ApiResult.Success(store())
         coEvery { stores.getCategories(1, OrderChannel.MARKET) } returns ApiResult.Success(emptyList())
         coEvery { products.getStoreProducts(1, OrderChannel.MARKET, null, 0, 20) } returns ApiResult.Success(page())

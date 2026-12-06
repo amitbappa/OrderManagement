@@ -18,6 +18,7 @@ data class Payment(
     val orderStatus: String,
     val createdAt: String?,
     val updatedAt: String?,
+    val refundAmount: BigDecimal? = null,
 )
 
 data class RazorpayCheckout(

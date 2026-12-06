@@ -21,6 +21,12 @@ class ProductRepositoryImpl @Inject constructor(
     private val gson: Gson,
     private val storeApi: StoreApi,
 ) : ProductRepository {
+    override suspend fun verifiedDisclosures(id: Long, variantId: Long?): Map<String, String>? =
+        when (val result = safeApiCall(request = { productApi.verifiedDisclosures(id, variantId) }, transform = { it })) {
+            is ApiResult.Success -> result.data
+            is ApiResult.Error -> null
+        }
+
     override suspend fun getProducts(channel: OrderChannel): ApiResult<List<Product>> =
         safeApiCall(
             request = { productApi.getProducts(channel.backendValue) },

@@ -35,6 +35,9 @@ class ProductDetailsViewModel @Inject constructor(
         loadProduct()
     }
 
+    suspend fun verifiedDisclosures(variantId: Long?): Map<String, String>? =
+        productRepository.verifiedDisclosures(productId, variantId)
+
     fun loadProduct() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }

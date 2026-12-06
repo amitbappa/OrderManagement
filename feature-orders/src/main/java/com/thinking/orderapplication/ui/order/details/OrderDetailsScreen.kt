@@ -246,6 +246,11 @@ private fun OrderContent(
             Text("Method: ${paymentMethodLabel(payment.method)}")
             Text("Status: ${paymentStatusLabel(payment, order.mappedStatus)}")
             Text("Amount: ${payment.amount.formatPrice(payment.currency)}")
+            if (payment.status == com.thinking.orderapplication.domain.model.PaymentStatus.REFUNDED) {
+                payment.refundAmount?.takeIf { it.signum() > 0 }?.let {
+                    Text("Refunded amount: ${it.formatPrice(payment.currency)}")
+                }
+            }
         }
         if (order.mappedStatus in setOf(
                 com.thinking.orderapplication.domain.model.OrderStatus.CONFIRMED,

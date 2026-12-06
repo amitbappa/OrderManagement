@@ -52,9 +52,17 @@ fun ProductDetailsRoute(
     viewModel: ProductDetailsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val disclosures by androidx.compose.runtime.key(state.product?.id, state.selectedVariantId) {
+        androidx.compose.runtime.produceState<Map<String, String>?>(null) {
+            if (state.product != null) value = viewModel.verifiedDisclosures(state.selectedVariantId)
+        }
+    }
+
     ProductDetailsScreen(
         imageBaseUrl = imageBaseUrl,
         state = state,
+        disclosures = disclosures.orEmpty(),
+        complianceUnavailable = state.selectedVariantId != null && disclosures?.isEmpty() == true,
         onBack = onBack,
         onRetry = viewModel::loadProduct,
         onDecreaseQuantity = viewModel::decreaseQuantity,
@@ -74,6 +82,8 @@ fun ProductDetailsRoute(
 fun ProductDetailsScreen(
     imageBaseUrl: String,
     state: ProductDetailsUiState,
+    disclosures: Map<String, String> = emptyMap(),
+    complianceUnavailable: Boolean = false,
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onDecreaseQuantity: () -> Unit,
@@ -117,6 +127,8 @@ fun ProductDetailsScreen(
             )
             state.product != null -> ProductContent(
                 imageBaseUrl = imageBaseUrl,
+                disclosures = disclosures,
+                complianceUnavailable = complianceUnavailable,
                 product = state.product,
                 quantity = state.quantity,
                 isAddingToCart = state.isAddingToCart,
@@ -141,6 +153,8 @@ fun ProductDetailsScreen(
 @Composable
 private fun ProductContent(
     imageBaseUrl: String,
+    disclosures: Map<String, String>,
+    complianceUnavailable: Boolean,
     product: Product,
     quantity: Int,
     isAddingToCart: Boolean,
@@ -161,7 +175,7 @@ private fun ProductContent(
     val presentation = product.variantPresentation(selectedVariantId)
     val displayedPrice = presentation.price
     val displayedStock = presentation.stock
-    val canOrder = presentation.canOrder
+    val canOrder = presentation.canOrder && !complianceUnavailable
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -211,6 +225,16 @@ private fun ProductContent(
         product.storeName?.let { ProductAttribute("Store", it) }
         product.categoryName?.let { ProductAttribute("Category", it) }
         product.rawProductType?.let { ProductAttribute("Product type", product.productType.displayLabel) }
+        val disclosureLabels = mapOf(
+            "packaging" to "Packaging", "processing" to "Processing", "quantity" to "Net quantity",
+            "unit" to "Measurement unit", "manufacturer" to "Manufacturer, packer or importer",
+            "ingredients" to "Ingredients", "allergens" to "Allergens", "dietaryDeclaration" to "Dietary declaration",
+            "consumerCare" to "Consumer care", "disclosures" to "Product declarations",
+        )
+        if (disclosures.keys.any { it in disclosureLabels }) {
+            Text("Reviewed product information", style = MaterialTheme.typography.titleMedium)
+            disclosureLabels.forEach { (key, label) -> disclosures[key]?.let { ProductAttribute(label, it) } }
+        }
         if (product.selectableVariants.isNotEmpty()) {
             HorizontalDivider(Modifier.padding(vertical = 20.dp))
             Text("Choose variant", style = MaterialTheme.typography.titleMedium)
@@ -221,6 +245,9 @@ private fun ProductContent(
             )
         }
         HorizontalDivider(Modifier.padding(vertical = 20.dp))
+        if (complianceUnavailable) {
+            ErrorContent("The selected variant cannot be sold.")
+        }
         Text("Quantity", style = MaterialTheme.typography.titleMedium)
         Row(
             modifier = Modifier.padding(top = 10.dp),

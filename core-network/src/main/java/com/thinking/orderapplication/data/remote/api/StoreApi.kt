@@ -8,6 +8,9 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 
 interface StoreApi {
+    @GET("api/marketplace/stores/{storeId}/disclosures")
+    suspend fun getDisclosures(@Path("storeId") storeId: Long): Response<Map<String, String>>
+
     @GET("api/discovery/categories")
     suspend fun getDiscoveryMetadata(@Query("channel") channel: String = "FOOD",
         @Query("locale") locale: String): Response<com.thinking.orderapplication.data.remote.dto.DiscoveryMetadataDto>
