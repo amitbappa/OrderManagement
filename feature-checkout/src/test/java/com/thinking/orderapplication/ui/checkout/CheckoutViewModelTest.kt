@@ -259,7 +259,7 @@ class CheckoutViewModelTest {
         val alternate = address(id = 4, isDefault = false)
         addressFlow.value = listOf(address(), alternate)
         coEvery { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(cart())
-        coEvery { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.MARKET, any(), any(), any()) } returns ApiResult.Success(preview())
+        coEvery { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.MARKET, any(), any(), any(), any()) } returns ApiResult.Success(preview())
         val first = createViewModel(savedState)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
@@ -291,6 +291,8 @@ class CheckoutViewModelTest {
                 any(),
                 any(),
                 PaymentMethod.CASH_ON_DELIVERY,
+                null,
+                "cod-quote",
             )
         } returns ApiResult.Success(order().copy(
             status = "CONFIRMED",
@@ -299,7 +301,24 @@ class CheckoutViewModelTest {
         val viewModel = createViewModel()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
+        val codPreview = preview().copy(
+            quotedPaymentMethod = PaymentMethod.CASH_ON_DELIVERY.name,
+            quoteVersion = "cod-quote",
+            priceBreakdown = preview().priceBreakdown.copy(
+                deliveryFee = BigDecimal("7.00"), payableAmount = BigDecimal("47.00"),
+            ),
+        )
+        coEvery {
+            orderRepository.preview(
+                com.thinking.orderapplication.config.OrderChannel.MARKET, 3, any(), null,
+                PaymentMethod.CASH_ON_DELIVERY,
+            )
+        } returns ApiResult.Success(codPreview)
         viewModel.selectPaymentMethod(PaymentMethod.CASH_ON_DELIVERY)
+        viewModel.placeOrder()
+        assertNull(viewModel.uiState.value.createdOrder)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(BigDecimal("47.00"), viewModel.uiState.value.preview?.priceBreakdown?.payableAmount)
         viewModel.placeOrder()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
@@ -309,8 +328,10 @@ class CheckoutViewModelTest {
                 com.thinking.orderapplication.config.OrderChannel.MARKET,
                 3,
                 null,
-                BigDecimal("40.00"),
+                BigDecimal("47.00"),
                 PaymentMethod.CASH_ON_DELIVERY,
+                null,
+                "cod-quote",
             )
         }
     }
@@ -521,6 +542,30 @@ class CheckoutViewModelTest {
         coEvery { addressRepository.getAddresses() } answers { ApiResult.Success(addressFlow.value) }
         coEvery { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.MARKET, any(), any()) } returns ApiResult.Success(preview())
         return CheckoutViewModel(cartRepository, orderRepository, addressRepository, savedStateHandle)
+    }
+
+    @Test
+    fun `stale COD refresh preserves cart and requires explicit online selection`() = runTest {
+        val channel = com.thinking.orderapplication.config.OrderChannel.MARKET
+        coEvery { cartRepository.getCart(channel) } returns ApiResult.Success(cart())
+        val viewModel = createViewModel()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        coEvery { orderRepository.preview(channel, 3, any(), null, PaymentMethod.CASH_ON_DELIVERY) } returnsMany listOf(
+            ApiResult.Success(preview().copy(quotedPaymentMethod = "CASH_ON_DELIVERY", quoteVersion = "cash")),
+            ApiResult.Success(preview().copy(availablePaymentMethods = listOf("RAZORPAY"),
+                quotedPaymentMethod = "RAZORPAY", quoteVersion = "online", codAvailabilityReason = "GLOBAL_DISABLED")),
+        )
+        coEvery { orderRepository.checkout(channel, 3, null, BigDecimal("40.00"),
+            PaymentMethod.CASH_ON_DELIVERY, null, "cash") } returns ApiResult.Error("COD disabled", 409, "GLOBAL_DISABLED")
+        viewModel.selectPaymentMethod(PaymentMethod.CASH_ON_DELIVERY)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        viewModel.placeOrder()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(cart(), viewModel.uiState.value.cart)
+        assertEquals(PaymentMethod.CASH_ON_DELIVERY, viewModel.uiState.value.selectedPaymentMethod)
+        assertEquals(listOf("RAZORPAY"), viewModel.uiState.value.preview?.availablePaymentMethods)
+        viewModel.placeOrder()
+        coVerify(exactly = 0) { orderRepository.checkout(channel, any(), any(), any(), PaymentMethod.RAZORPAY, any(), any()) }
     }
 
     private fun preview() = CheckoutPreview(

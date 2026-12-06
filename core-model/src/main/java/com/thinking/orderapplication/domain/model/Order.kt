@@ -130,6 +130,11 @@ data class CheckoutPreview(
     val appliedPromotion: AppliedPromotion? = null,
     val currency: String = "INR",
     val storeAvailability: StoreAvailability? = null,
+    val quotedPaymentMethod: String? = null,
+    val codAvailabilityReason: String? = null,
+    val deliveryOwner: String? = null,
+    val deliveryProviderName: String? = null,
+    val quoteVersion: String? = null,
 )
 
 data class OrderStatusHistoryEntry(
