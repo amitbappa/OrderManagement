@@ -26,6 +26,27 @@ class OrderApiTest {
             .create(OrderApi::class.java)
     }
 
+    @Test
+    fun `billing uses typed order and document IDs and preserves PDF errors`() = kotlinx.coroutines.test.runTest {
+        server.enqueue(jsonResponse("""[{"obligationId":4,"type":"CREDIT_NOTE","status":"ISSUED","issuer":"QA",
+            "documentId":9,"number":"QA/00001","synthetic":true}]"""))
+        val list = api.getBillingDocuments(7L).body()!!.single()
+        assertEquals("/api/orders/7/billing", server.takeRequest().path)
+        assertEquals("CREDIT_NOTE", list.type)
+        assertEquals(9L, list.documentId)
+        server.enqueue(MockResponse().setResponseCode(503))
+        val retry = api.getBillingPdf(7L, 9L)
+        assertEquals(503, retry.code())
+        retry.errorBody()?.close()
+        assertEquals("/api/orders/7/billing/9/pdf", server.takeRequest().path)
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/pdf")
+            .setHeader("X-Document-SHA256", "synthetic-hash").setBody("%PDF-1.7"))
+        val ok = api.getBillingPdf(7L, 9L)
+        assertEquals("synthetic-hash", ok.headers()["X-Document-SHA256"])
+        assertEquals("%PDF-1.7", ok.body()?.use { it.string() })
+        assertEquals("/api/orders/7/billing/9/pdf", server.takeRequest().path)
+    }
+
     @After
     fun tearDown() = server.shutdown()
 

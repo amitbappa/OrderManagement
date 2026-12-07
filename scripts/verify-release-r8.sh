@@ -22,6 +22,12 @@ CRITICAL_RESPONSE_DTOS=(
     OrderPageResponseDto
     OrderSummaryResponseDto
     OrderDetailsResponseDto
+    BillingMetadataDto
+    BillingDocumentDto
+    BillingFrozenDto
+    BillingLegalDto
+    BillingIssuerDto
+    BillingTotalsDto
     WishlistResponseDto
     WishlistItemResponseDto
     ReviewResponseDto

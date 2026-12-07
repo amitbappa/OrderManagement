@@ -45,6 +45,9 @@ require(sellerOnboardingUrl.isBlank() || sellerOnboardingUrl.startsWith("https:/
 
 val supplyTaxQa = providers.environmentVariable("ORDER_SUPPLY_TAX_QA")
     .orElse(providers.gradleProperty("ORDER_SUPPLY_TAX_QA")).map(String::toBooleanStrict).orElse(false).get()
+val billingQa = providers.environmentVariable("ORDER_BILLING_QA")
+    .orElse(providers.gradleProperty("ORDER_BILLING_QA")).map(String::toBooleanStrict).orElse(false).get()
+require(!billingQa || supplyTaxQa) { "Billing QA requires the isolated supply-tax QA settings" }
 require(!supplyTaxQa || sandboxPaymentAllowed) { "Supply tax QA requires sandbox payment permission" }
 if (supplyTaxQa) {
     val qaUri = URI(debugApiBaseUrl)
@@ -72,7 +75,7 @@ android {
             buildConfigField("String", "API_BASE_URL", buildConfigString(debugApiBaseUrl))
             buildConfigField("boolean", "SANDBOX_PAYMENT_ALLOWED", sandboxPaymentAllowed.toString())
             buildConfigField("boolean", "SUPPLY_TAX_QA", supplyTaxQa.toString())
-            if (supplyTaxQa) applicationIdSuffix = ".supplytaxqa"
+            if (supplyTaxQa) applicationIdSuffix = if (billingQa) ".billingqa" else ".supplytaxqa"
             buildConfigField("String", "SELLER_ONBOARDING_URL", buildConfigString(sellerOnboardingUrl))
             manifestPlaceholders["usesCleartextTraffic"] = true
             manifestPlaceholders["crashlyticsCollectionEnabled"] = false

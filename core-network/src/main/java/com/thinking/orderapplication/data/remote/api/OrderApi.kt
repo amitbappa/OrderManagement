@@ -15,6 +15,19 @@ import retrofit2.http.POST
 import retrofit2.http.Query
 
 interface OrderApi {
+    @GET("api/orders/{id}/billing")
+    suspend fun getBillingDocuments(@Path("id") orderId: Long):
+        Response<List<com.thinking.orderapplication.data.remote.dto.BillingMetadataDto>>
+
+    @GET("api/orders/{id}/billing/{documentId}")
+    suspend fun getBillingDocument(@Path("id") orderId: Long, @Path("documentId") documentId: Long):
+        Response<com.thinking.orderapplication.data.remote.dto.BillingDocumentDto>
+
+    @retrofit2.http.Streaming
+    @GET("api/orders/{id}/billing/{documentId}/pdf")
+    suspend fun getBillingPdf(@Path("id") orderId: Long, @Path("documentId") documentId: Long):
+        Response<okhttp3.ResponseBody>
+
     @POST("api/checkout/preview")
     suspend fun preview(
         @Query("channel") channel: String?,
