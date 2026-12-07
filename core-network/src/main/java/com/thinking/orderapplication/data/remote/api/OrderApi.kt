@@ -41,6 +41,10 @@ interface OrderApi {
         @Query("channel") channel: String?,
     ): Response<OrderDetailsResponseDto>
 
+    @GET("api/orders/{id}/supply-refunds")
+    suspend fun getSupplyRefunds(@Path("id") orderId: Long):
+        Response<com.thinking.orderapplication.data.remote.dto.SupplyRefundSummaryDto>
+
     @GET("api/orders/{id}/history")
     suspend fun getOrderHistory(
         @Path("id") orderId: Long,

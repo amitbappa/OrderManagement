@@ -9,6 +9,10 @@ interface PaymentApi {
     suspend fun initialize(@Path("orderId") orderId: Long, @Body body: InitializePaymentRequestDto): Response<PaymentResponseDto>
     @POST("api/payments/{paymentId}/sandbox/process")
     suspend fun process(@Path("paymentId") paymentId: Long, @Body body: SandboxPaymentRequestDto): Response<PaymentResponseDto>
+    @POST("api/payments/{paymentId}/synthetic-supply/process")
+    suspend fun processSupply(@Path("paymentId") paymentId: Long, @Body body: SandboxPaymentRequestDto): Response<PaymentResponseDto>
+    @POST("api/payments/{paymentId}/synthetic-supply/retry")
+    suspend fun retrySupply(@Path("paymentId") paymentId: Long): Response<PaymentResponseDto>
     @GET("api/orders/{orderId}/payment")
     suspend fun getForOrder(@Path("orderId") orderId: Long): Response<PaymentResponseDto>
     @POST("api/payments/{paymentId}/retry")

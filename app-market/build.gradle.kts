@@ -1,3 +1,4 @@
+import java.net.URI
 import java.util.Properties
 import com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension
 
@@ -50,6 +51,18 @@ require(releaseApiBaseUrl.startsWith("https://") && releaseApiBaseUrl.endsWith('
     "ORDER_API_BASE_URL must be an HTTPS URL ending with '/'"
 }
 
+val supplyTaxQa = providers.environmentVariable("ORDER_SUPPLY_TAX_QA")
+    .orElse(providers.gradleProperty("ORDER_SUPPLY_TAX_QA")).map(String::toBooleanStrict).orElse(false).get()
+require(!supplyTaxQa || sandboxPaymentAllowed) { "Supply tax QA requires sandbox payment permission" }
+if (supplyTaxQa) {
+    val qaUri = URI(debugApiBaseUrl)
+    require(qaUri.host in setOf("127.0.0.1", "localhost", "10.0.2.2") && qaUri.port in 1024..65535 && qaUri.port != 8080) {
+        "Supply tax QA requires a local isolated Backend port, separate from canonical 8080"
+    }
+    // The isolated package is not registered with the ordinary app's Firebase project.
+    tasks.matching { it.name == "processDebugGoogleServices" }.configureEach { enabled = false }
+}
+
 android {
     namespace = "com.thinking.orderapplication"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
@@ -80,6 +93,8 @@ android {
         debug {
             buildConfigField("String", "API_BASE_URL", buildConfigString(debugApiBaseUrl))
             buildConfigField("boolean", "SANDBOX_PAYMENT_ALLOWED", sandboxPaymentAllowed.toString())
+            buildConfigField("boolean", "SUPPLY_TAX_QA", supplyTaxQa.toString())
+            if (supplyTaxQa) applicationIdSuffix = ".supplytaxqa"
             manifestPlaceholders["usesCleartextTraffic"] = true
             manifestPlaceholders["crashlyticsCollectionEnabled"] = false
             configure<CrashlyticsExtension> {
@@ -95,6 +110,7 @@ android {
             )
             buildConfigField("String", "API_BASE_URL", buildConfigString(releaseApiBaseUrl))
             buildConfigField("boolean", "SANDBOX_PAYMENT_ALLOWED", "false")
+            buildConfigField("boolean", "SUPPLY_TAX_QA", "false")
             manifestPlaceholders["usesCleartextTraffic"] = false
             manifestPlaceholders["crashlyticsCollectionEnabled"] = true
             configure<CrashlyticsExtension> {

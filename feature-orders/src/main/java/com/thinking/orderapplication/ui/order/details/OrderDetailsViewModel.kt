@@ -78,6 +78,16 @@ class OrderDetailsViewModel @Inject constructor(
                     _uiState.update { it.copy(operationMessage = result.message) }
                 }
             }
+            if (_uiState.value.order?.taxName == "Supply tax") {
+                when (val result = orderRepository.getSupplyRefunds(orderId)) {
+                    is ApiResult.Success -> _uiState.update {
+                        it.copy(supplyRefunds = result.data, supplyRefundMessage = null)
+                    }
+                    is ApiResult.Error -> _uiState.update {
+                        it.copy(supplyRefunds = null, supplyRefundMessage = "Refund details could not be loaded.")
+                    }
+                }
+            }
             loadSupportCases()
         }
     }

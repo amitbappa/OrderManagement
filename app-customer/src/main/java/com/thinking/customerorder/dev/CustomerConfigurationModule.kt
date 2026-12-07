@@ -22,4 +22,6 @@ object CustomerConfigurationModule {
 
     @Provides @Singleton
     fun provideScreenOrderChannelResolver(): ScreenOrderChannelResolver = RouteScreenOrderChannelResolver
+    @Provides @javax.inject.Named("syntheticSupplyCheckout")
+    fun provideSyntheticSupplyCheckout(): Boolean = BuildConfig.SUPPLY_TAX_QA
 }

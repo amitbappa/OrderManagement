@@ -10,16 +10,22 @@ import com.thinking.orderapplication.domain.common.ApiResult
 import java.io.IOException
 import javax.inject.Inject
 
-class PaymentRepositoryImpl @Inject constructor(private val api: PaymentApi, private val gson: Gson) : PaymentRepository {
-    override suspend fun initialize(orderId: Long) = execute { api.initialize(orderId, InitializePaymentRequestDto()) }
-    override suspend fun process(paymentId: Long, scenario: SandboxPaymentScenario) = execute { api.process(paymentId, SandboxPaymentRequestDto(scenario.name)) }
+class PaymentRepositoryImpl @Inject constructor(private val api: PaymentApi, private val gson: Gson,
+    @javax.inject.Named("syntheticSupplyCheckout") private val supplyTaxQa: Boolean = false,
+) : PaymentRepository {
+    override suspend fun initialize(orderId: Long) = if (supplyTaxQa) ApiResult.Error("Synthetic payment was not created.") else execute { api.initialize(orderId, InitializePaymentRequestDto()) }
+    override suspend fun process(paymentId: Long, scenario: SandboxPaymentScenario) = execute {
+        val body = SandboxPaymentRequestDto(scenario.name)
+        if (supplyTaxQa) api.processSupply(paymentId, body) else api.process(paymentId, body)
+    }
     override suspend fun getForOrder(orderId: Long) = execute { api.getForOrder(orderId) }
-    override suspend fun retry(paymentId: Long) = execute { api.retry(paymentId) }
-    override suspend fun initializeRazorpay(orderId: Long) = try {
+    override suspend fun retry(paymentId: Long) = execute { if (supplyTaxQa) api.retrySupply(paymentId) else api.retry(paymentId) }
+    override suspend fun initializeRazorpay(orderId: Long) = if (supplyTaxQa)
+        ApiResult.Error("Live payment is unavailable in supply tax QA.") else try {
         val response = api.initializeRazorpay(orderId); val body = response.body()
         if (response.isSuccessful && body != null) ApiResult.Success(body.toDomain()) else ApiResult.Error("Razorpay checkout could not be initialized.", response.code())
     } catch (_: Exception) { ApiResult.Error("Unable to initialize Razorpay checkout. Refresh before retrying.") }
-    override suspend fun verifyRazorpay(orderId: Long, paymentId: String, providerOrderId: String, signature: String) = execute { api.verifyRazorpay(orderId, RazorpayVerificationRequestDto(paymentId, providerOrderId, signature)) }
+    override suspend fun verifyRazorpay(orderId: Long, paymentId: String, providerOrderId: String, signature: String) = if (supplyTaxQa) ApiResult.Error("Live payment is unavailable in supply tax QA.") else execute { api.verifyRazorpay(orderId, RazorpayVerificationRequestDto(paymentId, providerOrderId, signature)) }
 
     private suspend fun execute(call: suspend () -> retrofit2.Response<PaymentResponseDto>): ApiResult<Payment> = try {
         val response = call(); val body = response.body()

@@ -35,4 +35,6 @@ object AppConfigurationModule {
     @Provides @Singleton
     fun provideScreenOrderChannelResolver(): ScreenOrderChannelResolver =
         FixedScreenOrderChannelResolver(OrderChannel.FOOD)
+    @Provides @javax.inject.Named("syntheticSupplyCheckout")
+    fun provideSyntheticSupplyCheckout(): Boolean = BuildConfig.SUPPLY_TAX_QA
 }

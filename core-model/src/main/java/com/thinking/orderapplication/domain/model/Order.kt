@@ -119,6 +119,33 @@ data class OrderPage(
     val isLast: Boolean,
 )
 
+data class CheckoutSupplyTax(
+    val merchandiseTax: BigDecimal,
+    val lines: List<CheckoutSupplyLine>,
+    val platformFeeTax: BigDecimal? = null,
+    val deliveryTax: BigDecimal? = null,
+)
+
+data class CheckoutSupplyLine(
+    val productId: Long,
+    val pricingBasis: String,
+    val treatment: String,
+    val tax: BigDecimal,
+)
+
+data class SupplyRefundSummary(
+    val confirmedAmount: BigDecimal,
+    val refunds: List<CustomerSupplyRefund>,
+    val historicalRefundUnderReview: Boolean = false,
+)
+
+data class CustomerSupplyRefund(
+    val id: String,
+    val status: String,
+    val gross: BigDecimal,
+    val currency: String,
+)
+
 data class CheckoutPreview(
     val storeName: String?,
     val storeType: StoreType,
@@ -135,6 +162,7 @@ data class CheckoutPreview(
     val deliveryOwner: String? = null,
     val deliveryProviderName: String? = null,
     val quoteVersion: String? = null,
+    val supplyTax: CheckoutSupplyTax? = null,
 )
 
 data class OrderStatusHistoryEntry(
