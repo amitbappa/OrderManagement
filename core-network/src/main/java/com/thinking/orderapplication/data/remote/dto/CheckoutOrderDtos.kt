@@ -16,6 +16,7 @@ data class CheckoutPreviewResponseDto(
     val deliveryOwner: String? = null,
     val deliveryProviderName: String? = null,
     val quoteVersion: String? = null,
+    val merchandiseTaxVerification: MerchandiseTaxPreviewDto? = null,
 )
 
 data class AppliedPromotionResponseDto(
@@ -81,4 +82,33 @@ data class ShipmentResponseDto(
     val carrier: String?,
     val shippedAt: String?,
     val deliveredAt: String?,
+)
+
+data class MerchandiseTaxPreviewDto(
+    val merchandiseTax: BigDecimal,
+    val lines: List<MerchandiseTaxLineDto>,
+    val platformFeeTax: BigDecimal? = null,
+    val deliveryTax: BigDecimal? = null,
+)
+
+data class MerchandiseTaxLineDto(
+    val productId: Long,
+    val basis: String,
+    val treatment: String,
+    val tax: MerchandiseTaxAmountsDto,
+)
+
+data class MerchandiseTaxAmountsDto(val tax: BigDecimal)
+
+data class SupplyRefundSummaryDto(
+    val confirmedByLifecycleAmount: BigDecimal,
+    val historicalRefundUnderReview: Boolean = false,
+    val refunds: List<CustomerSupplyRefundDto>,
+)
+
+data class CustomerSupplyRefundDto(
+    val id: String,
+    val status: String,
+    val gross: BigDecimal,
+    val currency: String,
 )

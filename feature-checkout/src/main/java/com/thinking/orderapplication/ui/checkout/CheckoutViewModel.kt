@@ -26,15 +26,18 @@ class CheckoutViewModel @Inject constructor(
     private val addressRepository: AddressRepository,
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
     channelResolver: ScreenOrderChannelResolver = LegacyMarketScreenOrderChannelResolver,
+    @javax.inject.Named("syntheticSupplyCheckout") private val supplyTaxQa: Boolean = false,
 ) : ViewModel() {
     // Freeze the channel for this checkout ViewModel's entire lifetime.
     private val channel = channelResolver.resolve(savedStateHandle[ORDER_CHANNEL_ROUTE_ARGUMENT])
     private val restoredPaymentMethod = savedStateHandle.get<String>(PAYMENT_METHOD_KEY)
         ?.let { runCatching { PaymentMethod.valueOf(it) }.getOrNull() }
-        ?: PaymentMethod.RAZORPAY
+        ?.takeIf { if (supplyTaxQa) it != PaymentMethod.RAZORPAY else it != PaymentMethod.SANDBOX }
+        ?: if (supplyTaxQa) PaymentMethod.SANDBOX else PaymentMethod.RAZORPAY
     private val restoredExistingPaymentMethod = savedStateHandle.get<String>(EXISTING_PAYMENT_METHOD_KEY)
         ?.let { runCatching { PaymentMethod.valueOf(it) }.getOrNull() }
     private val _uiState = MutableStateFlow(CheckoutUiState(
+        supplyTaxQa = supplyTaxQa,
         selectedAddressId = savedStateHandle[ADDRESS_KEY],
         deliveryInstructions = savedStateHandle[INSTRUCTIONS_KEY] ?: "",
         selectedPaymentMethod = restoredPaymentMethod,

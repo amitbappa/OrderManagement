@@ -7,6 +7,7 @@ import com.thinking.orderapplication.domain.model.CheckoutPreview
 import com.thinking.orderapplication.domain.model.PaymentMethod
 
 data class CheckoutUiState(
+    val supplyTaxQa: Boolean = false,
     val isLoading: Boolean = true,
     val cart: Cart? = null,
     val loadError: String? = null,

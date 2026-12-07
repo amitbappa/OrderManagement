@@ -15,6 +15,8 @@ data class OrderDetailsUiState(
     val tracking: ShipmentTracking? = null,
     val trackingMessage: String? = null,
     val payment: Payment? = null,
+    val supplyRefunds: com.thinking.orderapplication.domain.model.SupplyRefundSummary? = null,
+    val supplyRefundMessage: String? = null,
     val isCancelling: Boolean = false,
     val operationMessage: String? = null,
     val supportCases: List<SupportCase> = emptyList(),

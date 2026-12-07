@@ -170,7 +170,23 @@ fun CheckoutScreen(
                         Text("Coupon ${it.code} applied")
                     }
                     Text("Discounted subtotal: ${price.discountedMerchandiseSubtotal.formatPrice(currency)}")
-                    Text("Tax: ${price.tax.formatPrice(currency)}")
+                    Text("Total tax included in the payable: ${price.tax.formatPrice(currency)}")
+                    preview.supplyTax?.let { supply ->
+                        Text("Merchandise tax: ${supply.merchandiseTax.formatPrice(currency)}")
+                        supply.platformFeeTax?.let { Text("Platform fee tax: ${it.formatPrice(currency)}") }
+                        supply.deliveryTax?.let { Text("Delivery tax: ${it.formatPrice(currency)}") }
+                        Text("Merchandise tax is part of total tax and is not added again.")
+                        supply.lines.forEach { line ->
+                            val name = preview.items.firstOrNull { it.productId == line.productId }?.productName
+                                ?: "Product ${line.productId}"
+                            val basis = when (line.pricingBasis) {
+                                "INCLUSIVE" -> "tax-inclusive price"
+                                "EXCLUSIVE" -> "tax-exclusive price"
+                                else -> "pricing basis unavailable"
+                            }
+                            Text("$name · $basis · ${line.treatment.replace('_', ' ')} · tax ${line.tax.formatPrice(currency)}")
+                        }
+                    }
                     Text("Delivery fee: ${price.deliveryFee.formatPrice(currency)}")
                     Text("Platform fee: ${price.platformFee.formatPrice(currency)}")
                     if (price.handlingFee.signum() > 0) {
@@ -225,7 +241,8 @@ fun CheckoutScreen(
                 )
                 val availableMethods = state.preview?.availablePaymentMethods.orEmpty()
                 listOf(
-                    PaymentMethod.RAZORPAY to "Pay Online",
+                    if (state.supplyTaxQa) PaymentMethod.SANDBOX to "Synthetic online payment"
+                    else PaymentMethod.RAZORPAY to "Pay Online",
                     PaymentMethod.CASH_ON_DELIVERY to "Cash on Delivery",
                 ).filter { (method, _) -> method.name in availableMethods }
                     .forEach { (method, label) ->

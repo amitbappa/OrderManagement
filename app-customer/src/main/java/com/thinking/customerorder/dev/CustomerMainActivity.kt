@@ -60,7 +60,7 @@ class CustomerMainActivity : ComponentActivity(), RazorpayCheckoutHost, PaymentR
                 if (authToken.isNullOrBlank()) {
                     (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancelAll()
                 } else {
-                    FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                    if (!BuildConfig.SUPPLY_TAX_QA) FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
                         lifecycleScope.launch { notificationTokenRegistrar.registerIfAuthenticated(token) }
                     }
                 }

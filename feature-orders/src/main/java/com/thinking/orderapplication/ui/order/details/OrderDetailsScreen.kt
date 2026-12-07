@@ -207,7 +207,8 @@ private fun OrderContent(
         }
         price?.let {
             Text("Discounted subtotal: ${it.discountedMerchandiseSubtotal.formatPrice(order.currency)}")
-            Text("${order.taxName} (${order.taxRate.stripTrailingZeros().toPlainString()}%): ${it.tax.formatPrice(order.currency)}")
+            val taxLabel = if (order.taxName == "Supply tax") "Recorded supply tax" else order.taxName
+            Text("$taxLabel: ${it.tax.formatPrice(order.currency)}")
             Text("Delivery fee: ${it.deliveryFee.formatPrice(order.currency)}")
             Text("Platform fee: ${it.platformFee.formatPrice(order.currency)}")
             if (it.handlingFee.signum() > 0) {
@@ -246,10 +247,27 @@ private fun OrderContent(
             Text("Method: ${paymentMethodLabel(payment.method)}")
             Text("Status: ${paymentStatusLabel(payment, order.mappedStatus)}")
             Text("Amount: ${payment.amount.formatPrice(payment.currency)}")
-            if (payment.status == com.thinking.orderapplication.domain.model.PaymentStatus.REFUNDED) {
+            if (state.supplyRefunds?.refunds.isNullOrEmpty() && payment.status == com.thinking.orderapplication.domain.model.PaymentStatus.REFUNDED) {
                 payment.refundAmount?.takeIf { it.signum() > 0 }?.let {
                     Text("Refunded amount: ${it.formatPrice(payment.currency)}")
                 }
+            }
+        }
+        state.supplyRefundMessage?.let { Text(it) }
+        if (state.supplyRefunds?.historicalRefundUnderReview == true) Text("Refund under review")
+        state.supplyRefunds?.takeIf { it.refunds.isNotEmpty() }?.let { refunds ->
+            Text("Refund activity", style = MaterialTheme.typography.titleLarge)
+            Text("Confirmed refunds: ${refunds.confirmedAmount.formatPrice(order.currency)}")
+            refunds.refunds.forEach { refund ->
+                val label = when (refund.status) {
+                    "FUNDING_REVIEW" -> "Refund under review"
+                    "APPROVED", "SUBMITTING", "PROVIDER_PENDING" -> "Refund pending"
+                    "UNKNOWN" -> "Refund outcome not yet confirmed"
+                    "CONFIRMED" -> "Refund confirmed"
+                    "NO_FUNDS_MOVED" -> "Refund not completed"
+                    else -> "Refund status unavailable"
+                }
+                Text("$label · ${refund.gross.formatPrice(refund.currency)}")
             }
         }
         if (order.mappedStatus in setOf(

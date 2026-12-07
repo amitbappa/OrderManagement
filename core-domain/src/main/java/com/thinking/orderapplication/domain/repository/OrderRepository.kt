@@ -24,6 +24,8 @@ interface OrderRepository {
     ): ApiResult<Order>
     suspend fun getMyOrders(channel: OrderChannel?, page: Int, size: Int): ApiResult<OrderPage>
     suspend fun getOrderDetails(orderId: Long, channel: OrderChannel? = null): ApiResult<Order>
+    suspend fun getSupplyRefunds(orderId: Long): ApiResult<com.thinking.orderapplication.domain.model.SupplyRefundSummary> =
+        ApiResult.Error("Original refund details are unavailable.", 404)
     suspend fun getOrderHistory(orderId: Long, channel: OrderChannel? = null): ApiResult<List<OrderStatusHistoryEntry>>
     suspend fun getTracking(orderId: Long, channel: OrderChannel? = null): ApiResult<ShipmentTracking>
     suspend fun cancelOrder(orderId: Long, channel: OrderChannel? = null): ApiResult<Order>

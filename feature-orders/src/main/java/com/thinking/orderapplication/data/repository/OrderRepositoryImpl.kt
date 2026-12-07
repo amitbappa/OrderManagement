@@ -15,9 +15,11 @@ import javax.inject.Inject
 class OrderRepositoryImpl @Inject constructor(
     private val orderApi: OrderApi,
     private val gson: Gson,
+    @javax.inject.Named("syntheticSupplyCheckout") private val supplyTaxQa: Boolean = false,
 ) : OrderRepository {
     override suspend fun preview(channel: OrderChannel, addressId: Long, deliveryInstructions: String?, couponCode: String?, paymentMethod: PaymentMethod) = execute(
-        request = { orderApi.preview(channel.backendValue, CheckoutRequestDto(addressId, deliveryInstructions.normalized(), couponCode = couponCode.normalized(), paymentMethod = paymentMethod.name)) },
+        request = { orderApi.preview(channel.backendValue, CheckoutRequestDto(addressId, deliveryInstructions.normalized(), couponCode = couponCode.normalized(), paymentMethod = paymentMethod.name,
+            merchandiseTaxVerification = true.takeIf { supplyTaxQa })) },
         transform = { it.toDomain() }, defaultMessage = ::checkoutDefaultMessage,
     )
 
@@ -40,6 +42,7 @@ class OrderRepositoryImpl @Inject constructor(
                     paymentMethod = paymentMethod.name,
                     couponCode = couponCode.normalized(),
                     quoteVersion = quoteVersion,
+                    merchandiseTaxVerification = true.takeIf { supplyTaxQa },
                 ),
             )
         },
@@ -59,6 +62,14 @@ class OrderRepositoryImpl @Inject constructor(
     override suspend fun getOrderDetails(orderId: Long, channel: OrderChannel?) = execute(
         request = { orderApi.getOrderDetails(orderId, channel?.backendValue) },
         transform = { dto -> dto.toDomain().also { if (channel != null) it.requireChannel(channel) } },
+        defaultMessage = ::detailsDefaultMessage,
+    )
+
+    override suspend fun getSupplyRefunds(orderId: Long) = execute(
+        request = { orderApi.getSupplyRefunds(orderId) },
+        transform = { dto -> SupplyRefundSummary(dto.confirmedByLifecycleAmount,
+            dto.refunds.map { CustomerSupplyRefund(it.id, it.status, it.gross, it.currency) },
+            dto.historicalRefundUnderReview) },
         defaultMessage = ::detailsDefaultMessage,
     )
 

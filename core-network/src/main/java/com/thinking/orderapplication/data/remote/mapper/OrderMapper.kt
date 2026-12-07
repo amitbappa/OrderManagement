@@ -95,6 +95,11 @@ fun CheckoutPreviewResponseDto.toDomain(): CheckoutPreview = CheckoutPreview(
     availablePaymentMethods, appliedPromotion?.toDomain(), currency?.takeIf(String::isNotBlank) ?: "INR",
     store?.availability?.toDomain(), selectedPaymentMethod, codAvailabilityReason,
     deliveryOwner, deliveryProviderName, quoteVersion,
+    merchandiseTaxVerification?.let { tax ->
+        com.thinking.orderapplication.domain.model.CheckoutSupplyTax(tax.merchandiseTax, tax.lines.map {
+            com.thinking.orderapplication.domain.model.CheckoutSupplyLine(it.productId, it.basis, it.treatment, it.tax.tax)
+        }, tax.platformFeeTax, tax.deliveryTax)
+    },
 )
 
 private fun AppliedPromotionResponseDto.toDomain() = AppliedPromotion(
