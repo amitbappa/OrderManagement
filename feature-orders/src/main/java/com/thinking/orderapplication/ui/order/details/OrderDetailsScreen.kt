@@ -59,6 +59,7 @@ fun OrderDetailsRoute(
         onIssueDetails = onIssueDetails,
         onRefundDetails = onRefundDetails,
         onCancelIssue = viewModel::cancelIssue,
+        billing = { OrderBillingSection(it) },
     )
 }
 
@@ -77,6 +78,7 @@ fun OrderDetailsScreen(
     onIssueDetails: (Long) -> Unit = {},
     onRefundDetails: (Long) -> Unit = {},
     onCancelIssue: (Long) -> Unit = {},
+    billing: @Composable (Long) -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -107,6 +109,7 @@ fun OrderDetailsScreen(
                 onIssueDetails = onIssueDetails,
                 onRefundDetails = onRefundDetails,
                 onCancelIssue = onCancelIssue,
+                billing = billing,
             )
             else -> Column(
                 modifier = Modifier
@@ -138,6 +141,7 @@ private fun OrderContent(
     onIssueDetails: (Long) -> Unit = {},
     onRefundDetails: (Long) -> Unit = {},
     onCancelIssue: (Long) -> Unit = {},
+    billing: @Composable (Long) -> Unit = {},
 ) {
     val order = checkNotNull(state.order)
     Column(
@@ -218,8 +222,9 @@ private fun OrderContent(
         Text("Total: ${(price?.payableAmount ?: order.totalAmount).formatPrice(order.currency)}",
             style = MaterialTheme.typography.headlineSmall)
         order.receiptNumber?.let { receiptNumber ->
-            TextButton(onClick = { onReceipt(order.id) }) { Text("View receipt $receiptNumber") }
+            TextButton(onClick = { onReceipt(order.id) }) { Text("View operational receipt $receiptNumber") }
         }
+        billing(order.id)
         order.shippingAddress?.let { address ->
             HorizontalDivider(Modifier.padding(vertical = 20.dp))
             Text("Shipping address", style = MaterialTheme.typography.titleLarge)
