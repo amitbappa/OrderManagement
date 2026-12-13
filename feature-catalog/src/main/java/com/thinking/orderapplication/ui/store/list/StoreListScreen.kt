@@ -1,9 +1,11 @@
 package com.thinking.orderapplication.ui.store.list
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,8 +17,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -24,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -34,6 +39,7 @@ import com.thinking.orderapplication.ui.common.CatalogImage
 import com.thinking.orderapplication.ui.common.CartTopBarAction
 import com.thinking.orderapplication.ui.common.statusLabel
 import com.thinking.orderapplication.ui.common.ErrorContent
+import com.thinking.orderapplication.ui.theme.BazaarillaDesign
 
 @Composable
 fun StoreListRoute(
@@ -119,16 +125,66 @@ fun StoreListScreen(
 }
 
 @Composable
-fun StoreCard(store: Store, imageBaseUrl: String, availabilityLabel: String? = null, onClick: () -> Unit) {
+fun StoreCard(
+    store: Store,
+    imageBaseUrl: String,
+    availabilityLabel: String? = null,
+    photoLed: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val status = availabilityLabel ?: store.availability.statusLabel()
+    val preparation = "Preparation: ${store.estimatedPreparationMinutes} min"
+    val minimum = "Minimum order: ${store.minimumOrderAmount.toPlainString()}"
+    val delivery = "Delivery fee: ${store.deliveryFee.toPlainString()}"
+    if (photoLed) {
+        Surface(
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth(),
+            shape = BazaarillaDesign.cardShape,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Column(
+                Modifier.padding(BazaarillaDesign.spacingSmall),
+                verticalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingSmall),
+            ) {
+                CatalogImage(
+                    store.imageUrl, imageBaseUrl, store.name,
+                    Modifier.fillMaxWidth().height(94.dp).clip(BazaarillaDesign.controlShape),
+                )
+                Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(store.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(store.type.displayLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            status,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (availabilityLabel == null && status == "Open") BazaarillaDesign.statusSuccess
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        listOf(preparation, minimum, delivery).forEach {
+                            Text(it, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         CatalogImage(store.imageUrl, imageBaseUrl, store.name, Modifier.fillMaxWidth().height(150.dp))
         Column(Modifier.padding(16.dp)) {
             Text(store.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(store.type.displayLabel, style = MaterialTheme.typography.labelLarge)
-            Text(availabilityLabel ?: store.availability.statusLabel())
-            Text("Preparation: ${store.estimatedPreparationMinutes} min")
-            Text("Minimum order: ${store.minimumOrderAmount.toPlainString()}")
-            Text("Delivery fee: ${store.deliveryFee.toPlainString()}")
+            Text(status)
+            Text(preparation)
+            Text(minimum)
+            Text(delivery)
         }
     }
 }

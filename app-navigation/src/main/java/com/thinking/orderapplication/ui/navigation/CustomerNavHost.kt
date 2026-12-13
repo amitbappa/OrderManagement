@@ -41,6 +41,7 @@ import com.thinking.orderapplication.ui.auth.register.RegisterRoute
 import com.thinking.orderapplication.ui.cart.CartBadgeViewModel
 import com.thinking.orderapplication.ui.cart.CartRoute
 import com.thinking.orderapplication.ui.checkout.CheckoutRoute
+import com.thinking.orderapplication.ui.home.FoodHomeMenuActions
 import com.thinking.orderapplication.ui.notifications.NotificationInboxRoute
 import com.thinking.orderapplication.ui.order.details.IssueCreationRoute
 import com.thinking.orderapplication.ui.order.details.IssueDetailsRoute
@@ -251,6 +252,10 @@ fun CustomerNavHost(
                         onFoodOrderHistory = { navController.navigateBottom(CustomerBottomDestination.ORDERS) },
                         previewChannel = homePreview,
                         onFoodUpdates = { navController.navigateBottom(CustomerBottomDestination.NOTIFICATIONS) },
+                        foodHomeMenu = if (sessionState == SessionState.SignedIn) FoodHomeMenuActions(
+                            onProfile = { navController.navigateBottom(CustomerBottomDestination.PROFILE) },
+                            onWishlist = { navController.navigateSingleTop(CustomerRoute.ACCOUNT_WISHLIST) },
+                        ) else null,
                     )
                 }
                 composable(CustomerRoute.SEARCH) {

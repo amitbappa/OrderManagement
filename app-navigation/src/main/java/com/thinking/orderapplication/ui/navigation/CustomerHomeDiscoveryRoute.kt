@@ -10,6 +10,7 @@ import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.model.Store
 import com.thinking.orderapplication.domain.model.Product
 import com.thinking.orderapplication.ui.home.CustomerHomeRoute
+import com.thinking.orderapplication.ui.home.FoodHomeMenuActions
 
 /** Root composes Home and catalog without a feature-to-feature dependency. */
 @Composable
@@ -31,6 +32,7 @@ internal fun CustomerHomeDiscoveryRoute(
     onFoodOrderHistory: (() -> Unit)? = null,
     previewChannel: MutableState<OrderChannel>? = null,
     onFoodUpdates: (() -> Unit)? = null,
+    foodHomeMenu: FoodHomeMenuActions? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val onRetry = {
@@ -54,12 +56,13 @@ internal fun CustomerHomeDiscoveryRoute(
         onChannelVisible = viewModel::ensureLoaded,
         foodResultsReady = state.global?.ready ?: state.resultsReady,
         foodCategoryContent = state.global?.let { global ->
-            { GlobalDiscoveryControls(global, viewModel::selectGlobalCategory, viewModel::selectResultKind) }
+            { GlobalDiscoveryControls(global, viewModel::selectGlobalCategory, viewModel::selectResultKind, illustrated = browseRestaurants != null) }
         },
         foodScrollKey = state.global?.queryKey,
         onFoodOrderHistory = onFoodOrderHistory,
         previewChannel = previewChannel,
         onFoodUpdates = onFoodUpdates,
+        foodHomeMenu = foodHomeMenu,
         foodResults = {
             val global = state.global
             if (global == null) homeDiscoveryResults(state, imageBaseUrl, onRetry, onStore, onBrowse = browseRestaurants)
@@ -67,7 +70,7 @@ internal fun CustomerHomeDiscoveryRoute(
         },
         remainingFoodResults = {
             val global = state.global
-            if (global == null) homeDiscoveryResults(state, imageBaseUrl, onRetry, onStore, remaining = true)
+            if (global == null) homeDiscoveryResults(state, imageBaseUrl, onRetry, onStore, remaining = true, onBrowse = browseRestaurants)
             else globalDiscoveryResults(
                 global, imageBaseUrl, onRetry, viewModel::loadMore, onProduct, onStore,
                 remaining = true, onBrowse = browseRestaurants,

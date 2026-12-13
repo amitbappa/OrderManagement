@@ -101,6 +101,9 @@ class GlobalHomeDiscoveryTest {
         }
 
         val list = rule.onNodeWithTag("home-content")
+        list.performScrollToNode(hasTestTag("home-global-categories"))
+        rule.onNodeWithTag("food-category-art-biryani", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithTag("global-category-biryani").assertIsSelected()
         list.performScrollToNode(hasTestTag("global-dish-120"))
         rule.onNodeWithText("Explore dishes").assertExists()
         rule.onAllNodesWithText("INR 220.00").onFirst().assertExists()

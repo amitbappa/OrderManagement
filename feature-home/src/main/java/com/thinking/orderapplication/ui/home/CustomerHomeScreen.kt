@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -39,8 +40,10 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -61,6 +64,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -108,6 +112,7 @@ fun CustomerHomeRoute(
     onFoodOrderHistory: (() -> Unit)? = null,
     previewChannel: MutableState<OrderChannel>? = null,
     onFoodUpdates: (() -> Unit)? = null,
+    foodHomeMenu: FoodHomeMenuActions? = null,
 ) {
     val selection: MutableState<OrderChannel> = previewChannel ?: rememberSaveable { mutableStateOf(initialChannel) }
     var selectedChannel by selection
@@ -120,17 +125,13 @@ fun CustomerHomeRoute(
 
     val content = remember(selectedChannel) { commerceContent(selectedChannel) }
     val modernFood = selectedChannel == OrderChannel.FOOD && onFoodOrderHistory != null
-    val headerColors = MaterialTheme.colorScheme
-    val headerTypography = MaterialTheme.typography
     BazaarillaTheme(enabled = modernFood) {
         Scaffold(
             modifier = modifier,
             topBar = {
                 if (modernFood && onFoodUpdates != null) {
                     FoodHomeDeliveryContext(deliveryAddress, onDeliveryAddress, onFoodUpdates) {
-                        MaterialTheme(colorScheme = headerColors, typography = headerTypography) {
-                            CommerceModeSelector(selectedChannel, onSelect = { selectedChannel = it })
-                        }
+                        FoodHomeMasthead(selectedChannel, { selectedChannel = it }, onDeliveryAddress, foodHomeMenu)
                     }
                 } else {
                     CompactDeliveryHeader(
@@ -140,6 +141,7 @@ fun CustomerHomeRoute(
                         onSelect = { selectedChannel = it },
                         cartItemCount = cartItemCount,
                         onCart = { onCart(selectedChannel) },
+                        solidSelection = onFoodOrderHistory != null,
                     )
                 }
             },
@@ -189,7 +191,7 @@ fun CustomerHomeRoute(
                     state = listState,
                     modifier = Modifier.fillMaxSize().padding(scaffoldPadding).testTag("home-content"),
                     contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (modernFood) BazaarillaDesign.screenInset else 20.dp),
                 ) {
                     item(key = "search-${selectedChannel.name}") {
                         ScopedSearchBar(
@@ -212,7 +214,7 @@ fun CustomerHomeRoute(
                                 (content.categories + foodCategoryNames + listOfNotNull(selectedFoodCategory))
                                     .distinctBy { it.trim().lowercase(Locale.ROOT) }
                             }
-                            FoodCategoryRow(categories, selectedFoodCategory) { category ->
+                            FoodCategoryRow(categories, selectedFoodCategory, illustrated = modernFood) { category ->
                                 if (category != selectedFoodCategory) {
                                     onFoodCategory(category)
                                 }
@@ -246,7 +248,12 @@ fun CustomerHomeRoute(
 }
 
 @Composable
-private fun FoodCategoryRow(categories: List<String>, selectedCategory: String?, onCategory: (String?) -> Unit) {
+private fun FoodCategoryRow(
+    categories: List<String>,
+    selectedCategory: String?,
+    illustrated: Boolean,
+    onCategory: (String?) -> Unit,
+) {
     val rowState = rememberLazyListState()
     var rowCategory by rememberSaveable { mutableStateOf(selectedCategory) }
     LaunchedEffect(selectedCategory) {
@@ -260,28 +267,45 @@ private fun FoodCategoryRow(categories: List<String>, selectedCategory: String?,
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionTitle("Browse categories", modifier = Modifier.padding(horizontal = 16.dp))
+        SectionTitle(stringResource(R.string.home_browse_categories), modifier = Modifier.padding(horizontal = 16.dp))
+        val artwork = if (illustrated) rememberFoodCategoryArtwork() else null
         LazyRow(
             state = rowState,
-            modifier = Modifier.testTag("home-food-categories"),
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.testTag("home-food-categories").selectableGroup().then(
+                if (illustrated) Modifier.padding(horizontal = 16.dp)
+                    .clip(BazaarillaDesign.cardShape).background(MaterialTheme.colorScheme.primaryContainer)
+                else Modifier,
+            ),
+            contentPadding = if (illustrated) PaddingValues(4.dp) else PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (illustrated) 4.dp else 8.dp),
         ) {
             item(key = "all") {
-                FilterChip(
-                    selected = selectedCategory == null,
-                    onClick = { onCategory(null) },
-                    label = { Text(stringResource(R.string.home_all_categories)) },
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("home-food-all"),
-                )
+                val label = stringResource(R.string.home_all_categories)
+                if (artwork != null) {
+                    FoodIllustratedCategory("all", label, selectedCategory == null, { onCategory(null) }, artwork, Modifier.testTag("home-food-all"))
+                } else {
+                    FilterChip(
+                        selected = selectedCategory == null,
+                        onClick = { onCategory(null) },
+                        label = { Text(label) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("home-food-all"),
+                    )
+                }
             }
             items(categories, key = { "category-$it" }) { category ->
-                FilterChip(
-                    selected = category.trim().lowercase(Locale.ROOT) == selectedCategory?.trim()?.lowercase(Locale.ROOT),
-                    onClick = { onCategory(category) },
-                    label = { Text(category) },
-                    modifier = Modifier.widthIn(max = 280.dp).heightIn(min = 48.dp).testTag("home-food-category-$category"),
-                )
+                val key = category.trim().lowercase(Locale.ROOT)
+                val selected = key == selectedCategory?.trim()?.lowercase(Locale.ROOT)
+                val tag = Modifier.testTag("home-food-category-$category")
+                if (artwork != null) {
+                    FoodIllustratedCategory(key, category, selected, { onCategory(category) }, artwork, tag)
+                } else {
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onCategory(category) },
+                        label = { Text(category) },
+                        modifier = tag.widthIn(max = 280.dp).heightIn(min = 48.dp),
+                    )
+                }
             }
         }
     }
@@ -295,6 +319,7 @@ private fun CompactDeliveryHeader(
     onSelect: (OrderChannel) -> Unit,
     cartItemCount: Int,
     onCart: () -> Unit,
+    solidSelection: Boolean,
 ) {
     val food = stringResource(R.string.home_food)
     val market = stringResource(R.string.home_market)
@@ -316,7 +341,7 @@ private fun CompactDeliveryHeader(
             if (inline) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DeliveryAddress(address, onDeliveryAddress, Modifier.weight(1f))
-                    CommerceModeSelector(selectedChannel, onSelect, Modifier.width(toggleWidth))
+                    CommerceModeSelector(selectedChannel, onSelect, Modifier.width(toggleWidth), solidSelection)
                     CartTopBarAction(cartItemCount, onCart, Modifier.size(48.dp))
                 }
             } else {
@@ -325,7 +350,7 @@ private fun CompactDeliveryHeader(
                         DeliveryAddress(address, onDeliveryAddress, Modifier.weight(1f))
                         CartTopBarAction(cartItemCount, onCart, Modifier.size(48.dp))
                     }
-                    CommerceModeSelector(selectedChannel, onSelect)
+                    CommerceModeSelector(selectedChannel, onSelect, solidSelection = solidSelection)
                 }
             }
         }
@@ -372,6 +397,7 @@ private fun DeliveryAddress(
     grouped: Boolean = false,
 ) {
     val description = stringResource(R.string.home_delivery_address)
+    val containerColor = if (grouped) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
     val addressDirection = remember(address) {
         if (Bidi(address, Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT).baseIsLeftToRight()) LayoutDirection.Ltr else LayoutDirection.Rtl
     }
@@ -380,7 +406,8 @@ private fun DeliveryAddress(
         modifier = modifier.heightIn(min = 48.dp)
             .semantics { contentDescription = description },
         shape = BazaarillaDesign.controlShape,
-        color = if (grouped) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        color = containerColor,
+        contentColor = if (grouped) MaterialTheme.colorScheme.onSurface else androidx.compose.material3.contentColorFor(containerColor),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -389,7 +416,10 @@ private fun DeliveryAddress(
             Icon(Icons.Filled.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.home_deliver_to), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text(
+                    stringResource(R.string.home_deliver_to), style = MaterialTheme.typography.labelMedium,
+                    color = if (grouped) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                )
                 // Address text may have a different direction from the surrounding app chrome.
                 CompositionLocalProvider(LocalLayoutDirection provides addressDirection) {
                     Text(
@@ -408,7 +438,12 @@ private fun DeliveryAddress(
 }
 
 @Composable
-private fun CommerceModeSelector(selected: OrderChannel, onSelect: (OrderChannel) -> Unit, modifier: Modifier = Modifier) {
+private fun CommerceModeSelector(
+    selected: OrderChannel,
+    onSelect: (OrderChannel) -> Unit,
+    modifier: Modifier = Modifier,
+    solidSelection: Boolean = false,
+) {
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         listOf(OrderChannel.FOOD to R.string.home_food, OrderChannel.MARKET to R.string.home_market).forEach { (channel, labelRes) ->
             val label = stringResource(labelRes)
@@ -417,6 +452,10 @@ private fun CommerceModeSelector(selected: OrderChannel, onSelect: (OrderChannel
                 selected = selected == channel,
                 onClick = { onSelect(channel) },
                 label = { Text(label) },
+                colors = if (solidSelection) FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = BazaarillaDesign.primaryAction,
+                    selectedLabelColor = Color.White,
+                ) else FilterChipDefaults.filterChipColors(),
                 modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp)
                     .semantics { contentDescription = description },
             )
@@ -439,7 +478,10 @@ private fun ScopedSearchBar(channel: OrderChannel, onClick: () -> Unit, modifier
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(12.dp))
-            Text(placeholder, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                placeholder, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = if (modern) MaterialTheme.typography.bodyMedium else LocalTextStyle.current,
+            )
         }
     }
 }

@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.sp
 
 /** V1.0 presentation tokens shared by approved Customer UI surfaces. */
 object BazaarillaDesign {
+    val primaryAction = Color(0xFFC2410C)
     val spacingSmall = 8.dp
     val spacingMedium = 12.dp
     val screenInset = 16.dp
@@ -22,7 +23,7 @@ object BazaarillaDesign {
 }
 
 private val BazaarillaLightColors = lightColorScheme(
-    primary = Color(0xFFC2410C),
+    primary = BazaarillaDesign.primaryAction,
     onPrimary = Color.White,
     primaryContainer = Color(0xFFFFF1E6),
     onPrimaryContainer = Color(0xFFC2410C),
@@ -57,9 +58,9 @@ fun BazaarillaTheme(enabled: Boolean = true, content: @Composable () -> Unit) {
             headlineSmall = typography.headlineSmall.copy(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold),
             titleLarge = typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold),
             titleMedium = typography.titleMedium.copy(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium),
-            bodyMedium = typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal),
-            labelLarge = typography.labelLarge.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
-            labelMedium = typography.labelMedium.copy(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
+            bodyMedium = typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp),
+            labelLarge = typography.labelLarge.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
+            labelMedium = typography.labelMedium.copy(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp),
         ),
         content = content,
     )

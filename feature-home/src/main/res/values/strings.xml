@@ -3,6 +3,16 @@
     <string name="home_all_categories">All</string>
     <string name="home_food">Food</string>
     <string name="home_market">Market</string>
+    <string name="home_food_uppercase">FOOD</string>
+    <string name="home_market_uppercase">MARKET</string>
+    <string name="home_brand_name">Bazaarilla</string>
+    <string name="home_open_menu">Open navigation menu</string>
+    <string name="home_close_menu">Close menu</string>
+    <string name="home_navigation">Navigation</string>
+    <string name="home_menu_profile">Profile</string>
+    <string name="home_menu_addresses">Addresses</string>
+    <string name="home_menu_wishlist">Wishlist</string>
+    <string name="home_browse_categories">Browse categories</string>
     <string name="home_mode_description">%1$s mode</string>
     <string name="home_deliver_to">Deliver to</string>
     <string name="home_delivery_address">Delivery address</string>

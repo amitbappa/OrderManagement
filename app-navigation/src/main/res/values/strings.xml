@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="home_restaurants">Restaurants</string>
+    <string name="home_browse_food_categories">Browse categories</string>
     <string name="home_view_all_restaurants">View all</string>
     <string name="home_explore_dishes">Explore dishes</string>
     <string name="home_menu_section_results">Restaurants with a “%1$s” menu section</string>

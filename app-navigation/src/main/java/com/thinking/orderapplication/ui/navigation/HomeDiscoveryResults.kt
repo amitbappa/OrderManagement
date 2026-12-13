@@ -5,9 +5,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -64,11 +68,14 @@ internal fun LazyListScope.homeDiscoveryResults(
         }
     }
     if (!state.resultsReady) return
-    val restaurants = if (remaining) state.restaurants.drop(HOME_FIRST_RESTAURANTS)
-        else state.restaurants.take(HOME_FIRST_RESTAURANTS)
+    val restaurants = when {
+        onBrowse != null -> if (remaining) emptyList() else state.restaurants
+        remaining -> state.restaurants.drop(HOME_FIRST_RESTAURANTS)
+        else -> state.restaurants.take(HOME_FIRST_RESTAURANTS)
+    }
     items(restaurants, key = { "food-restaurant-${it.id}" }, contentType = { "restaurant" }) { store ->
         Column(Modifier.padding(horizontal = 16.dp).testTag("home-restaurant-${store.id}")) {
-            StoreCard(store, imageBaseUrl) { onStore(store) }
+            StoreCard(store, imageBaseUrl, photoLed = onBrowse != null) { onStore(store) }
         }
     }
 }
@@ -80,7 +87,10 @@ internal fun HomeDiscoveryHeading(title: Int, onBrowse: (() -> Unit)? = null) {
     } else {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-            TextButton(onClick = onBrowse) { Text(stringResource(R.string.home_view_all_restaurants)) }
+            TextButton(onClick = onBrowse) {
+                Text(stringResource(R.string.home_view_all_restaurants))
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, Modifier.padding(start = 4.dp).size(20.dp))
+            }
         }
     }
 }
