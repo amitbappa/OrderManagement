@@ -31,9 +31,12 @@ class Phase41PresentationTest {
             currency = currency, defaultVariantId = 1, variants = listOf(variant(1, "Regular", "12.30", currency), variant(2, "Large", "18.75", currency)))
         val state = mutableStateOf(ProductDetailsUiState(isLoading = false, product = product, selectedVariantId = 1))
         rule.setContent { MaterialTheme {
-            ProductDetailsScreen("", state.value, {}, {}, {}, {}, {},
+            ProductDetailsScreen(
+                imageBaseUrl = "", state = state.value, onBack = {}, onRetry = {},
+                onDecreaseQuantity = {}, onIncreaseQuantity = {}, onAddToCart = {},
                 onSelectVariant = { state.value = state.value.copy(selectedVariantId = it) },
-                onViewCart = {}, onOpenWishlist = {}, wishlistContent = { _, _ -> }, reviewsContent = {})
+                onViewCart = {}, onOpenWishlist = {}, wishlistContent = { _, _ -> }, reviewsContent = {},
+            )
         } }
         rule.onNodeWithText("Price: ${symbol}12.30").performScrollTo().assertIsDisplayed()
         // The chip is inside a horizontal LazyRow: scroll its vertical parent first.
