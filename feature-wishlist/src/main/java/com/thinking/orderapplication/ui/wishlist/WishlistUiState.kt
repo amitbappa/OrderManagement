@@ -11,6 +11,7 @@ data class WishlistUiState(
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val wishlist: Wishlist? = null,
+    val loadErrorMessage: String? = null,
     val errorMessage: String? = null,
     val successMessage: String? = null,
     val removingItem: Pair<OrderChannel, Long>? = null,
@@ -25,4 +26,5 @@ data class ProductWishlistUiState(
     val isUpdating: Boolean = false,
     val message: String? = null,
     val errorMessage: String? = null,
+    val isUnavailable: Boolean = false,
 )

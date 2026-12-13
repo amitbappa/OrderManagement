@@ -9,6 +9,7 @@ import com.thinking.orderapplication.domain.channel.ORDER_CHANNEL_ROUTE_ARGUMENT
 import com.thinking.orderapplication.domain.repository.CartRepository
 import com.thinking.orderapplication.domain.repository.WishlistRepository
 import com.thinking.orderapplication.domain.model.WishlistItem
+import com.thinking.orderapplication.domain.common.ApiErrorKind
 import com.thinking.orderapplication.domain.common.ApiResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -65,6 +66,7 @@ class WishlistViewModel @Inject constructor(
                         isLoading = false,
                         isRefreshing = false,
                         wishlist = result.data,
+                        loadErrorMessage = null,
                     )
                 }
                 is ApiResult.Error -> _uiState.update {
@@ -72,7 +74,7 @@ class WishlistViewModel @Inject constructor(
                     it.copy(
                         isLoading = false,
                         isRefreshing = false,
-                        errorMessage = result.message,
+                        loadErrorMessage = result.message,
                     )
                 }
             }
@@ -113,6 +115,7 @@ class WishlistViewModel @Inject constructor(
             }
             when (val result = repository.removeProduct(itemChannel, productId)) {
                 is ApiResult.Success -> _uiState.update {
+                    if (it.filter.channel?.let { channel -> channel != itemChannel } == true) return@update it
                     it.copy(
                         removingItem = null,
                         wishlist = if (it.filter == WishlistFilter.ALL) it.wishlist?.let { wishlist ->
@@ -123,6 +126,7 @@ class WishlistViewModel @Inject constructor(
                     )
                 }
                 is ApiResult.Error -> _uiState.update {
+                    if (it.filter.channel?.let { channel -> channel != itemChannel } == true) return@update it
                     it.copy(removingItem = null, errorMessage = result.message)
                 }
             }
@@ -176,9 +180,10 @@ internal fun combineWishlist(
     food: ApiResult<com.thinking.orderapplication.domain.model.Wishlist>,
     market: ApiResult<com.thinking.orderapplication.domain.model.Wishlist>,
 ): ApiResult<com.thinking.orderapplication.domain.model.Wishlist> {
-    if (food is ApiResult.Error || market is ApiResult.Error) {
-        return ApiResult.Error("Could not load the complete wishlist. Please retry.")
-    }
+    val errors = listOfNotNull(food as? ApiResult.Error, market as? ApiResult.Error)
+    errors.firstOrNull { it.kind == ApiErrorKind.AUTHENTICATION_REQUIRED }?.let { return it }
+    errors.firstOrNull { it.kind != ApiErrorKind.FEATURE_UNAVAILABLE }?.let { return it }
+    errors.firstOrNull()?.let { return it }
     food as ApiResult.Success
     market as ApiResult.Success
     val items = (food.data.items + market.data.items)

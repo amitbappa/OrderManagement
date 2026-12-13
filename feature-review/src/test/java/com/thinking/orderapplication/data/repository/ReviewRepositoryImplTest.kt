@@ -3,6 +3,7 @@ package com.thinking.orderapplication.data.repository
 import com.google.gson.Gson
 import com.thinking.orderapplication.data.remote.api.ReviewApi
 import com.thinking.orderapplication.domain.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiErrorKind
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -55,13 +56,67 @@ class ReviewRepositoryImplTest {
         server.enqueue(errorResponse(404, "Product not found with id: 5"))
         val apiError = repository.getProductReviews(5) as ApiResult.Error
         assertEquals(404, apiError.statusCode)
+        assertEquals(ApiErrorKind.NOT_FOUND, apiError.kind)
+        assertEquals("Product not found with id: 5", apiError.message)
 
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
         val network = repository.getProductReviews(5) as ApiResult.Error
+        assertEquals(ApiErrorKind.NETWORK, network.kind)
         assertEquals(
             "Unable to reach the server. Check your connection and try again.",
             network.message,
         )
+    }
+
+    @Test
+    fun `edge html and unknown json 404 are different from a missing product`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(404).setHeader("Content-Type", "text/html")
+            .setBody("<html><title>404 Not Found</title></html>"))
+        server.enqueue(jsonResponse("""{"unknown":"not found"}""").setResponseCode(404))
+        val edge = repository.getProductReviews(5) as ApiResult.Error
+        val unknown = repository.getProductReviews(5) as ApiResult.Error
+        assertEquals(404, edge.statusCode)
+        assertEquals(ApiErrorKind.FEATURE_UNAVAILABLE, edge.kind)
+        assertEquals("Reviews are unavailable on this connection.", edge.message)
+        assertEquals(ApiErrorKind.UNEXPECTED, unknown.kind)
+        assertEquals("The review request could not be completed.", unknown.message)
+    }
+
+    @Test
+    fun `blocked review writes report feature unavailable for create update and delete`() = runTest {
+        repeat(3) {
+            server.enqueue(MockResponse().setResponseCode(404).setHeader("Content-Type", "text/html")
+                .setBody("<html><title>404 Not Found</title></html>"))
+        }
+
+        val results = listOf(
+            repository.createReview(5, 4, "Draft"),
+            repository.updateReview(7, 4, "Draft"),
+            repository.deleteReview(7),
+        )
+        results.forEach { result ->
+            val error = result as ApiResult.Error
+            assertEquals(404, error.statusCode)
+            assertEquals(ApiErrorKind.FEATURE_UNAVAILABLE, error.kind)
+            assertEquals("Reviews are unavailable on this connection.", error.message)
+        }
+        assertEquals(listOf("POST", "PUT", "DELETE"), List(3) { server.takeRequest().method })
+    }
+
+    @Test
+    fun `reviews distinguish expired forbidden and server responses`() = runTest {
+        server.enqueue(errorResponse(401, "Unauthorized"))
+        server.enqueue(errorResponse(403, "Access denied"))
+        server.enqueue(errorResponse(500, "An unexpected error occurred"))
+        val expired = repository.createReview(5, 5, null) as ApiResult.Error
+        val forbidden = repository.deleteReview(7) as ApiResult.Error
+        val serverFailure = repository.getProductReviews(5) as ApiResult.Error
+        assertEquals(ApiErrorKind.AUTHENTICATION_REQUIRED, expired.kind)
+        assertEquals("Your session has expired. Please log in again.", expired.message)
+        assertEquals(ApiErrorKind.PERMISSION_DENIED, forbidden.kind)
+        assertEquals("Access denied", forbidden.message)
+        assertEquals(ApiErrorKind.SERVER, serverFailure.kind)
+        assertEquals(500, serverFailure.statusCode)
     }
 
     @Test

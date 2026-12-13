@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.thinking.orderapplication.domain.model.Review
 import com.thinking.orderapplication.domain.repository.AuthRepository
 import com.thinking.orderapplication.domain.repository.ReviewRepository
+import com.thinking.orderapplication.domain.common.ApiErrorKind
 import com.thinking.orderapplication.domain.common.ApiResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,7 +39,7 @@ class ReviewsViewModel @Inject constructor(
             it.copy(
                 isLoading = !refresh,
                 isRefreshing = refresh,
-                errorMessage = null,
+                errorMessage = if (it.isUnavailable) it.errorMessage else null,
             )
         }
         viewModelScope.launch {
@@ -49,6 +50,7 @@ class ReviewsViewModel @Inject constructor(
                         isRefreshing = false,
                         summary = result.data,
                         errorMessage = null,
+                        isUnavailable = false,
                     )
                 }
                 is ApiResult.Error -> _uiState.update {
@@ -56,6 +58,7 @@ class ReviewsViewModel @Inject constructor(
                         isLoading = false,
                         isRefreshing = false,
                         errorMessage = result.message,
+                        isUnavailable = result.kind == ApiErrorKind.FEATURE_UNAVAILABLE,
                     )
                 }
             }
@@ -74,7 +77,7 @@ class ReviewsViewModel @Inject constructor(
     }
 
     fun startCreate() {
-        if (_uiState.value.isSubmitting) return
+        if (_uiState.value.isSubmitting || _uiState.value.isUnavailable) return
         _uiState.update {
             it.copy(
                 isEditorVisible = true,
@@ -91,7 +94,7 @@ class ReviewsViewModel @Inject constructor(
 
     fun startEdit(review: Review) {
         val state = _uiState.value
-        if (state.isSubmitting || review.userId != state.currentUserId) return
+        if (state.isSubmitting || state.isUnavailable || review.userId != state.currentUserId) return
         _uiState.update {
             it.copy(
                 isEditorVisible = true,
@@ -126,7 +129,7 @@ class ReviewsViewModel @Inject constructor(
 
     fun submitReview() {
         val state = _uiState.value
-        if (state.isSubmitting) return
+        if (state.isSubmitting || state.isUnavailable) return
         val ratingError = if (state.rating !in MIN_RATING..MAX_RATING) {
             "Select a rating from 1 to 5."
         } else {
@@ -180,7 +183,7 @@ class ReviewsViewModel @Inject constructor(
 
     fun requestDelete(review: Review) {
         val state = _uiState.value
-        if (review.userId == state.currentUserId && state.deletingReviewId == null) {
+        if (!state.isUnavailable && review.userId == state.currentUserId && state.deletingReviewId == null) {
             _uiState.update { it.copy(reviewPendingDelete = review) }
         }
     }
@@ -227,9 +230,11 @@ class ReviewsViewModel @Inject constructor(
     private suspend fun reloadAfterMutation() {
         when (val result = reviewRepository.getProductReviews(productId)) {
             is ApiResult.Success -> _uiState.update {
-                it.copy(summary = result.data, errorMessage = null)
+                it.copy(summary = result.data, errorMessage = null, isUnavailable = false)
             }
-            is ApiResult.Error -> _uiState.update { it.copy(errorMessage = result.message) }
+            is ApiResult.Error -> _uiState.update {
+                it.copy(errorMessage = result.message, isUnavailable = result.kind == ApiErrorKind.FEATURE_UNAVAILABLE)
+            }
         }
     }
 

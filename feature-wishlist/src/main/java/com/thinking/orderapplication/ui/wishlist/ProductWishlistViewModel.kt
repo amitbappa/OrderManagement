@@ -7,6 +7,7 @@ import com.thinking.orderapplication.domain.channel.ScreenOrderChannelResolver
 import com.thinking.orderapplication.domain.channel.LegacyMarketScreenOrderChannelResolver
 import com.thinking.orderapplication.domain.channel.ORDER_CHANNEL_ROUTE_ARGUMENT
 import com.thinking.orderapplication.domain.repository.WishlistRepository
+import com.thinking.orderapplication.domain.common.ApiErrorKind
 import com.thinking.orderapplication.domain.common.ApiResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,26 +26,28 @@ class ProductWishlistViewModel @Inject constructor(
     private val channel = channelResolver.resolve(savedStateHandle[ORDER_CHANNEL_ROUTE_ARGUMENT])
     private val productId: Long =
         checkNotNull(savedStateHandle[PRODUCT_ID_KEY])
-    private val _uiState = MutableStateFlow(ProductWishlistUiState())
+    private val wishlist = repository.wishlist(channel)
+    private val _uiState = MutableStateFlow(wishlist.value.let { current ->
+        ProductWishlistUiState(
+            isLoading = current == null,
+            isWishlisted = current?.contains(productId) == true,
+        )
+    })
     val uiState: StateFlow<ProductWishlistUiState> = _uiState.asStateFlow()
 
     init {
         viewModelScope.launch {
-            repository.wishlist(channel).collect { wishlist ->
-                _uiState.update {
-                    it.copy(
-                        isLoading = wishlist == null,
-                        isWishlisted = wishlist?.contains(productId) == true,
-                    )
-                }
+            wishlist.collect { current ->
+                _uiState.update { it.copy(isWishlisted = current?.contains(productId) == true) }
             }
         }
-        if (repository.wishlist(channel).value == null) {
+        if (_uiState.value.isLoading) {
             refresh()
         }
     }
 
     fun refresh() {
+        _uiState.update { it.copy(isLoading = true) }
         viewModelScope.launch {
             when (val result = repository.getWishlist(channel)) {
                 is ApiResult.Success -> _uiState.update {
@@ -52,10 +55,15 @@ class ProductWishlistViewModel @Inject constructor(
                         isLoading = false,
                         isWishlisted = result.data.contains(productId),
                         errorMessage = null,
+                        isUnavailable = false,
                     )
                 }
                 is ApiResult.Error -> _uiState.update {
-                    it.copy(isLoading = false, errorMessage = result.message)
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = result.message,
+                        isUnavailable = result.kind == ApiErrorKind.FEATURE_UNAVAILABLE,
+                    )
                 }
             }
         }
@@ -63,7 +71,7 @@ class ProductWishlistViewModel @Inject constructor(
 
     fun toggle(selectedVariantId: Long?) {
         val state = _uiState.value
-        if (state.isUpdating || state.isLoading) return
+        if (state.isUpdating || state.isLoading || state.isUnavailable) return
         _uiState.update {
             it.copy(isUpdating = true, errorMessage = null, message = null)
         }
@@ -87,7 +95,11 @@ class ProductWishlistViewModel @Inject constructor(
                     )
                 }
                 is ApiResult.Error -> _uiState.update {
-                    it.copy(isUpdating = false, errorMessage = result.message)
+                    it.copy(
+                        isUpdating = false,
+                        errorMessage = result.message,
+                        isUnavailable = result.kind == ApiErrorKind.FEATURE_UNAVAILABLE,
+                    )
                 }
             }
         }

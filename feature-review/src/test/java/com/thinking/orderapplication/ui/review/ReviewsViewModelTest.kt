@@ -3,6 +3,7 @@ package com.thinking.orderapplication.ui.review
 import androidx.lifecycle.SavedStateHandle
 import com.thinking.orderapplication.MainDispatcherRule
 import com.thinking.orderapplication.domain.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiErrorKind
 import com.thinking.orderapplication.domain.model.ProductReviewSummary
 import com.thinking.orderapplication.domain.model.Review
 import com.thinking.orderapplication.domain.model.UserProfile
@@ -60,6 +61,26 @@ class ReviewsViewModelTest {
     }
 
     @Test
+    fun `unavailable reviews differ from a successful empty list and can recover`() = runTest {
+        coEvery { authRepository.getMyProfile() } returns ApiResult.Success(profile())
+        coEvery { reviewRepository.getProductReviews(5) } returnsMany listOf(
+            ApiResult.Error("Reviews are unavailable on this connection.", 404, kind = ApiErrorKind.FEATURE_UNAVAILABLE),
+            ApiResult.Success(summary(emptyList())),
+        )
+        val viewModel = createViewModel()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.isUnavailable)
+        assertNull(viewModel.uiState.value.summary)
+        viewModel.startCreate()
+        assertFalse(viewModel.uiState.value.isEditorVisible)
+
+        viewModel.loadReviews()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.isUnavailable)
+        assertTrue(viewModel.uiState.value.summary?.reviews?.isEmpty() == true)
+    }
+
+    @Test
     fun `rating validation prevents submission`() = runTest {
         stubInitial()
         val viewModel = createViewModel()
@@ -102,11 +123,12 @@ class ReviewsViewModelTest {
     }
 
     @Test
-    fun `delivered-order and duplicate errors preserve editor input`() = runTest {
+    fun `delivered-order duplicate and unavailable errors preserve editor input`() = runTest {
         stubInitial()
         coEvery { reviewRepository.createReview(5, 4, "Waiting") } returnsMany listOf(
             ApiResult.Error("You can review only products from delivered orders", 400),
             ApiResult.Error("You have already reviewed this product", 409),
+            ApiResult.Error("Reviews are unavailable on this connection.", 404, kind = ApiErrorKind.FEATURE_UNAVAILABLE),
         )
         val viewModel = createViewModel()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
@@ -128,6 +150,15 @@ class ReviewsViewModelTest {
             "You have already reviewed this product",
             viewModel.uiState.value.errorMessage,
         )
+
+        viewModel.submitReview()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals("Reviews are unavailable on this connection.", viewModel.uiState.value.errorMessage)
+        assertTrue(viewModel.uiState.value.isEditorVisible)
+        assertFalse(viewModel.uiState.value.isSubmitting)
+        assertEquals("Waiting", viewModel.uiState.value.comment)
+        assertEquals(summary(), viewModel.uiState.value.summary)
+        assertNull(viewModel.uiState.value.successMessage)
     }
 
     @Test
