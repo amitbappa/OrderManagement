@@ -11,7 +11,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.thinking.orderapplication.app.navigation.R
+import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.model.*
 import com.thinking.orderapplication.ui.product.list.ProductCard
 import com.thinking.orderapplication.ui.store.list.StoreCard
@@ -46,10 +48,12 @@ internal fun GlobalDiscoveryControls(state: GlobalDiscoveryState, onCategory: (S
 internal fun LazyListScope.globalDiscoveryResults(
     state: GlobalDiscoveryState, imageBaseUrl: String, retry: () -> Unit, loadMore: () -> Unit,
     onProduct: (Product) -> Unit, onStore: (Store) -> Unit, remaining: Boolean = false,
+    onBrowse: (() -> Unit)? = null,
 ) {
     if (!remaining) item(key = "global-status", contentType = "discovery-status") {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("global-discovery-status"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(if (state.kind == DiscoveryResultKind.DISHES) R.string.discovery_dishes else R.string.home_restaurants), style = MaterialTheme.typography.titleLarge)
+            if (state.kind == DiscoveryResultKind.DISHES) HomeDiscoveryHeading(R.string.discovery_dishes)
+            else HomeDiscoveryHeading(R.string.home_restaurants, onBrowse)
             state.selectedCategory?.let { Text(it.label) }
             state.removedCategory?.let { Text(stringResource(R.string.discovery_category_removed, it), Modifier.testTag("global-category-removed")) }
             if (state.loading || state.refreshing) CircularProgressIndicator(Modifier.testTag("global-loading"))
@@ -68,13 +72,30 @@ internal fun LazyListScope.globalDiscoveryResults(
     }
     if (!state.ready) return
     if (state.kind == DiscoveryResultKind.DISHES) {
-        val dishes = if (remaining) state.dishes.drop(HOME_FIRST_RESTAURANTS) else state.dishes.take(HOME_FIRST_RESTAURANTS)
+        // Existing Dishes results are the only source for this section; a restaurant query gives no product data.
+        val highlight = state.dishes.firstOrNull()?.takeIf { dish ->
+            onBrowse != null && state.error == null && !state.partial &&
+                dish.product.orderChannel == OrderChannel.FOOD && dish.product.active && dish.product.available &&
+                dish.storeStatus == "AVAILABLE" && dish.hasOrderableVariant && !dish.browseOnly &&
+                dish.amount.signum() >= 0 && dish.currency.isNotBlank()
+        }
+        val dishes = when {
+            highlight != null -> if (remaining) state.dishes else emptyList()
+            remaining -> state.dishes.drop(HOME_FIRST_RESTAURANTS)
+            else -> state.dishes.take(HOME_FIRST_RESTAURANTS)
+        }
         items(dishes, key = { "global-dish-${it.product.id}" }, contentType = { "discovery-dish" }) { dish ->
-            Box(Modifier.padding(horizontal = 16.dp).testTag("global-dish-${dish.product.id}")) {
-                ProductCard(dish.product, imageBaseUrl, onClick = { onProduct(dish.product) }, summary = {
+            Column(
+                Modifier.padding(horizontal = 16.dp).testTag("global-dish-${dish.product.id}"),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (dish == highlight) HomeDiscoveryHeading(R.string.home_explore_dishes)
+                ProductCard(dish.product, imageBaseUrl, onClick = { onProduct(dish.product) }, compact = dish == highlight, summary = {
                     Text(dish.product.storeName.orEmpty(), style = MaterialTheme.typography.bodyMedium)
                     Text(stringResource(if (dish.priceKind == "REFERENCE") R.string.discovery_reference_price else R.string.discovery_price,
-                        dish.currency, dish.amount.toPlainString()), style = MaterialTheme.typography.titleMedium)
+                        dish.currency, dish.amount.toPlainString()),
+                        style = if (dish == highlight) MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp)
+                            else MaterialTheme.typography.titleMedium)
                     Text(stringResource(when {
                         dish.storeStatus == "UNKNOWN" -> R.string.discovery_availability_unknown
                         !dish.product.available || !dish.hasOrderableVariant -> R.string.discovery_item_unavailable

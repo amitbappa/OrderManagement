@@ -12,14 +12,22 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.thinking.orderapplication.app.navigation.R
+import com.thinking.orderapplication.ui.common.CartBadgeIcon
+import com.thinking.orderapplication.ui.theme.BazaarillaTheme
 
 internal enum class CustomerBottomDestination(
     val route: String,
@@ -38,6 +46,8 @@ internal fun CustomerScaffold(
     showBottomBar: Boolean,
     selectedDestination: CustomerBottomDestination,
     onDestination: (CustomerBottomDestination) -> Unit,
+    foodHomeCartCount: Int? = null,
+    onFoodHomeCart: () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     Scaffold(
@@ -47,16 +57,48 @@ internal fun CustomerScaffold(
                 enter = slideInVertically(initialOffsetY = { it }),
                 exit = slideOutVertically(targetOffsetY = { it }),
             ) {
-                NavigationBar {
-                    CustomerBottomDestination.entries.forEach { destination ->
-                        val label = stringResource(destination.labelRes)
-                        NavigationBarItem(
-                            selected = selectedDestination == destination,
-                            onClick = { onDestination(destination) },
-                            icon = { Icon(destination.icon, contentDescription = null) },
-                            label = { Text(label) },
-                            alwaysShowLabel = true,
-                        )
+                BazaarillaTheme(enabled = foodHomeCartCount != null) {
+                    NavigationBar(
+                        containerColor = if (foodHomeCartCount != null) MaterialTheme.colorScheme.surface
+                            else androidx.compose.material3.NavigationBarDefaults.containerColor,
+                    ) {
+                        val colors = if (foodHomeCartCount != null) NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        ) else NavigationBarItemDefaults.colors()
+                        CustomerBottomDestination.entries.forEach { destination ->
+                            if (foodHomeCartCount != null && destination == CustomerBottomDestination.ORDERS) {
+                                val cartLabel = stringResource(R.string.customer_nav_cart)
+                                val count = foodHomeCartCount.coerceAtLeast(0)
+                                val cartDescription = pluralStringResource(R.plurals.customer_nav_cart_total, count, count)
+                                NavigationBarItem(
+                                    selected = false,
+                                    onClick = onFoodHomeCart,
+                                    modifier = Modifier.semantics { contentDescription = cartDescription },
+                                    icon = {
+                                        CartBadgeIcon(
+                                            count,
+                                            contentDescription = null,
+                                            badgeColor = MaterialTheme.colorScheme.primary,
+                                        )
+                                    },
+                                    label = { Text(cartLabel) },
+                                    colors = colors,
+                                )
+                            }
+                            if (foodHomeCartCount == null || destination != CustomerBottomDestination.NOTIFICATIONS) {
+                                val label = stringResource(destination.labelRes)
+                                NavigationBarItem(
+                                    selected = selectedDestination == destination,
+                                    onClick = { onDestination(destination) },
+                                    icon = { Icon(destination.icon, contentDescription = null) },
+                                    label = { Text(label) },
+                                    alwaysShowLabel = true,
+                                    colors = colors,
+                                )
+                            }
+                        }
                     }
                 }
             }

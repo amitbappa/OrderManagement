@@ -8,4 +8,12 @@
     <string name="home_delivery_address">Delivery address</string>
     <string name="home_search_food">Search restaurants or dishes</string>
     <string name="home_search_market">Search groceries or products</string>
+    <string name="home_explore_food">Explore FOOD</string>
+    <string name="home_browse_restaurants">Browse restaurants</string>
+    <string name="home_offers">Offers</string>
+    <string name="home_have_promo">Have a promo code?</string>
+    <string name="home_promo_checkout">Enter it at checkout.</string>
+    <string name="home_order_history">Order history</string>
+    <string name="home_view_orders">View orders</string>
+    <string name="home_updates">Updates</string>
 </resources>

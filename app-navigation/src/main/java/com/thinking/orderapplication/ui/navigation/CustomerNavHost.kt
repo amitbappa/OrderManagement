@@ -91,6 +91,7 @@ fun CustomerNavHost(
         mutableStateOf(CustomerBottomDestination.HOME)
     }
     var homeBottomBarVisible by rememberSaveable { mutableStateOf(true) }
+    val homePreview = rememberSaveable { mutableStateOf(activeChannel ?: OrderChannel.FOOD) }
     // A pending Home entry is an intent, not a second owner of Search's saved filter.
     var pendingHomeSearchChannel by rememberSaveable { mutableStateOf<OrderChannel?>(null) }
 
@@ -111,6 +112,7 @@ fun CustomerNavHost(
                 launchSingleTop = true
             }
             selectedBottomDestination = CustomerBottomDestination.HOME
+            homePreview.value = if (sessionState == SessionState.SignedIn) activeChannel ?: OrderChannel.FOOD else OrderChannel.FOOD
             pendingHomeSearchChannel = null
             observedSession = sessionState
         }
@@ -154,12 +156,21 @@ fun CustomerNavHost(
         }
     }
 
+    val foodHome = sessionState == SessionState.SignedIn &&
+        currentRoute == CustomerRoute.HOME && homePreview.value == OrderChannel.FOOD
     val showBottomBar = sessionState == SessionState.SignedIn &&
         isCustomerBottomBarRoute(currentRoute) &&
-        (currentRoute != CustomerRoute.HOME || homeBottomBarVisible)
+        (currentRoute != CustomerRoute.HOME || foodHome || homeBottomBarVisible)
     CustomerScaffold(
         showBottomBar = showBottomBar,
         selectedDestination = selectedBottomDestination,
+        foodHomeCartCount = cartItemCount.takeIf { foodHome },
+        onFoodHomeCart = {
+            val channel = homePreview.value
+            customerNavigationViewModel.activateCommerceChannel(channel) {
+                navController.navigateSingleTop(CustomerRoute.cart(channel))
+            }
+        },
         onDestination = { destination ->
             selectedBottomDestination = destination
             navController.navigateBottom(destination)
@@ -237,6 +248,9 @@ fun CustomerNavHost(
                             }
                         },
                         onBottomBarVisibilityChange = { homeBottomBarVisible = it },
+                        onFoodOrderHistory = { navController.navigateBottom(CustomerBottomDestination.ORDERS) },
+                        previewChannel = homePreview,
+                        onFoodUpdates = { navController.navigateBottom(CustomerBottomDestination.NOTIFICATIONS) },
                     )
                 }
                 composable(CustomerRoute.SEARCH) {

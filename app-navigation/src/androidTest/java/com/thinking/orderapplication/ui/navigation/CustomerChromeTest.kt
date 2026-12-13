@@ -65,6 +65,33 @@ class CustomerChromeTest {
     }
 
     @Test
+    fun foodHomeBarUsesAggregateBadgeAndAnIndependentCartAction() {
+        val destinations = mutableListOf<CustomerBottomDestination>()
+        var cartClicks = 0
+        composeRule.setContent {
+            MaterialTheme {
+                CustomerScaffold(
+                    showBottomBar = true,
+                    selectedDestination = CustomerBottomDestination.HOME,
+                    onDestination = { destinations += it },
+                    foodHomeCartCount = 3,
+                    onFoodHomeCart = { cartClicks++ },
+                ) {}
+            }
+        }
+
+        composeRule.onNodeWithText("Updates").assertDoesNotExist()
+        composeRule.onNodeWithText("Home").assertIsSelected()
+        composeRule.onNodeWithContentDescription("Cart, 3 items across FOOD and MARKET").assertHasClickAction().performClick()
+        composeRule.onNodeWithText("3", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("Orders").performClick()
+        composeRule.runOnIdle {
+            assertEquals(1, cartClicks)
+            assertEquals(listOf(CustomerBottomDestination.ORDERS), destinations)
+        }
+    }
+
+    @Test
     fun homeUsesCompactScopedCommerceControlsWithoutDuplicatePermanentActions() {
         val browsed = mutableListOf<OrderChannel>()
         var category: String? = null

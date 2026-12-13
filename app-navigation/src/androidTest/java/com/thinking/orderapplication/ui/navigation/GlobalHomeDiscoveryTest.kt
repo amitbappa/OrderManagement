@@ -85,6 +85,34 @@ class GlobalHomeDiscoveryTest {
         rule.onAllNodesWithText("Add to cart", ignoreCase = true).assertCountEquals(0)
     }
 
+    @Test fun foodV11UsesLoadedDishAndServerPriceWithoutCreatingAnotherCatalogRead() {
+        val repo = Catalog()
+        val vm = vm(repo, SavedStateHandle(mapOf("globalFoodCategory" to "biryani")))
+        val opened = mutableListOf<Long>()
+        rule.setContent {
+            MaterialTheme {
+                CustomerHomeDiscoveryRoute(
+                    deliveryAddress = "Home · Synthetic Demo Drop-off",
+                    onDeliveryAddress = {}, onBrowse = {}, onSearch = {}, cartItemCount = 0, onCart = {},
+                    imageBaseUrl = "https://example.invalid/", onStore = {},
+                    onProduct = { opened += it.id }, viewModel = vm, onFoodOrderHistory = {},
+                )
+            }
+        }
+
+        val list = rule.onNodeWithTag("home-content")
+        list.performScrollToNode(hasTestTag("global-dish-120"))
+        rule.onNodeWithText("Explore dishes").assertExists()
+        rule.onAllNodesWithText("INR 220.00").onFirst().assertExists()
+        rule.onAllNodesWithText("No image").onFirst().assertExists()
+        rule.onAllNodesWithText("Add to cart", ignoreCase = true).assertCountEquals(0)
+        rule.onNodeWithText("Biryani 120").performClick()
+        rule.runOnIdle {
+            assertEquals(listOf(120L), opened)
+            assertEquals(listOf("biryani|DISHES|null"), repo.reads)
+        }
+    }
+
     @Test fun explicitPaginationAppendFailureRetryAndPromotions() {
         val repo = Catalog().apply { failCursor = true }; val vm = vm(repo)
         rule.setContent { MaterialTheme { Home(vm) } }

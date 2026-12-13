@@ -6,9 +6,11 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.thinking.orderapplication.core.ui.R
@@ -27,14 +29,23 @@ fun CartTopBarAction(
         pluralStringResource(R.plurals.cart_item_count, safeCount, safeCount)
     }
     IconButton(onClick = onClick, modifier = modifier) {
-        BadgedBox(
-            badge = {
-                if (safeCount > 0) {
-                    Badge { Text(if (safeCount > 99) "99+" else safeCount.toString()) }
-                }
-            },
-        ) {
-            Icon(Icons.Filled.ShoppingCart, contentDescription = description)
-        }
+        CartBadgeIcon(safeCount, description)
+    }
+}
+
+@Composable
+fun CartBadgeIcon(
+    itemCount: Int,
+    contentDescription: String?,
+    badgeColor: Color = MaterialTheme.colorScheme.error,
+) {
+    BadgedBox(
+        badge = {
+            if (itemCount > 0) {
+                Badge(containerColor = badgeColor) { Text(if (itemCount > 99) "99+" else itemCount.toString()) }
+            }
+        },
+    ) {
+        Icon(Icons.Filled.ShoppingCart, contentDescription = contentDescription)
     }
 }
