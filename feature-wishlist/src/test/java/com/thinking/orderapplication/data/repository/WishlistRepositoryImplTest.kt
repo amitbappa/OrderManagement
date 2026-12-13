@@ -6,7 +6,14 @@ import com.thinking.orderapplication.config.LegacyMarketAppConfiguration
 import com.thinking.orderapplication.config.FixedAppConfiguration
 import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiErrorKind
 import com.thinking.orderapplication.domain.auth.AccountScopedStateRegistry
+import com.thinking.orderapplication.data.remote.dto.WishlistResponseDto
+import io.mockk.coEvery
+import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -17,6 +24,7 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import retrofit2.Retrofit
+import retrofit2.Response
 import retrofit2.converter.gson.GsonConverterFactory
 
 class WishlistRepositoryImplTest {
@@ -74,6 +82,7 @@ class WishlistRepositoryImplTest {
         val error = repository.removeProduct(OrderChannel.MARKET, 5) as ApiResult.Error
 
         assertEquals("Unable to update wishlist", error.message)
+        assertEquals(ApiErrorKind.SERVER, error.kind)
         assertEquals(added.data, repository.wishlist(com.thinking.orderapplication.config.OrderChannel.MARKET).value)
     }
 
@@ -85,25 +94,74 @@ class WishlistRepositoryImplTest {
             (repository.getWishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Error).message,
         )
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
-        assertEquals(
-            "Unable to reach the server. Check your connection and try again.",
-            (repository.getWishlist(com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Error).message,
-        )
+        val network = repository.getWishlist(OrderChannel.MARKET) as ApiResult.Error
+        assertEquals("Unable to reach the server. Check your connection and try again.", network.message)
+        assertEquals(ApiErrorKind.NETWORK, network.kind)
     }
 
     @Test
-    fun `add maps duplicate inactive missing and unauthorized errors`() = runTest {
+    fun `add preserves structured duplicate inactive and missing errors`() = runTest {
         listOf(
             Triple(409, "Product is already in the wishlist", 409),
             Triple(400, "Inactive products cannot be added to the wishlist", 400),
             Triple(404, "Product not found", 404),
-            Triple(401, "Unauthorized", 401),
         ).forEach { (status, message, expected) ->
             server.enqueue(errorResponse(status, message))
             val error = repository.addProduct(com.thinking.orderapplication.config.OrderChannel.MARKET, 5, null) as ApiResult.Error
             assertEquals(expected, error.statusCode)
             assertEquals(message, error.message)
+            if (status == 404) assertEquals(ApiErrorKind.NOT_FOUND, error.kind)
         }
+    }
+
+    @Test
+    fun `edge failure leaves both channel snapshots intact`() = runTest {
+        server.enqueue(jsonResponse(WISHLIST_JSON.replace("MARKET", "FOOD")))
+        server.enqueue(jsonResponse(WISHLIST_JSON))
+        val food = repository.getWishlist(OrderChannel.FOOD) as ApiResult.Success
+        val market = repository.getWishlist(OrderChannel.MARKET) as ApiResult.Success
+        server.enqueue(
+            MockResponse().setResponseCode(404).setHeader("Content-Type", "text/html; charset=utf-8")
+                .setBody("<html><title>404 Not Found</title></html>"),
+        )
+
+        val failure = repository.removeProduct(OrderChannel.MARKET, 5) as ApiResult.Error
+        assertEquals(ApiErrorKind.FEATURE_UNAVAILABLE, failure.kind)
+        assertEquals(404, failure.statusCode)
+        assertEquals("Wishlist is unavailable on this connection.", failure.message)
+        assertEquals(food.data, repository.wishlist(OrderChannel.FOOD).value)
+        assertEquals(market.data, repository.wishlist(OrderChannel.MARKET).value)
+    }
+
+    @Test
+    fun `session expiry and permission denial have distinct messages and clear no wishlist data`() = runTest {
+        server.enqueue(jsonResponse(WISHLIST_JSON))
+        val initial = repository.getWishlist(OrderChannel.MARKET) as ApiResult.Success
+        server.enqueue(errorResponse(401, "Unauthorized"))
+        server.enqueue(MockResponse().setResponseCode(403))
+        val expired = repository.getWishlist(OrderChannel.MARKET) as ApiResult.Error
+        val denied = repository.getWishlist(OrderChannel.MARKET) as ApiResult.Error
+        assertEquals(ApiErrorKind.AUTHENTICATION_REQUIRED, expired.kind)
+        assertEquals("Your session has expired. Please log in again.", expired.message)
+        assertEquals(ApiErrorKind.PERMISSION_DENIED, denied.kind)
+        assertEquals("You do not have permission to use this wishlist.", denied.message)
+        assertEquals(initial.data, repository.wishlist(OrderChannel.MARKET).value)
+    }
+
+    @Test
+    fun `response started before account switch cannot refill a cleared snapshot`() = runTest {
+        val api = mockk<WishlistApi>()
+        val pending = CompletableDeferred<Response<WishlistResponseDto>>()
+        coEvery { api.getWishlist("MARKET") } coAnswers { pending.await() }
+        val gson = Gson()
+        val repo = WishlistRepositoryImpl(api, gson, accountStateRegistry)
+        val request = async(start = CoroutineStart.UNDISPATCHED) { repo.getWishlist(OrderChannel.MARKET) }
+
+        accountStateRegistry.clearForAccountSwitch()
+        pending.complete(Response.success(gson.fromJson(WISHLIST_JSON, WishlistResponseDto::class.java)))
+
+        assertEquals("The account changed. Refresh your wishlist.", (request.await() as ApiResult.Error).message)
+        assertNull(repo.wishlist(OrderChannel.MARKET).value)
     }
 
     @Test

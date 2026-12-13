@@ -3,6 +3,7 @@ package com.thinking.orderapplication.ui.review
 import androidx.lifecycle.SavedStateHandle
 import com.thinking.orderapplication.MainDispatcherRule
 import com.thinking.orderapplication.domain.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiErrorKind
 import com.thinking.orderapplication.domain.model.ProductReviewSummary
 import com.thinking.orderapplication.domain.model.Review
 import com.thinking.orderapplication.domain.model.UserProfile
@@ -57,6 +58,26 @@ class ReviewsViewModelTest {
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         assertTrue(viewModel.uiState.value.summary?.reviews?.isEmpty() == true)
         assertNull(viewModel.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun `unavailable reviews differ from a successful empty list and can recover`() = runTest {
+        coEvery { authRepository.getMyProfile() } returns ApiResult.Success(profile())
+        coEvery { reviewRepository.getProductReviews(5) } returnsMany listOf(
+            ApiResult.Error("Reviews are unavailable on this connection.", 404, kind = ApiErrorKind.FEATURE_UNAVAILABLE),
+            ApiResult.Success(summary(emptyList())),
+        )
+        val viewModel = createViewModel()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.isUnavailable)
+        assertNull(viewModel.uiState.value.summary)
+        viewModel.startCreate()
+        assertFalse(viewModel.uiState.value.isEditorVisible)
+
+        viewModel.loadReviews()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.isUnavailable)
+        assertTrue(viewModel.uiState.value.summary?.reviews?.isEmpty() == true)
     }
 
     @Test

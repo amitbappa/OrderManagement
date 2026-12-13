@@ -62,6 +62,13 @@ fun ReviewsSection(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("Reviews", style = MaterialTheme.typography.titleLarge)
+        if (state.isUnavailable) {
+            state.errorMessage?.let { ErrorContent(it) }
+            TextButton(onClick = onRetry, enabled = !state.isLoading && !state.isRefreshing) {
+                Text("Retry reviews")
+            }
+            return@Column
+        }
         state.summary?.let {
             Text("Average rating: ${it.averageRating} / 5")
             Text("Reviews: ${it.reviewCount}")
@@ -87,7 +94,7 @@ fun ReviewsSection(
                 onSubmit,
                 onCancelEditor,
             )
-        } else {
+        } else if (state.summary != null) {
             Button(
                 onClick = onStartCreate,
                 enabled = !state.isRefreshing && state.deletingReviewId == null,
@@ -106,16 +113,18 @@ fun ReviewsSection(
                 onDelete = { onRequestDelete(review) },
             )
         }
-        TextButton(
-            onClick = onRefresh,
-            enabled = !state.isRefreshing,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(if (state.isRefreshing) "Refreshing…" else "Refresh reviews")
+        if (state.summary != null) {
+            TextButton(
+                onClick = onRefresh,
+                enabled = !state.isLoading && !state.isRefreshing,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(if (state.isRefreshing) "Refreshing…" else "Refresh reviews")
+            }
         }
     }
 
-    state.reviewPendingDelete?.let {
+    state.reviewPendingDelete?.takeUnless { state.isUnavailable }?.let {
         AlertDialog(
             onDismissRequest = onDismissDelete,
             title = { Text("Delete review?") },

@@ -1,9 +1,9 @@
 package com.thinking.orderapplication.data.repository
 
 import com.google.gson.Gson
+import com.thinking.orderapplication.data.remote.ApiErrorParser
 import com.thinking.orderapplication.data.remote.api.WishlistApi
 import com.thinking.orderapplication.config.OrderChannel
-import com.thinking.orderapplication.data.remote.dto.ErrorResponseDto
 import com.thinking.orderapplication.data.remote.dto.WishlistResponseDto
 import com.thinking.orderapplication.data.remote.dto.AddWishlistProductRequestDto
 import com.thinking.orderapplication.data.remote.mapper.toDomain
@@ -11,7 +11,9 @@ import com.thinking.orderapplication.domain.model.Wishlist
 import com.thinking.orderapplication.domain.repository.WishlistRepository
 import com.thinking.orderapplication.domain.auth.AccountScopedStateCleaner
 import com.thinking.orderapplication.domain.auth.AccountScopedStateRegistry
+import com.thinking.orderapplication.domain.common.ApiErrorKind
 import com.thinking.orderapplication.domain.common.ApiResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,9 +25,13 @@ import javax.inject.Singleton
 @Singleton
 class WishlistRepositoryImpl @Inject constructor(
     private val api: WishlistApi,
-    private val gson: Gson,
+    gson: Gson,
     accountStateRegistry: AccountScopedStateRegistry = AccountScopedStateRegistry(),
 ) : WishlistRepository, AccountScopedStateCleaner {
+    private val errors = ApiErrorParser(gson)
+    private val accountLock = Any()
+    private var accountVersion = 0L
+
     private val wishlists = OrderChannel.entries
         .filter { it != OrderChannel.UNKNOWN }
         .associateWith { MutableStateFlow<Wishlist?>(null) }
@@ -36,7 +42,8 @@ class WishlistRepositoryImpl @Inject constructor(
 
     override fun wishlist(channel: OrderChannel): StateFlow<Wishlist?> = state(channel).asStateFlow()
 
-    override fun clearForAccountSwitch() {
+    override fun clearForAccountSwitch() = synchronized(accountLock) {
+        accountVersion++
         wishlists.values.forEach { it.value = null }
     }
 
@@ -56,65 +63,56 @@ class WishlistRepositoryImpl @Inject constructor(
         execute(channel) { api.removeProduct(productId) }
 
     private suspend fun execute(
-        requestedChannel: OrderChannel?,
+        requestedChannel: OrderChannel,
         request: suspend () -> Response<WishlistResponseDto>,
     ): ApiResult<Wishlist> {
+        val cache = state(requestedChannel)
+        val requestAccount = synchronized(accountLock) { accountVersion }
         return try {
             val response = request()
             val body = response.body()
             when {
                 response.isSuccessful && body != null -> {
                     val mapped = body.toDomain()
-                    val items = if (requestedChannel == null) mapped.items else mapped.items.filter {
-                        it.orderChannel == requestedChannel
-                    }
+                    val items = mapped.items.filter { it.orderChannel == requestedChannel }
                     val wishlist = mapped.copy(items = items, totalItems = items.size)
-                    if (requestedChannel != null) state(requestedChannel).value = wishlist
-                    else updateKnownChannelStates(mapped)
-                    ApiResult.Success(wishlist)
+                    synchronized(accountLock) {
+                        if (requestAccount == accountVersion) {
+                            cache.value = wishlist
+                            ApiResult.Success(wishlist)
+                        } else {
+                            ApiResult.Error("The account changed. Refresh your wishlist.")
+                        }
+                    }
                 }
                 response.isSuccessful -> ApiResult.Error(
                     "The server returned an empty response.",
                     response.code(),
+                    kind = ApiErrorKind.UNEXPECTED,
                 )
-                else -> ApiResult.Error(
-                    parseMessage(response) ?: defaultMessage(response.code()),
-                    response.code(),
+                else -> errors.featureError(
+                    response,
+                    "Wishlist is unavailable on this connection.",
+                    ::defaultMessage,
                 )
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: IOException) {
-            ApiResult.Error("Unable to reach the server. Check your connection and try again.")
+            ApiResult.Error("Unable to reach the server. Check your connection and try again.", kind = ApiErrorKind.NETWORK)
         } catch (_: Exception) {
-            ApiResult.Error("Something went wrong. Please try again.")
+            ApiResult.Error("Something went wrong. Please try again.", kind = ApiErrorKind.UNEXPECTED)
         }
     }
 
     private fun state(channel: OrderChannel): MutableStateFlow<Wishlist?> =
         requireNotNull(wishlists[channel]) { "A concrete FOOD or MARKET channel is required" }
 
-    private fun updateKnownChannelStates(wishlist: Wishlist) {
-        wishlists.forEach { (channel, state) ->
-            val items = wishlist.items.filter { it.orderChannel == channel }
-            state.value = wishlist.copy(items = items, totalItems = items.size)
-        }
-    }
-
-    private fun parseMessage(response: Response<*>): String? =
-        response.errorBody()
-            ?.string()
-            ?.takeIf(String::isNotBlank)
-            ?.let {
-                runCatching {
-                    gson.fromJson(it, ErrorResponseDto::class.java).message
-                }.getOrNull()
-            }
-            ?.takeIf(String::isNotBlank)
-
     private fun defaultMessage(status: Int): String = when (status) {
         400 -> "This product cannot be added to the wishlist."
-        401, 403 -> "Your session has expired. Please log in again."
-        404 -> "The product or wishlist item was not found."
+        403 -> "You do not have permission to use this wishlist."
         409 -> "This product is already in your wishlist."
+        in 500..599 -> "The server could not complete the wishlist request. Try again."
         else -> "The wishlist request could not be completed."
     }
 }

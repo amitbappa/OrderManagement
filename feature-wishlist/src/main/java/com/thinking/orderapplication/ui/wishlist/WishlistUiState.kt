@@ -25,4 +25,5 @@ data class ProductWishlistUiState(
     val isUpdating: Boolean = false,
     val message: String? = null,
     val errorMessage: String? = null,
+    val isUnavailable: Boolean = false,
 )

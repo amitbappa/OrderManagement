@@ -109,7 +109,7 @@ fun WishlistScreen(
             }
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 when {
-                    state.isLoading && state.wishlist == null -> Box(
+                    (state.isLoading || state.isRefreshing) && state.wishlist == null -> Box(
                         Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
                     ) { CircularProgressIndicator() }
@@ -122,7 +122,10 @@ fun WishlistScreen(
                             Button(onClick = onRetry) { Text("Retry") }
                         }
                     }
-                    state.wishlist?.items.isNullOrEmpty() -> EmptyWishlistContent(onContinueShopping)
+                    state.wishlist?.items?.isEmpty() == true -> Column {
+                        state.errorMessage?.let { ErrorContent(it) }
+                        EmptyWishlistContent(onContinueShopping)
+                    }
                     else -> LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(16.dp),

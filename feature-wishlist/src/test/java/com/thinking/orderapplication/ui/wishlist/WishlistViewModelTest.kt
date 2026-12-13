@@ -8,6 +8,7 @@ import com.thinking.orderapplication.domain.model.WishlistItem
 import com.thinking.orderapplication.domain.repository.CartRepository
 import com.thinking.orderapplication.domain.repository.WishlistRepository
 import com.thinking.orderapplication.domain.common.ApiResult
+import com.thinking.orderapplication.domain.common.ApiErrorKind
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -51,11 +52,32 @@ class WishlistViewModelTest {
     @Test
     fun `unified all reports partial failure instead of incomplete data`() = runTest {
         coEvery { repository.getWishlist(OrderChannel.FOOD) } returns ApiResult.Success(wishlist(channel = OrderChannel.FOOD))
-        coEvery { repository.getWishlist(OrderChannel.MARKET) } returns ApiResult.Error("offline")
+        coEvery { repository.getWishlist(OrderChannel.MARKET) } returns
+            ApiResult.Error("Wishlist is unavailable on this connection.", 404, kind = ApiErrorKind.FEATURE_UNAVAILABLE)
         val viewModel = WishlistViewModel(repository, cartRepository, unifiedState())
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         assertEquals(null, viewModel.uiState.value.wishlist)
-        assertEquals("Could not load the complete wishlist. Please retry.", viewModel.uiState.value.errorMessage)
+        assertEquals("Wishlist is unavailable on this connection.", viewModel.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun `unavailable product wishlist blocks toggles until a successful refresh`() = runTest {
+        every { repository.wishlist(OrderChannel.MARKET) } returns sharedState
+        coEvery { repository.getWishlist(OrderChannel.MARKET) } returnsMany listOf(
+            ApiResult.Error("Wishlist is unavailable on this connection.", 404, kind = ApiErrorKind.FEATURE_UNAVAILABLE),
+            ApiResult.Success(emptyWishlist()),
+        )
+        val viewModel = ProductWishlistViewModel(savedState(), repository)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.isUnavailable)
+        assertFalse(viewModel.uiState.value.isLoading)
+        viewModel.toggle(null)
+        coVerify(exactly = 0) { repository.addProduct(any(), any(), any()) }
+
+        viewModel.refresh()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.isUnavailable)
+        assertEquals(null, viewModel.uiState.value.errorMessage)
     }
 
     @Test
@@ -75,6 +97,28 @@ class WishlistViewModelTest {
         viewModel.addToCart(item)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         coVerify { cartRepository.addToCart(OrderChannel.MARKET, 5, 1, 12) }
+    }
+
+    @Test
+    fun `a food removal response does not replace the market wishlist after a filter change`() = runTest {
+        val food = wishlist(channel = OrderChannel.FOOD)
+        val market = wishlist(channel = OrderChannel.MARKET)
+        val removal = CompletableDeferred<ApiResult<Wishlist>>()
+        coEvery { repository.getWishlist(OrderChannel.FOOD) } returns ApiResult.Success(food)
+        coEvery { repository.getWishlist(OrderChannel.MARKET) } returns ApiResult.Success(market)
+        coEvery { repository.removeProduct(OrderChannel.FOOD, 5) } coAnswers { removal.await() }
+        val viewModel = WishlistViewModel(repository, cartRepository, unifiedState("FOOD"))
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        viewModel.removeProduct(food.items.single())
+        mainDispatcherRule.testDispatcher.scheduler.runCurrent()
+        viewModel.selectFilter(WishlistFilter.MARKET)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        removal.complete(ApiResult.Success(emptyWishlist()))
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(market, viewModel.uiState.value.wishlist)
+        assertEquals(null, viewModel.uiState.value.successMessage)
     }
 
     private fun unifiedState(filter: String? = null) = SavedStateHandle(buildMap<String, Any> {

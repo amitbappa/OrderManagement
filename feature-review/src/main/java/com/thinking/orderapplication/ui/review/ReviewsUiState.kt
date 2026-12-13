@@ -19,4 +19,5 @@ data class ReviewsUiState(
     val isSubmitting: Boolean = false,
     val reviewPendingDelete: Review? = null,
     val deletingReviewId: Long? = null,
+    val isUnavailable: Boolean = false,
 )

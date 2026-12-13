@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -19,6 +20,14 @@ fun WishlistButtonRoute(
     viewModel: ProductWishlistViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    if (state.isUnavailable) {
+        state.errorMessage?.let { ErrorContent(it) }
+        TextButton(onClick = viewModel::refresh, enabled = !state.isLoading) {
+            Text("Retry wishlist")
+        }
+        return
+    }
+
     Button(
         onClick = { viewModel.toggle(selectedVariantId) },
         enabled = !state.isLoading && !state.isUpdating,
@@ -36,7 +45,7 @@ fun WishlistButtonRoute(
     }
     state.message?.let {
         Text(it)
-        androidx.compose.material3.TextButton(onClick = onOpenWishlist) {
+        TextButton(onClick = onOpenWishlist) {
             Text("View wishlist")
         }
     }
