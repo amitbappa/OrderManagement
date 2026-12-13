@@ -8,15 +8,20 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.google.gson.Gson
 import com.thinking.orderapplication.config.OrderChannel
+import com.thinking.orderapplication.data.remote.ApiErrorParser
 import com.thinking.orderapplication.domain.model.Wishlist
 import com.thinking.orderapplication.domain.model.WishlistItem
 import java.math.BigDecimal
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import retrofit2.Response
 
 class WishlistScreenTest {
     @get:Rule
@@ -25,7 +30,7 @@ class WishlistScreenTest {
     @Test
     fun restrictedWishlistShowsAnErrorAndSuccessfulRetryShowsEmptyState() {
         val state = mutableStateOf(
-            WishlistUiState(isLoading = false, errorMessage = "Wishlist is unavailable on this connection."),
+            WishlistUiState(isLoading = false, loadErrorMessage = "Wishlist is unavailable on this connection."),
         )
         composeRule.setContent {
             MaterialTheme {
@@ -51,6 +56,53 @@ class WishlistScreenTest {
     }
 
     @Test
+    fun restrictedRefreshReplacesCachedEmptyMessageUntilSuccessfulRetry() {
+        showCachedWishlist(Wishlist(1, 2, emptyList(), 0))
+
+        composeRule.onNodeWithText("Your wishlist is empty.").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Refresh wishlist").performClick()
+        composeRule.onNodeWithText("Wishlist is unavailable on this connection.").assertIsDisplayed()
+        composeRule.onNodeWithText("Your wishlist is empty.").assertDoesNotExist()
+        composeRule.onNodeWithText("Retry").performClick()
+        composeRule.onNodeWithText("Your wishlist is empty.").assertIsDisplayed()
+        composeRule.onNodeWithText("Wishlist is unavailable on this connection.").assertDoesNotExist()
+    }
+
+    @Test
+    fun restrictedRefreshKeepsCachedItemsWithAStaleDataNotice() {
+        showCachedWishlist(populatedWishlist)
+
+        composeRule.onNodeWithText("Rohu Fish").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Refresh wishlist").performClick()
+        composeRule.onNodeWithText("Wishlist is unavailable on this connection.", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Showing previously loaded wishlist items.", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Rohu Fish").assertIsDisplayed()
+        composeRule.onNodeWithText("Your wishlist is empty.").assertDoesNotExist()
+    }
+
+    private fun showCachedWishlist(cached: Wishlist) {
+        val state = mutableStateOf(WishlistUiState(isLoading = false, wishlist = cached))
+        val response = Response.error<Unit>(
+            404,
+            "<html><title>404 Not Found</title></html>".toResponseBody("text/html".toMediaType()),
+        )
+        val error = ApiErrorParser(Gson()).featureError(response, "Wishlist is unavailable on this connection.") {
+            "Unexpected wishlist failure."
+        }
+        composeRule.setContent {
+            MaterialTheme {
+                WishlistScreen(
+                    state = state.value,
+                    onBack = {}, onContinueShopping = {}, onProductClick = {}, onViewCart = {},
+                    onRetry = { state.value = state.value.copy(loadErrorMessage = null) },
+                    onRefresh = { state.value = state.value.copy(loadErrorMessage = error.message) },
+                    onRemove = {}, onAddToCart = {},
+                )
+            }
+        }
+    }
+
+    @Test
     fun customerWishlistUsesCompactChromeSemanticFiltersAndItemActions() {
         var backClicks = 0
         var refreshClicks = 0
@@ -64,25 +116,7 @@ class WishlistScreenTest {
                 WishlistScreen(
                     state = WishlistUiState(
                         isLoading = false,
-                        wishlist = Wishlist(
-                            id = 1,
-                            userId = 2,
-                            items = listOf(WishlistItem(
-                                id = 3,
-                                productId = 4,
-                                productName = "Rohu Fish",
-                                description = "Fresh fish for curry",
-                                price = BigDecimal("80.00"),
-                                stock = 118,
-                                active = true,
-                                inStock = true,
-                                addedAt = null,
-                                orderChannel = OrderChannel.MARKET,
-                                selectedVariantId = 5,
-                                selectedVariantName = "500 g",
-                            )),
-                            totalItems = 1,
-                        ),
+                        wishlist = populatedWishlist,
                         filter = WishlistFilter.ALL,
                         showFilters = true,
                     ),
@@ -126,4 +160,26 @@ class WishlistScreenTest {
         assertEquals(1, removeClicks)
         assertEquals(1, addClicks)
     }
+
+    private val populatedWishlist = Wishlist(
+        id = 1,
+        userId = 2,
+        items = listOf(
+            WishlistItem(
+                id = 3,
+                productId = 4,
+                productName = "Rohu Fish",
+                description = "Fresh fish for curry",
+                price = BigDecimal("80.00"),
+                stock = 118,
+                active = true,
+                inStock = true,
+                addedAt = null,
+                orderChannel = OrderChannel.MARKET,
+                selectedVariantId = 5,
+                selectedVariantName = "500 g",
+            ),
+        ),
+        totalItems = 1,
+    )
 }

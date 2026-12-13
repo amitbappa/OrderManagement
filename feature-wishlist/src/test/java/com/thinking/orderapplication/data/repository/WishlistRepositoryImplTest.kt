@@ -67,6 +67,25 @@ class WishlistRepositoryImplTest {
     }
 
     @Test
+    fun `html 404 on refresh preserves empty and populated wishlist snapshots`() = runTest {
+        for (body in listOf(EMPTY_WISHLIST_JSON, WISHLIST_JSON)) {
+            server.enqueue(jsonResponse(body))
+            val loaded = repository.getWishlist(OrderChannel.MARKET) as ApiResult.Success
+            server.enqueue(
+                MockResponse().setResponseCode(404).setHeader("Content-Type", "text/html")
+                    .setBody("<html><title>404 Not Found</title></html>"),
+            )
+
+            val failure = repository.getWishlist(OrderChannel.MARKET) as ApiResult.Error
+
+            assertEquals(404, failure.statusCode)
+            assertEquals(ApiErrorKind.FEATURE_UNAVAILABLE, failure.kind)
+            assertEquals("Wishlist is unavailable on this connection.", failure.message)
+            assertEquals(loaded.data, repository.wishlist(OrderChannel.MARKET).value)
+        }
+    }
+
+    @Test
     fun `successful add updates state and failed mutation preserves it`() = runTest {
         server.enqueue(jsonResponse(WISHLIST_JSON))
         val added = repository.addProduct(com.thinking.orderapplication.config.OrderChannel.MARKET, 5, 12) as ApiResult.Success

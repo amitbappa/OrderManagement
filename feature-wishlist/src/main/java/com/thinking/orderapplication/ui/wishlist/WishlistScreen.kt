@@ -75,6 +75,8 @@ fun WishlistScreen(
     onAddToCart: (com.thinking.orderapplication.domain.model.WishlistItem) -> Unit,
     onFilterSelected: (WishlistFilter) -> Unit = {},
 ) {
+    val hasCachedItems = !state.wishlist?.items.isNullOrEmpty()
+    val blockingError = state.loadErrorMessage ?: state.errorMessage
     Scaffold(
         topBar = {
             TopAppBar(
@@ -107,25 +109,30 @@ fun WishlistScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+            if (hasCachedItems) {
+                state.loadErrorMessage?.let { message ->
+                    ErrorContent(
+                        "$message Showing previously loaded wishlist items.",
+                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+            }
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 when {
-                    (state.isLoading || state.isRefreshing) && state.wishlist == null -> Box(
+                    (state.isLoading || state.isRefreshing) && !hasCachedItems -> Box(
                         Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
                     ) { CircularProgressIndicator() }
-                    state.errorMessage != null && state.wishlist == null -> Box(
+                    blockingError != null && !hasCachedItems -> Box(
                         Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            ErrorContent(state.errorMessage)
+                            ErrorContent(blockingError)
                             Button(onClick = onRetry) { Text("Retry") }
                         }
                     }
-                    state.wishlist?.items?.isEmpty() == true -> Column {
-                        state.errorMessage?.let { ErrorContent(it) }
-                        EmptyWishlistContent(onContinueShopping)
-                    }
+                    state.wishlist?.items?.isEmpty() == true -> EmptyWishlistContent(onContinueShopping)
                     else -> LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(16.dp),

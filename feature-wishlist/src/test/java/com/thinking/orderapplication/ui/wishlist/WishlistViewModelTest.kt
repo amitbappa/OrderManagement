@@ -57,7 +57,7 @@ class WishlistViewModelTest {
         val viewModel = WishlistViewModel(repository, cartRepository, unifiedState())
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         assertEquals(null, viewModel.uiState.value.wishlist)
-        assertEquals("Wishlist is unavailable on this connection.", viewModel.uiState.value.errorMessage)
+        assertEquals("Wishlist is unavailable on this connection.", viewModel.uiState.value.loadErrorMessage)
     }
 
     @Test
@@ -150,11 +150,38 @@ class WishlistViewModelTest {
         )
         val viewModel = WishlistViewModel(repository, cartRepository)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
-        assertEquals("Unable to reach the server.", viewModel.uiState.value.errorMessage)
+        assertEquals("Unable to reach the server.", viewModel.uiState.value.loadErrorMessage)
 
         viewModel.loadWishlist()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         assertEquals(wishlist(), viewModel.uiState.value.wishlist)
+        assertEquals(null, viewModel.uiState.value.loadErrorMessage)
+    }
+
+    @Test
+    fun `failed refresh retains each snapshot and its error clears on a successful refresh`() = runTest {
+        every { repository.wishlist(OrderChannel.MARKET) } returns sharedState
+        val failure = ApiResult.Error(
+            "Wishlist is unavailable on this connection.", 404, kind = ApiErrorKind.FEATURE_UNAVAILABLE,
+        )
+        for (snapshot in listOf(emptyWishlist(), wishlist())) {
+            coEvery { repository.getWishlist(OrderChannel.MARKET) } returnsMany listOf(
+                ApiResult.Success(snapshot), failure, ApiResult.Success(snapshot),
+            )
+            val viewModel = WishlistViewModel(repository, cartRepository)
+            mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+            viewModel.loadWishlist(refresh = true)
+            mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+            assertEquals(snapshot, viewModel.uiState.value.wishlist)
+            assertEquals(failure.message, viewModel.uiState.value.loadErrorMessage)
+            assertEquals(null, viewModel.uiState.value.errorMessage)
+
+            viewModel.loadWishlist(refresh = true)
+            mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(snapshot, viewModel.uiState.value.wishlist)
+            assertEquals(null, viewModel.uiState.value.loadErrorMessage)
+        }
     }
 
     @Test

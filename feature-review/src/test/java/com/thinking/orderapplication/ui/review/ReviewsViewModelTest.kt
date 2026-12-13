@@ -123,11 +123,12 @@ class ReviewsViewModelTest {
     }
 
     @Test
-    fun `delivered-order and duplicate errors preserve editor input`() = runTest {
+    fun `delivered-order duplicate and unavailable errors preserve editor input`() = runTest {
         stubInitial()
         coEvery { reviewRepository.createReview(5, 4, "Waiting") } returnsMany listOf(
             ApiResult.Error("You can review only products from delivered orders", 400),
             ApiResult.Error("You have already reviewed this product", 409),
+            ApiResult.Error("Reviews are unavailable on this connection.", 404, kind = ApiErrorKind.FEATURE_UNAVAILABLE),
         )
         val viewModel = createViewModel()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
@@ -149,6 +150,15 @@ class ReviewsViewModelTest {
             "You have already reviewed this product",
             viewModel.uiState.value.errorMessage,
         )
+
+        viewModel.submitReview()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals("Reviews are unavailable on this connection.", viewModel.uiState.value.errorMessage)
+        assertTrue(viewModel.uiState.value.isEditorVisible)
+        assertFalse(viewModel.uiState.value.isSubmitting)
+        assertEquals("Waiting", viewModel.uiState.value.comment)
+        assertEquals(summary(), viewModel.uiState.value.summary)
+        assertNull(viewModel.uiState.value.successMessage)
     }
 
     @Test

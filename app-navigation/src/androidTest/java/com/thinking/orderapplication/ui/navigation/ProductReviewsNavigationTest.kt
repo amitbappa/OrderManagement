@@ -26,7 +26,7 @@ class ProductReviewsNavigationTest {
     @get:Rule val composeRule = createComposeRule()
 
     @Test
-    fun unavailableReviewsAllowVariantSelectionAndCartNavigation() {
+    fun unavailableReviewReadsAndWritesAllowVariantSelectionAndCartNavigation() {
         val regular = ProductVariant(
             id = 11, productId = 1, name = "Regular", sku = "REG", quantityValue = BigDecimal.ONE,
             unitType = UnitType.PIECE, rawUnitType = "PIECE", price = BigDecimal.TEN, stock = 5,
@@ -64,8 +64,15 @@ class ProductReviewsNavigationTest {
                                     isLoading = false, summary = ProductReviewSummary(1, 0.0, 0, emptyList()),
                                 )
                             },
-                            onRefresh = {}, onStartCreate = {}, onStartEdit = {}, onRatingSelected = {},
-                            onCommentChanged = {}, onSubmit = {}, onCancelEditor = {}, onRequestDelete = {},
+                            onRefresh = {},
+                            onStartCreate = {
+                                review.value = review.value.copy(isEditorVisible = true, rating = 4, comment = "Review draft")
+                            },
+                            onStartEdit = {}, onRatingSelected = {}, onCommentChanged = {},
+                            onSubmit = {
+                                review.value = review.value.copy(errorMessage = "Reviews are unavailable on this connection.")
+                            },
+                            onCancelEditor = {}, onRequestDelete = {},
                             onDismissDelete = {}, onConfirmDelete = {},
                         )
                     },
@@ -76,6 +83,14 @@ class ProductReviewsNavigationTest {
         composeRule.onNodeWithText("Reviews are unavailable on this connection.").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Write a review").assertDoesNotExist()
         composeRule.onNodeWithText("No reviews yet.").assertDoesNotExist()
+        composeRule.onNodeWithText("Retry reviews").performScrollTo().performClick()
+        composeRule.onNodeWithText("No reviews yet.").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Write a review").performScrollTo().performClick()
+        composeRule.onNodeWithText("Submit review").performScrollTo().performClick()
+        composeRule.onNodeWithText("Reviews are unavailable on this connection.").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Review draft").assertExists()
+        composeRule.onNodeWithText("Review submitted.").assertDoesNotExist()
+
         composeRule.onNodeWithText("Vegetable Biryani").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Large portion", substring = true).performScrollTo().performClick()
         composeRule.onNodeWithText("Add to cart").performScrollTo().performClick()
@@ -84,7 +99,5 @@ class ProductReviewsNavigationTest {
             assertEquals(listOf(12L), cartAdds)
             assertEquals(1, cartOpens)
         }
-        composeRule.onNodeWithText("Retry reviews").performScrollTo().performClick()
-        composeRule.onNodeWithText("No reviews yet.").performScrollTo().assertIsDisplayed()
     }
 }

@@ -83,6 +83,27 @@ class ReviewRepositoryImplTest {
     }
 
     @Test
+    fun `blocked review writes report feature unavailable for create update and delete`() = runTest {
+        repeat(3) {
+            server.enqueue(MockResponse().setResponseCode(404).setHeader("Content-Type", "text/html")
+                .setBody("<html><title>404 Not Found</title></html>"))
+        }
+
+        val results = listOf(
+            repository.createReview(5, 4, "Draft"),
+            repository.updateReview(7, 4, "Draft"),
+            repository.deleteReview(7),
+        )
+        results.forEach { result ->
+            val error = result as ApiResult.Error
+            assertEquals(404, error.statusCode)
+            assertEquals(ApiErrorKind.FEATURE_UNAVAILABLE, error.kind)
+            assertEquals("Reviews are unavailable on this connection.", error.message)
+        }
+        assertEquals(listOf("POST", "PUT", "DELETE"), List(3) { server.takeRequest().method })
+    }
+
+    @Test
     fun `reviews distinguish expired forbidden and server responses`() = runTest {
         server.enqueue(errorResponse(401, "Unauthorized"))
         server.enqueue(errorResponse(403, "Access denied"))

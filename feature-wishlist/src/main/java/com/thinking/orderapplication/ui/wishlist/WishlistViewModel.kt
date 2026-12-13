@@ -66,6 +66,7 @@ class WishlistViewModel @Inject constructor(
                         isLoading = false,
                         isRefreshing = false,
                         wishlist = result.data,
+                        loadErrorMessage = null,
                     )
                 }
                 is ApiResult.Error -> _uiState.update {
@@ -73,7 +74,7 @@ class WishlistViewModel @Inject constructor(
                     it.copy(
                         isLoading = false,
                         isRefreshing = false,
-                        errorMessage = result.message,
+                        loadErrorMessage = result.message,
                     )
                 }
             }
