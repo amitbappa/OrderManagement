@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -25,10 +24,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
 import com.thinking.orderapplication.feature.home.R
+import com.thinking.orderapplication.ui.common.BazaarillaPrimaryButton
 import com.thinking.orderapplication.ui.theme.BazaarillaDesign
 
 @Composable
@@ -44,14 +47,17 @@ internal fun FoodDiscoveryBanner(onBrowse: () -> Unit) {
             contentScale = ContentScale.Crop,
             modifier = Modifier.matchParentSize(),
         )
+        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val backgroundGradient = if (rtl) {
+            Brush.horizontalGradient(0.25f to Color.Transparent, 0.48f to Color(0x4024150F), 1f to Color(0xA024150F))
+        } else {
+            Brush.horizontalGradient(0f to Color(0xA024150F), 0.52f to Color(0x4024150F), 0.75f to Color.Transparent)
+        }
+        val scrim = if (rtl || LocalDensity.current.fontScale > 1.15f) Color(0xAA24150F) else Color.Transparent
         Box(
             Modifier.matchParentSize().background(
-                Brush.horizontalGradient(
-                    0f to Color(0xDE24150F),
-                    0.62f to Color(0x9E24150F),
-                    1f to Color.Transparent,
-                ),
-            ),
+                backgroundGradient,
+            ).background(scrim),
         )
         Column(
             Modifier.padding(BazaarillaDesign.screenInset),
@@ -62,13 +68,12 @@ internal fun FoodDiscoveryBanner(onBrowse: () -> Unit) {
                 style = MaterialTheme.typography.headlineSmall,
                 color = Color.White,
             )
-            Button(
-                onClick = onBrowse,
-                modifier = Modifier.heightIn(min = BazaarillaDesign.touchTarget),
-                shape = BazaarillaDesign.controlShape,
-            ) {
-                Text(stringResource(R.string.home_browse_restaurants))
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.padding(start = 4.dp))
+            BazaarillaPrimaryButton(onClick = onBrowse) {
+                Text(stringResource(R.string.home_browse_restaurants), modifier = Modifier.weight(1f, fill = false))
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null,
+                    modifier = Modifier.padding(start = BazaarillaDesign.spacingSmall).size(BazaarillaDesign.compactIconSize),
+                )
             }
         }
     }

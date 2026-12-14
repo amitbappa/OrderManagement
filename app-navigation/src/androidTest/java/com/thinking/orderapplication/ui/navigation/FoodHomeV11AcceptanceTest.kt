@@ -16,11 +16,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -159,6 +163,63 @@ class FoodHomeV11AcceptanceTest {
         rule.onNodeWithText("No image").assertIsDisplayed()
         capture("food-home-missing-image")
     }
+
+    @Test
+    fun foodCategorySelectionKeepsVisiblePositionAndRevealsAnOffscreenFallback() {
+        val category = mutableStateOf<String?>(null)
+        val longLabel = "Synthetic reference classifications and delivery selections"
+        val distantCategory = "Section 8"
+        val restoration = StateRestorationTester(rule)
+        restoration.setContent {
+            CustomerHomeRoute(
+                deliveryAddress = "Home · Synthetic Demo Drop-off", onDeliveryAddress = {},
+                onBrowse = {}, onSearch = {}, cartItemCount = 0, onCart = {},
+                selectedFoodCategory = category.value, onFoodCategory = { category.value = it },
+                foodCategoryNames = listOf(longLabel) + (1..12).map { "Section $it" },
+                onFoodOrderHistory = {}, onFoodUpdates = {}, foodResults = {
+                    homeDiscoveryResults(readyStore(null), "", {}, {}, onBrowse = {})
+                },
+            )
+        }
+        val feed = rule.onNodeWithTag("home-content")
+        val row = rule.onNodeWithTag("home-food-categories")
+        feed.performScrollToNode(hasText("Biryani"))
+        val all = rule.onNodeWithTag("home-food-all")
+        val biryani = rule.onNodeWithText("Biryani")
+        val horizontal = row.scrollPosition(SemanticsProperties.HorizontalScrollAxisRange)
+        val vertical = feed.scrollPosition(SemanticsProperties.VerticalScrollAxisRange)
+        biryani.performClick().assertIsSelected()
+        assertEquals(horizontal, row.scrollPosition(SemanticsProperties.HorizontalScrollAxisRange), 0.01f)
+        assertEquals(vertical, feed.scrollPosition(SemanticsProperties.VerticalScrollAxisRange), 0.01f)
+        val tileHeight = all.tileHeight()
+
+        rule.runOnIdle { category.value = distantCategory }
+        rule.onNodeWithText(distantCategory).assertIsDisplayed().assertIsSelected()
+        assertEquals(tileHeight, rule.onNodeWithText(distantCategory).tileHeight())
+        val scrolled = row.scrollPosition(SemanticsProperties.HorizontalScrollAxisRange)
+        assertTrue(
+            "Reveal the selected tile without anchoring it as the first visible item",
+            rule.onNodeWithText(distantCategory).getUnclippedBoundsInRoot().left > row.getUnclippedBoundsInRoot().left + 8.dp,
+        )
+        assertTrue(scrolled > horizontal)
+        restoration.emulateSavedInstanceStateRestore()
+        rule.onNodeWithText(distantCategory).assertIsDisplayed().assertIsSelected()
+        assertEquals(scrolled, row.scrollPosition(SemanticsProperties.HorizontalScrollAxisRange), 0.01f)
+        rule.runOnIdle { category.value = null }
+        all.assertIsDisplayed().assertIsSelected()
+
+        row.performScrollToNode(hasText(longLabel))
+        val longTile = rule.onNodeWithText(longLabel)
+        assertEquals(tileHeight, longTile.tileHeight())
+        longTile.performClick().assertIsSelected()
+        rule.runOnIdle { assertEquals(longLabel, category.value) }
+    }
+
+    private fun SemanticsNodeInteraction.scrollPosition(
+        axis: androidx.compose.ui.semantics.SemanticsPropertyKey<androidx.compose.ui.semantics.ScrollAxisRange>,
+    ): Float = fetchSemanticsNode().config[axis].value()
+
+    private fun SemanticsNodeInteraction.tileHeight() = getUnclippedBoundsInRoot().let { it.bottom - it.top }
 
     @Test
     fun photoLedMerchantFieldsWrapAt200PercentFontInRtl() {

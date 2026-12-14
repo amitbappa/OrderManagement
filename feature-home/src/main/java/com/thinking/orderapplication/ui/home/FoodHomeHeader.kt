@@ -11,14 +11,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,7 +62,7 @@ internal fun FoodHomeMasthead(
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (menuActions != null) {
                 IconButton(onClick = { menuOpen = true }, Modifier.size(BazaarillaDesign.touchTarget)) {
-                    Icon(Icons.Filled.Menu, contentDescription = stringResource(R.string.home_open_menu))
+                    Icon(Icons.Outlined.Menu, contentDescription = stringResource(R.string.home_open_menu))
                 }
             }
             Text(stringResource(R.string.home_brand_name), style = MaterialTheme.typography.headlineSmall)
@@ -83,13 +82,13 @@ internal fun FoodHomeMasthead(
 @Composable
 private fun FoodHomeChannelSwitch(selectedChannel: OrderChannel, onSelect: (OrderChannel) -> Unit) {
     Surface(
-        shape = CircleShape,
+        shape = BazaarillaDesign.cardShape,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         color = MaterialTheme.colorScheme.surface,
     ) {
         Row(
-            Modifier.selectableGroup().padding(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            Modifier.selectableGroup().padding(horizontal = BazaarillaDesign.spacingExtraSmall),
+            horizontalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingExtraSmall),
         ) {
             listOf(OrderChannel.FOOD, OrderChannel.MARKET).forEach { channel ->
                 val selected = selectedChannel == channel
@@ -98,18 +97,21 @@ private fun FoodHomeChannelSwitch(selectedChannel: OrderChannel, onSelect: (Orde
                 val label = stringResource(if (channel == OrderChannel.FOOD) R.string.home_food_uppercase else R.string.home_market_uppercase)
                 Surface(
                     color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                    contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                    shape = CircleShape,
-                    modifier = Modifier.padding(vertical = 4.dp).clip(CircleShape)
+                    contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    shape = BazaarillaDesign.controlShape,
+                    modifier = Modifier.clip(BazaarillaDesign.controlShape)
                         .selectable(selected = selected, onClick = { onSelect(channel) }, role = Role.RadioButton)
                         .semantics { contentDescription = description },
                 ) {
                     Row(
-                        Modifier.heightIn(min = BazaarillaDesign.touchTarget).padding(horizontal = 8.dp),
+                        Modifier.heightIn(min = BazaarillaDesign.touchTarget).padding(horizontal = BazaarillaDesign.spacingSmall),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        CustomerChannelIcon(channel, contentDescription = null, Modifier.size(BazaarillaDesign.iconSize))
+                        CustomerChannelIcon(
+                            channel, contentDescription = null, Modifier.size(BazaarillaDesign.compactIconSize),
+                            outlined = !selected,
+                        )
                         Text(label, style = MaterialTheme.typography.labelMedium)
                     }
                 }

@@ -1,8 +1,8 @@
 package com.thinking.orderapplication.ui.home
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -35,6 +35,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -57,6 +59,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -82,10 +85,12 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.feature.home.R
 import com.thinking.orderapplication.ui.common.CartTopBarAction
+import com.thinking.orderapplication.ui.common.BazaarillaOutlinedAction
 import com.thinking.orderapplication.ui.common.CustomerChannelIcon
 import com.thinking.orderapplication.ui.theme.BazaarillaDesign
 import com.thinking.orderapplication.ui.theme.BazaarillaTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -107,7 +112,7 @@ fun CustomerHomeRoute(
     foodResultsReady: Boolean = true,
     foodResults: LazyListScope.() -> Unit = {},
     remainingFoodResults: LazyListScope.() -> Unit = {},
-    foodCategoryContent: (@Composable () -> Unit)? = null,
+    foodCategoryContent: (@Composable (onCategorySelected: () -> Unit) -> Unit)? = null,
     foodScrollKey: String? = null,
     onFoodOrderHistory: (() -> Unit)? = null,
     previewChannel: MutableState<OrderChannel>? = null,
@@ -147,22 +152,36 @@ fun CustomerHomeRoute(
             },
         ) { scaffoldPadding ->
             // Each mode owns its list and nested row state, including saved-instance restoration.
-            modeStateHolder.SaveableStateProvider(if (selectedChannel == OrderChannel.FOOD) foodScrollKey ?: selectedChannel.name else selectedChannel.name) {
+            val scrollKey = if (selectedChannel == OrderChannel.FOOD && !modernFood) foodScrollKey ?: selectedChannel.name else selectedChannel.name
+            modeStateHolder.SaveableStateProvider(scrollKey) {
                 val restoredListState = rememberLazyListState()
                 val loadingListState = rememberLazyListState()
-                // Loading AND failures use a temporary list until the query's successful data exists.
-                // The original index/offset stays untouched across retries and saved recreation.
-                val listState = if (selectedChannel == OrderChannel.FOOD && !foodResultsReady) loadingListState else restoredListState
+                // Keep the modern feed mounted while categories and result states change.
+                val listState = if (!modernFood && selectedChannel == OrderChannel.FOOD && !foodResultsReady) loadingListState else restoredListState
                 // This tags the scroll anchor's query; selectedFoodCategory remains authoritative.
                 var scrollCategory by rememberSaveable { mutableStateOf(selectedFoodCategory) }
                 LaunchedEffect(selectedFoodCategory) {
-                    if (selectedChannel == OrderChannel.FOOD && foodScrollKey == null &&
+                    if (!modernFood && selectedChannel == OrderChannel.FOOD && foodScrollKey == null &&
                         scrollCategory?.trim()?.lowercase(Locale.ROOT) != selectedFoodCategory?.trim()?.lowercase(Locale.ROOT)) {
                         scrollCategory = selectedFoodCategory
                         // Non-suspending: retain the request even while the result list is detached.
-                        val categoryIndex = if (modernFood) 2 else 1
-                        restoredListState.requestScrollToItem(categoryIndex)
-                        loadingListState.requestScrollToItem(categoryIndex)
+                        restoredListState.requestScrollToItem(1)
+                        loadingListState.requestScrollToItem(1)
+                    }
+                }
+                val resultsScope = rememberCoroutineScope()
+                val resultsPeek = with(LocalDensity.current) { BazaarillaDesign.touchTarget.roundToPx() }
+                val revealResults: () -> Unit = {
+                    if (modernFood) {
+                        val layout = listState.layoutInfo
+                        val categoryRow = layout.visibleItemsInfo.firstOrNull { it.key == "categories-FOOD" }
+                        if (categoryRow != null) {
+                            val headingTop = categoryRow.offset + categoryRow.size + layout.mainAxisItemSpacing
+                            val visibleResults = layout.viewportEndOffset - layout.afterContentPadding - headingTop
+                            if (visibleResults < resultsPeek) {
+                                resultsScope.launch { listState.animateScrollBy((resultsPeek - visibleResults).toFloat()) }
+                            }
+                        }
                     }
                 }
                 LaunchedEffect(listState) {
@@ -197,7 +216,7 @@ fun CustomerHomeRoute(
                         ScopedSearchBar(
                             channel = selectedChannel,
                             onClick = { onSearch(selectedChannel) },
-                            modifier = Modifier.padding(horizontal = 16.dp),
+                            modifier = Modifier.padding(horizontal = BazaarillaDesign.screenInset),
                             modern = modernFood,
                         )
                     }
@@ -206,7 +225,7 @@ fun CustomerHomeRoute(
                     }
                     item(key = "categories-${selectedChannel.name}") {
                         if (selectedChannel == OrderChannel.FOOD && foodCategoryContent != null) {
-                            foodCategoryContent()
+                            foodCategoryContent(revealResults)
                         } else if (selectedChannel == OrderChannel.FOOD) {
                             val categories = remember(content.categories, foodCategoryNames, selectedFoodCategory) {
                                 // Keep the pending query visible while metadata is loading or failed.
@@ -217,6 +236,7 @@ fun CustomerHomeRoute(
                             FoodCategoryRow(categories, selectedFoodCategory, illustrated = modernFood) { category ->
                                 if (category != selectedFoodCategory) {
                                     onFoodCategory(category)
+                                    revealResults()
                                 }
                             }
                         } else {
@@ -224,7 +244,7 @@ fun CustomerHomeRoute(
                         }
                     }
                     if (selectedChannel == OrderChannel.FOOD) foodResults()
-                    if (modernFood && onFoodOrderHistory != null) {
+                    if (modernFood) {
                         item(key = "food-checkout-promo-note") { FoodHomeOffers() }
                         remainingFoodResults()
                         item(key = "food-order-history") { FoodHomeOrderHistory(onFoodOrderHistory) }
@@ -255,19 +275,23 @@ private fun FoodCategoryRow(
     onCategory: (String?) -> Unit,
 ) {
     val rowState = rememberLazyListState()
-    var rowCategory by rememberSaveable { mutableStateOf(selectedCategory) }
-    LaunchedEffect(selectedCategory) {
-        if (rowCategory?.trim()?.lowercase(Locale.ROOT) != selectedCategory?.trim()?.lowercase(Locale.ROOT)) {
-            rowCategory = selectedCategory
-            val index = if (selectedCategory == null) 0 else categories.indexOfFirst {
-                it.trim().lowercase(Locale.ROOT) == selectedCategory.trim().lowercase(Locale.ROOT)
-            }.takeIf { it >= 0 }?.plus(1)
-            // In particular, reveal All after a removed category falls back from a distant chip.
-            index?.let { rowState.requestScrollToItem(it) }
+    val selectedKey = selectedCategory?.trim()?.lowercase(Locale.ROOT)
+    val selectedIndex = if (selectedKey == null) 0 else categories.indexOfFirst {
+        it.trim().lowercase(Locale.ROOT) == selectedKey
+    }.takeIf { it >= 0 }?.plus(1) ?: -1
+    if (illustrated) {
+        RevealSelectedFoodCategory(rowState, selectedKey ?: "all", selectedIndex)
+    } else {
+        var rowCategory by rememberSaveable { mutableStateOf(selectedKey) }
+        LaunchedEffect(selectedKey) {
+            if (rowCategory != selectedKey) {
+                rowCategory = selectedKey
+                if (selectedIndex >= 0) rowState.requestScrollToItem(selectedIndex)
+            }
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionTitle(stringResource(R.string.home_browse_categories), modifier = Modifier.padding(horizontal = 16.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(if (illustrated) BazaarillaDesign.spacingSmall else 10.dp)) {
+        SectionTitle(stringResource(R.string.home_browse_categories), modifier = Modifier.padding(horizontal = BazaarillaDesign.screenInset))
         val artwork = if (illustrated) rememberFoodCategoryArtwork() else null
         LazyRow(
             state = rowState,
@@ -294,7 +318,7 @@ private fun FoodCategoryRow(
             }
             items(categories, key = { "category-$it" }) { category ->
                 val key = category.trim().lowercase(Locale.ROOT)
-                val selected = key == selectedCategory?.trim()?.lowercase(Locale.ROOT)
+                val selected = key == selectedKey
                 val tag = Modifier.testTag("home-food-category-$category")
                 if (artwork != null) {
                     FoodIllustratedCategory(key, category, selected, { onCategory(category) }, artwork, tag)
@@ -371,17 +395,17 @@ private fun FoodHomeDeliveryContext(
             verticalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingSmall),
         ) {
             channelSelector()
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingSmall),
-            ) {
-                DeliveryAddress(address, onAddress, Modifier.weight(1f), grouped = true)
-                Surface(
-                    shape = BazaarillaDesign.controlShape,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            BoxWithConstraints {
+                val singleLinePreview = maxWidth >= 343.dp && LocalDensity.current.fontScale <= 1.15f
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingSmall),
                 ) {
-                    IconButton(onClick = onUpdates, modifier = Modifier.size(BazaarillaDesign.touchTarget)) {
-                        Icon(Icons.Filled.Notifications, contentDescription = stringResource(R.string.home_updates))
+                    DeliveryAddress(address, onAddress, Modifier.weight(1f), grouped = true, singleLinePreview = singleLinePreview)
+                    BazaarillaOutlinedAction(onClick = onUpdates, modifier = Modifier.size(BazaarillaDesign.touchTarget)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Outlined.Notifications, contentDescription = stringResource(R.string.home_updates))
+                        }
                     }
                 }
             }
@@ -395,6 +419,7 @@ private fun DeliveryAddress(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     grouped: Boolean = false,
+    singleLinePreview: Boolean = false,
 ) {
     val description = stringResource(R.string.home_delivery_address)
     val containerColor = if (grouped) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
@@ -411,9 +436,9 @@ private fun DeliveryAddress(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = if (grouped) BazaarillaDesign.spacingSmall else 0.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = if (grouped) BazaarillaDesign.spacingMedium else 0.dp, vertical = 4.dp),
         ) {
-            Icon(Icons.Filled.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Icon(if (grouped) Icons.Outlined.Place else Icons.Filled.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -427,12 +452,12 @@ private fun DeliveryAddress(
                         modifier = Modifier.fillMaxWidth(),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
+                        maxLines = if (singleLinePreview) 1 else 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            if (grouped) Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null)
+            if (grouped) Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         }
     }
 }
@@ -468,20 +493,29 @@ private fun ScopedSearchBar(channel: OrderChannel, onClick: () -> Unit, modifier
     val placeholder = stringResource(
         if (channel == OrderChannel.FOOD) R.string.home_search_food else R.string.home_search_market,
     )
+    if (modern) {
+        BazaarillaOutlinedAction(onClick, modifier.fillMaxWidth()) {
+            Row(
+                Modifier.padding(horizontal = BazaarillaDesign.spacingMedium, vertical = BazaarillaDesign.spacingSmall),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingSmall),
+            ) {
+                Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        return
+    }
     Surface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().heightIn(min = if (modern) BazaarillaDesign.touchTarget else 56.dp),
-        shape = if (modern) BazaarillaDesign.controlShape else RoundedCornerShape(18.dp),
-        color = if (modern) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer,
-        border = if (modern) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(12.dp))
-            Text(
-                placeholder, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = if (modern) MaterialTheme.typography.bodyMedium else LocalTextStyle.current,
-            )
+            Text(placeholder, color = MaterialTheme.colorScheme.onSurfaceVariant, style = LocalTextStyle.current)
         }
     }
 }

@@ -56,7 +56,10 @@ internal fun CustomerHomeDiscoveryRoute(
         onChannelVisible = viewModel::ensureLoaded,
         foodResultsReady = state.global?.ready ?: state.resultsReady,
         foodCategoryContent = state.global?.let { global ->
-            { GlobalDiscoveryControls(global, viewModel::selectGlobalCategory, viewModel::selectResultKind, illustrated = browseRestaurants != null) }
+            { onCategorySelected ->
+                GlobalDiscoveryControls(global, viewModel::selectGlobalCategory, viewModel::selectResultKind,
+                    illustrated = browseRestaurants != null, onCategorySelected = onCategorySelected)
+            }
         },
         foodScrollKey = state.global?.queryKey,
         onFoodOrderHistory = onFoodOrderHistory,

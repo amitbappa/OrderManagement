@@ -2,6 +2,7 @@ package com.thinking.orderapplication.ui.common
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -38,6 +39,7 @@ fun CartBadgeIcon(
     itemCount: Int,
     contentDescription: String?,
     badgeColor: Color = MaterialTheme.colorScheme.error,
+    outlined: Boolean = false,
 ) {
     BadgedBox(
         badge = {
@@ -46,6 +48,6 @@ fun CartBadgeIcon(
             }
         },
     ) {
-        Icon(Icons.Filled.ShoppingCart, contentDescription = contentDescription)
+        Icon(if (outlined) Icons.Outlined.ShoppingCart else Icons.Filled.ShoppingCart, contentDescription = contentDescription)
     }
 }

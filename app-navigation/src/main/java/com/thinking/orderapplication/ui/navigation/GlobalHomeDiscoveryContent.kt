@@ -19,6 +19,7 @@ import com.thinking.orderapplication.app.navigation.R
 import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.model.*
 import com.thinking.orderapplication.ui.home.FoodIllustratedCategory
+import com.thinking.orderapplication.ui.home.RevealSelectedFoodCategory
 import com.thinking.orderapplication.ui.home.rememberFoodCategoryArtwork
 import com.thinking.orderapplication.ui.product.list.ProductCard
 import com.thinking.orderapplication.ui.store.list.StoreCard
@@ -30,10 +31,17 @@ internal fun GlobalDiscoveryControls(
     onCategory: (String) -> Unit,
     onKind: (DiscoveryResultKind) -> Unit,
     illustrated: Boolean = false,
+    onCategorySelected: () -> Unit = {},
 ) {
     val row = rememberLazyListState()
-    LaunchedEffect(state.categoryKey, state.metadata) {
-        state.metadata?.categories?.indexOfFirst { it.key == state.categoryKey }?.takeIf { it >= 0 }?.let { row.requestScrollToItem(it) }
+    val categories = state.metadata?.categories.orEmpty()
+    val selectedIndex = categories.indexOfFirst { it.key == state.categoryKey }
+    if (illustrated) {
+        RevealSelectedFoodCategory(row, state.categoryKey, selectedIndex)
+    } else {
+        LaunchedEffect(state.categoryKey, state.metadata) {
+            if (selectedIndex >= 0) row.requestScrollToItem(selectedIndex)
+        }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val artwork = if (illustrated) rememberFoodCategoryArtwork() else null
@@ -54,11 +62,16 @@ internal fun GlobalDiscoveryControls(
                 else Modifier,
             ),
         ) {
-            items(state.metadata?.categories.orEmpty(), key = { it.key }) { category ->
+            items(categories, key = { it.key }) { category ->
                 val selected = state.categoryKey == category.key
                 val tag = Modifier.testTag("global-category-${category.key}")
                 if (artwork != null) {
-                    FoodIllustratedCategory(category.key, category.label, selected, { onCategory(category.key) }, artwork, tag)
+                    FoodIllustratedCategory(category.key, category.label, selected, {
+                        if (!selected) {
+                            onCategory(category.key)
+                            onCategorySelected()
+                        }
+                    }, artwork, tag)
                 } else {
                     FilterChip(selected = selected, onClick = { onCategory(category.key) },
                         label = { Text(category.label) }, modifier = tag.widthIn(max = 280.dp).heightIn(min = 48.dp))

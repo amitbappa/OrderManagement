@@ -24,6 +24,7 @@ fun CustomerChannelIcon(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     tint: Color = LocalContentColor.current,
+    outlined: Boolean = false,
 ) {
     when (channel) {
         OrderChannel.FOOD -> Icon(
@@ -34,7 +35,7 @@ fun CustomerChannelIcon(
         )
 
         OrderChannel.MARKET -> Icon(
-            painter = painterResource(R.drawable.ic_customer_market),
+            painter = painterResource(if (outlined) R.drawable.ic_customer_market_outline else R.drawable.ic_customer_market),
             contentDescription = contentDescription,
             modifier = modifier,
             tint = tint,

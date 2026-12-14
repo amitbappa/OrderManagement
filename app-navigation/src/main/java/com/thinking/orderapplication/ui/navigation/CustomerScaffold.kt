@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -11,6 +12,9 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -27,18 +31,22 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.thinking.orderapplication.app.navigation.R
 import com.thinking.orderapplication.ui.common.CartBadgeIcon
+import com.thinking.orderapplication.ui.common.BazaarillaNavigationBar
+import com.thinking.orderapplication.ui.common.bazaarillaNavigationItemColors
+import com.thinking.orderapplication.ui.theme.BazaarillaDesign
 import com.thinking.orderapplication.ui.theme.BazaarillaTheme
 
 internal enum class CustomerBottomDestination(
     val route: String,
     @param:StringRes val labelRes: Int,
     val icon: ImageVector,
+    val outline: ImageVector = icon,
 ) {
     HOME(CustomerRoute.HOME, R.string.customer_nav_home, Icons.Filled.Home),
-    SEARCH(CustomerRoute.SEARCH, R.string.customer_nav_search, Icons.Filled.Search),
-    ORDERS(CustomerRoute.ACCOUNT_ORDERS, R.string.customer_nav_orders, Icons.AutoMirrored.Filled.List),
+    SEARCH(CustomerRoute.SEARCH, R.string.customer_nav_search, Icons.Filled.Search, Icons.Outlined.Search),
+    ORDERS(CustomerRoute.ACCOUNT_ORDERS, R.string.customer_nav_orders, Icons.AutoMirrored.Filled.List, Icons.AutoMirrored.Outlined.List),
     NOTIFICATIONS(CustomerRoute.NOTIFICATIONS, R.string.customer_nav_updates, Icons.Filled.Notifications),
-    PROFILE(CustomerRoute.PROFILE, R.string.customer_nav_profile, Icons.Filled.Person),
+    PROFILE(CustomerRoute.PROFILE, R.string.customer_nav_profile, Icons.Filled.Person, Icons.Outlined.Person),
 }
 
 @Composable
@@ -51,6 +59,7 @@ internal fun CustomerScaffold(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     Scaffold(
+        containerColor = if (foodHomeCartCount != null) BazaarillaDesign.background else MaterialTheme.colorScheme.background,
         bottomBar = {
             AnimatedVisibility(
                 visible = showBottomBar,
@@ -58,15 +67,8 @@ internal fun CustomerScaffold(
                 exit = slideOutVertically(targetOffsetY = { it }),
             ) {
                 BazaarillaTheme(enabled = foodHomeCartCount != null) {
-                    NavigationBar(
-                        containerColor = if (foodHomeCartCount != null) MaterialTheme.colorScheme.surface
-                            else androidx.compose.material3.NavigationBarDefaults.containerColor,
-                    ) {
-                        val colors = if (foodHomeCartCount != null) NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                        ) else NavigationBarItemDefaults.colors()
+                    val colors = if (foodHomeCartCount != null) bazaarillaNavigationItemColors() else NavigationBarItemDefaults.colors()
+                    val items: @Composable RowScope.() -> Unit = {
                         CustomerBottomDestination.entries.forEach { destination ->
                             if (foodHomeCartCount != null && destination == CustomerBottomDestination.ORDERS) {
                                 val cartLabel = stringResource(R.string.customer_nav_cart)
@@ -81,6 +83,7 @@ internal fun CustomerScaffold(
                                             count,
                                             contentDescription = null,
                                             badgeColor = MaterialTheme.colorScheme.primary,
+                                            outlined = true,
                                         )
                                     },
                                     label = { Text(cartLabel) },
@@ -92,7 +95,10 @@ internal fun CustomerScaffold(
                                 NavigationBarItem(
                                     selected = selectedDestination == destination,
                                     onClick = { onDestination(destination) },
-                                    icon = { Icon(destination.icon, contentDescription = null) },
+                                    icon = {
+                                        val icon = if (foodHomeCartCount != null && selectedDestination != destination) destination.outline else destination.icon
+                                        Icon(icon, contentDescription = null)
+                                    },
                                     label = { Text(label) },
                                     alwaysShowLabel = true,
                                     colors = colors,
@@ -100,6 +106,7 @@ internal fun CustomerScaffold(
                             }
                         }
                     }
+                    if (foodHomeCartCount != null) BazaarillaNavigationBar(items) else NavigationBar(content = items)
                 }
             }
         },
