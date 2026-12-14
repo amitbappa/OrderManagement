@@ -1,7 +1,6 @@
 package com.thinking.orderapplication.ui.navigation
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -30,7 +29,8 @@ internal fun CustomerHomeDiscoveryRoute(
     viewModel: HomeDiscoveryViewModel = hiltViewModel(),
     onRetryAddress: () -> Unit = {},
     onFoodOrderHistory: (() -> Unit)? = null,
-    previewChannel: MutableState<OrderChannel>? = null,
+    previewChannel: OrderChannel? = null,
+    onPreviewChannelChange: ((OrderChannel) -> Unit)? = null,
     onFoodUpdates: (() -> Unit)? = null,
     foodHomeMenu: FoodHomeMenuActions? = null,
 ) {
@@ -64,6 +64,7 @@ internal fun CustomerHomeDiscoveryRoute(
         foodScrollKey = state.global?.queryKey,
         onFoodOrderHistory = onFoodOrderHistory,
         previewChannel = previewChannel,
+        onPreviewChannelChange = onPreviewChannelChange,
         onFoodUpdates = onFoodUpdates,
         foodHomeMenu = foodHomeMenu,
         foodResults = {

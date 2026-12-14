@@ -1,7 +1,7 @@
 package com.thinking.orderapplication.data.repository
 
 import com.google.gson.Gson
-import com.thinking.orderapplication.data.local.TokenManager
+import com.thinking.orderapplication.data.local.AccountLocalStateResetImpl
 import com.thinking.orderapplication.data.remote.api.AuthApi
 import com.thinking.orderapplication.data.remote.dto.ErrorResponseDto
 import com.thinking.orderapplication.data.remote.dto.LoginRequestDto
@@ -12,19 +12,18 @@ import com.thinking.orderapplication.domain.common.ApiResult
 import com.thinking.orderapplication.domain.model.UserProfile
 import com.thinking.orderapplication.domain.repository.AuthRepository
 import com.thinking.orderapplication.domain.notification.NotificationRepository
-import com.thinking.orderapplication.data.local.NotificationDeviceStorage
-import com.thinking.orderapplication.domain.auth.AccountLocalStateReset
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import retrofit2.Response
 import java.io.IOException
 import javax.inject.Inject
 
 class AuthRepositoryImpl @Inject constructor(
     private val authApi: AuthApi,
-    private val tokenManager: TokenManager,
     private val gson: Gson,
     private val notifications: NotificationRepository,
-    private val notificationDevices: NotificationDeviceStorage,
-    private val accountLocalStateReset: AccountLocalStateReset,
+    private val accountLocalStateReset: AccountLocalStateResetImpl,
 ) : AuthRepository {
     override suspend fun getMyProfile(): ApiResult<UserProfile> =
         safeApiCall(authApi::getMyProfile).mapSuccess(UserProfileResponseDto::toDomain)
@@ -59,7 +58,7 @@ class AuthRepositoryImpl @Inject constructor(
                 if (token.isBlank()) {
                     ApiResult.Error("The server returned an empty authentication token.")
                 } else {
-                    tokenManager.saveToken(token)
+                    accountLocalStateReset.signIn(token)
                     ApiResult.Success(Unit)
                 }
             }
@@ -69,11 +68,14 @@ class AuthRepositoryImpl @Inject constructor(
     }
 
     override suspend fun logout() {
-        notificationDevices.allowReassignment()
-        notificationDevices.currentDeviceId()?.let { deviceId ->
-            runCatching { notifications.deactivateDevice(deviceId) }
+        val session = accountLocalStateReset.beginLogout() ?: return
+        try {
+            session.deviceId?.let { notifications.deactivateDevice(it) }
+        } catch (exception: Exception) {
+            if (exception is CancellationException) throw exception
+        } finally {
+            withContext(NonCancellable) { accountLocalStateReset.finishLogout(session) }
         }
-        accountLocalStateReset.clearAccountState(preserveNotificationHandoff = true)
     }
 
     private fun <T, R> ApiResult<T>.mapSuccess(transform: (T) -> R): ApiResult<R> = when (this) {

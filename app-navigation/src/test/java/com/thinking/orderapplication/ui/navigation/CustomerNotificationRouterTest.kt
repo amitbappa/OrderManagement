@@ -60,7 +60,6 @@ class CustomerNotificationRouterTest {
         private val state = MutableStateFlow(initial)
         override val token: Flow<String?> = state
         override suspend fun currentToken(): String? = state.value
-        override suspend fun saveToken(token: String) { state.value = token }
-        override suspend fun clearToken() { state.value = null }
+        fun saveToken(token: String) { state.value = token }
     }
 }

@@ -55,7 +55,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -115,12 +114,14 @@ fun CustomerHomeRoute(
     foodCategoryContent: (@Composable (onCategorySelected: () -> Unit) -> Unit)? = null,
     foodScrollKey: String? = null,
     onFoodOrderHistory: (() -> Unit)? = null,
-    previewChannel: MutableState<OrderChannel>? = null,
+    previewChannel: OrderChannel? = null,
+    onPreviewChannelChange: ((OrderChannel) -> Unit)? = null,
     onFoodUpdates: (() -> Unit)? = null,
     foodHomeMenu: FoodHomeMenuActions? = null,
 ) {
-    val selection: MutableState<OrderChannel> = previewChannel ?: rememberSaveable { mutableStateOf(initialChannel) }
-    var selectedChannel by selection
+    var localSelection by rememberSaveable { mutableStateOf(initialChannel) }
+    val selectedChannel = previewChannel ?: localSelection
+    val onSelect = onPreviewChannelChange ?: { channel -> localSelection = channel }
     val modeStateHolder = rememberSaveableStateHolder()
     LaunchedEffect(selectedChannel) { onChannelVisible(selectedChannel) }
 
@@ -136,14 +137,14 @@ fun CustomerHomeRoute(
             topBar = {
                 if (modernFood && onFoodUpdates != null) {
                     FoodHomeDeliveryContext(deliveryAddress, onDeliveryAddress, onFoodUpdates) {
-                        FoodHomeMasthead(selectedChannel, { selectedChannel = it }, onDeliveryAddress, foodHomeMenu)
+                        FoodHomeMasthead(selectedChannel, onSelect, onDeliveryAddress, foodHomeMenu)
                     }
                 } else {
                     CompactDeliveryHeader(
                         address = deliveryAddress,
                         selectedChannel = selectedChannel,
                         onDeliveryAddress = onDeliveryAddress,
-                        onSelect = { selectedChannel = it },
+                        onSelect = onSelect,
                         cartItemCount = cartItemCount,
                         onCart = { onCart(selectedChannel) },
                         solidSelection = onFoodOrderHistory != null,

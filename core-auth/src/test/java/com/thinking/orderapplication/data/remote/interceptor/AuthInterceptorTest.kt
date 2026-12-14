@@ -1,150 +1,209 @@
 package com.thinking.orderapplication.data.remote.interceptor
 
-import com.thinking.orderapplication.data.local.TokenStorage
-import com.thinking.orderapplication.domain.auth.AccountLocalStateReset
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.thinking.orderapplication.config.OrderChannel
+import com.thinking.orderapplication.data.local.AccountLocalStateResetImpl
+import com.thinking.orderapplication.data.local.TokenManager
+import com.thinking.orderapplication.domain.auth.AccountScopedStateRegistry
+import io.mockk.mockk
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
 import org.junit.Test
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 class AuthInterceptorTest {
+    @get:Rule val temporaryFolder = TemporaryFolder()
     private lateinit var server: MockWebServer
+    private lateinit var scope: CoroutineScope
+    private lateinit var storage: TokenManager
+    private lateinit var account: AccountLocalStateResetImpl
+    private val clearCount = AtomicInteger()
 
-    @Before fun setUp() { server = MockWebServer().also { it.start() } }
-    @After fun tearDown() { server.shutdown() }
+    @Before fun setUp() {
+        server = MockWebServer().also { it.start() }
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val file = temporaryFolder.root.resolve("auth.preferences_pb")
+        storage = TokenManager(PreferenceDataStoreFactory.create(scope = scope) { file })
+        val registry = AccountScopedStateRegistry().apply { register { clearCount.incrementAndGet() } }
+        account = AccountLocalStateResetImpl(storage, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), registry)
+    }
+
+    @After fun tearDown() {
+        server.shutdown()
+        scope.cancel()
+    }
 
     @Test fun `valid token is attached and successful response preserves it`() {
-        val storage = FakeTokenStorage("abc123")
+        signIn("abc123")
         server.enqueue(MockResponse().setResponseCode(200))
 
-        client(storage).newCall(protectedRequest()).execute().use { response ->
+        client().newCall(protectedRequest()).execute().use { response ->
             assertEquals(200, response.code)
         }
 
         assertEquals("Bearer abc123", server.takeRequest().getHeader("Authorization"))
-        assertEquals("abc123", storage.value)
-        assertEquals(0, storage.clearCount.get())
+        assertEquals("abc123", currentToken())
+        assertEquals(0, clearCount.get())
     }
 
     @Test fun `missing token sends no authorization header`() {
-        val storage = FakeTokenStorage(null)
         server.enqueue(MockResponse().setResponseCode(200))
 
-        client(storage).newCall(protectedRequest()).execute().close()
+        client().newCall(protectedRequest()).execute().close()
 
         assertNull(server.takeRequest().getHeader("Authorization"))
-        assertNull(storage.value)
+        assertNull(currentToken())
     }
 
     @Test fun `authenticated protected 401 clears token and returns original response without retry`() {
-        val storage = FakeTokenStorage("abc123")
+        signIn("abc123")
         server.enqueue(MockResponse().setResponseCode(401).setBody("expired"))
 
-        client(storage).newCall(protectedRequest()).execute().use { response ->
+        client().newCall(protectedRequest()).execute().use { response ->
             assertEquals(401, response.code)
             assertEquals("expired", response.body.string())
         }
 
         assertEquals("Bearer abc123", server.takeRequest().getHeader("Authorization"))
-        assertNull(storage.value)
-        assertEquals(1, storage.clearCount.get())
+        assertNull(currentToken())
+        assertEquals(1, clearCount.get())
         assertEquals(1, server.requestCount)
     }
 
     @Test fun `403 and 500 do not clear token`() {
         listOf(403, 500).forEach { status ->
-            val storage = FakeTokenStorage("abc123")
+            if (currentToken() == null) signIn("abc123")
             server.enqueue(MockResponse().setResponseCode(status))
-            client(storage).newCall(protectedRequest()).execute().close()
-            assertEquals("status $status", "abc123", storage.value)
-            assertEquals(0, storage.clearCount.get())
+            client().newCall(protectedRequest()).execute().close()
+            assertEquals("status $status", "abc123", currentToken())
+            assertEquals(0, clearCount.get())
         }
     }
 
     @Test fun `network failure does not clear token`() {
-        val storage = FakeTokenStorage("abc123")
+        signIn("abc123")
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
 
-        runCatching { client(storage).newCall(protectedRequest()).execute().close() }
+        val client = client()
+        runCatching { client.newCall(protectedRequest()).execute().close() }
             .onSuccess { throw AssertionError("Expected IOException") }
             .onFailure { error -> if (error !is IOException) throw error }
 
-        assertEquals("abc123", storage.value)
-        assertEquals(0, storage.clearCount.get())
+        assertEquals("abc123", currentToken())
+        assertEquals(0, clearCount.get())
+        server.enqueue(MockResponse().setResponseCode(200))
+        client.newCall(protectedRequest()).execute().use { assertEquals(200, it.code) }
+        assertEquals("abc123", currentToken())
     }
 
     @Test fun `public login and registration 401 preserve existing token`() {
         listOf("/api/auth/login", "/api/users").forEach { path ->
-            val storage = FakeTokenStorage("existing")
+            if (currentToken() == null) signIn("existing")
             server.enqueue(MockResponse().setResponseCode(401))
             val request = Request.Builder().url(server.url(path)).post(ByteArray(0).toRequestBody()).build()
-            client(storage).newCall(request).execute().close()
+            client().newCall(request).execute().close()
             assertNull(server.takeRequest().getHeader("Authorization"))
-            assertEquals("existing", storage.value)
-            assertEquals(0, storage.clearCount.get())
+            assertEquals("existing", currentToken())
+            assertEquals(0, clearCount.get())
         }
     }
 
     @Test fun `public product GET 401 preserves existing token`() {
-        val storage = FakeTokenStorage("existing")
+        signIn("existing")
         server.enqueue(MockResponse().setResponseCode(401))
 
-        client(storage).newCall(
+        client().newCall(
             Request.Builder().url(server.url("/api/products/10")).get().build(),
         ).execute().close()
 
         assertNull(server.takeRequest().getHeader("Authorization"))
-        assertEquals("existing", storage.value)
-        assertEquals(0, storage.clearCount.get())
+        assertEquals("existing", currentToken())
+        assertEquals(0, clearCount.get())
     }
 
     @Test fun `protected request without token receiving 401 does not clear`() {
-        val storage = FakeTokenStorage(null)
         server.enqueue(MockResponse().setResponseCode(401))
-        client(storage).newCall(protectedRequest()).execute().close()
-        assertEquals(0, storage.clearCount.get())
+        client().newCall(protectedRequest()).execute().close()
+        assertEquals(0, clearCount.get())
     }
 
-    @Test fun `concurrent 401 responses converge to stable signed out state`() = runBlocking {
-        val storage = FakeTokenStorage("abc123")
-        repeat(4) { server.enqueue(MockResponse().setResponseCode(401)) }
-        val client = client(storage)
+    @Test fun `concurrent authenticated 401 responses clear the session once`() = runBlocking {
+        account.signIn("issued-bearer")
+        val arrived = CountDownLatch(4)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                arrived.countDown()
+                check(arrived.await(5, TimeUnit.SECONDS))
+                return MockResponse().setResponseCode(401)
+            }
+        }
+        val client = client()
+        List(4) {
+            async(Dispatchers.IO) { client.newCall(protectedRequest()).execute().use { it.code } }
+        }.awaitAll().forEach { assertEquals(401, it) }
 
-        List(4) { async { client.newCall(protectedRequest()).execute().use { it.code } } }
-            .awaitAll()
-            .forEach { assertEquals(401, it) }
-
-        assertNull(storage.value)
-        assertEquals(4, server.requestCount)
+        repeat(4) { assertEquals("Bearer issued-bearer", server.takeRequest().getHeader("Authorization")) }
+        assertNull(storage.currentToken())
+        assertEquals(1, clearCount.get())
     }
 
-    private fun client(storage: TokenStorage) = OkHttpClient.Builder()
-        .addInterceptor(AuthInterceptor(storage, AccountLocalStateReset { _ -> storage.clearToken() }))
+    @Test fun `late 401 does not clear a new login even when the issuer returns the same bearer`() = runBlocking {
+        account.signIn("unchanged-bearer")
+        val arrived = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                arrived.countDown()
+                check(release.await(5, TimeUnit.SECONDS))
+                return MockResponse().setResponseCode(401)
+            }
+        }
+        val call = async(Dispatchers.IO) { client().newCall(protectedRequest()).execute().use { it.code } }
+        try {
+            assertTrue(arrived.await(5, TimeUnit.SECONDS))
+            account.signIn("unchanged-bearer")
+            val newSession = checkNotNull(storage.homeSession.first().id)
+            storage.saveHomePreview(newSession, OrderChannel.MARKET)
+        } finally {
+            release.countDown()
+        }
+        assertEquals(401, call.await())
+        assertEquals("unchanged-bearer", storage.currentToken())
+        assertEquals(OrderChannel.MARKET, storage.homeSession.first().previewChannel)
+        assertEquals(1, clearCount.get()) // Only the sign-in replacement cleared earlier account state.
+    }
+
+    private fun signIn(token: String) = runBlocking { account.signIn(token) }
+
+    private fun currentToken(): String? = runBlocking { storage.currentToken() }
+
+    private fun client() = OkHttpClient.Builder()
+        .addInterceptor(AuthInterceptor(storage, account))
         .build()
 
     private fun protectedRequest() = Request.Builder().url(server.url("/api/cart")).get().build()
-
-    private class FakeTokenStorage(initial: String?) : TokenStorage {
-        private val state = MutableStateFlow(initial)
-        val clearCount = AtomicInteger()
-        val value get() = state.value
-        override val token: Flow<String?> = state
-        override suspend fun currentToken(): String? = state.value
-        override suspend fun saveToken(token: String) { state.value = token }
-        override suspend fun clearToken() { clearCount.incrementAndGet(); state.value = null }
-    }
 }

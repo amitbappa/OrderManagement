@@ -16,9 +16,10 @@ class CustomerNavigationTest {
     }
 
     @Test fun `restored signed-in activity preserves its stack while account transitions reset it`() {
-        assertFalse(customerSessionRequiresRootReset(SessionState.SignedIn, SessionState.SignedIn))
-        assertTrue(customerSessionRequiresRootReset(SessionState.SignedIn, SessionState.SignedOut))
-        assertTrue(customerSessionRequiresRootReset(SessionState.SignedOut, SessionState.SignedIn))
+        assertFalse(customerSessionRequiresRootReset("first", "first"))
+        assertTrue(customerSessionRequiresRootReset("first", null))
+        assertTrue(customerSessionRequiresRootReset(null, "second"))
+        assertTrue(customerSessionRequiresRootReset("first", "second"))
     }
 
     @Test fun `restored Payment destination is not replaced by cold-start recovery navigation`() {

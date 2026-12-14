@@ -83,7 +83,8 @@ class FoodHomeV11AcceptanceTest {
                         cartItemCount = 1,
                         onCart = { actions += "cart:${it.name}" },
                         modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-                        previewChannel = preview,
+                        previewChannel = preview.value,
+                        onPreviewChannelChange = { preview.value = it },
                         onFoodOrderHistory = { actions += "orders" },
                         onFoodUpdates = { actions += "updates" },
                         foodHomeMenu = FoodHomeMenuActions(

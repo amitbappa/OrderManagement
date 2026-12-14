@@ -73,7 +73,8 @@ class CustomerHomeNavigationTest {
                     cartItemCount = 3,
                     onCart = { actions += "cart:${it.name}" },
                     onFoodOrderHistory = { actions += "orders" },
-                    previewChannel = preview,
+                    previewChannel = preview.value,
+                    onPreviewChannelChange = { preview.value = it },
                     onFoodUpdates = { actions += "updates" },
                 )
             }

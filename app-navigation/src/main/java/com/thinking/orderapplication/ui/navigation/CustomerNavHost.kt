@@ -72,7 +72,7 @@ fun CustomerNavHost(
     paymentRecoveryViewModel: PaymentRecoveryViewModel = hiltViewModel(),
     cartBadgeViewModel: CartBadgeViewModel = hiltViewModel(),
 ) {
-    val sessionState by sessionViewModel.sessionState.collectAsStateWithLifecycle()
+    val restoredSession by sessionViewModel.homeSession.collectAsStateWithLifecycle()
     val activeChannel by customerNavigationViewModel.activeChannel.collectAsStateWithLifecycle()
     val restorationComplete by customerNavigationViewModel.restorationComplete.collectAsStateWithLifecycle()
     val notificationDestination by notificationRouter.destination.collectAsStateWithLifecycle()
@@ -80,11 +80,14 @@ fun CustomerNavHost(
     val cartItemCount by cartBadgeViewModel.itemCount.collectAsStateWithLifecycle()
     val preferredCartChannel by cartBadgeViewModel.preferredChannel.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
-    if (sessionState == SessionState.Loading || !restorationComplete) {
+    val homeSession = restoredSession
+    if (homeSession == null || !restorationComplete) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
     }
 
+    val sessionId = homeSession.id
+    val sessionState = if (sessionId == null) SessionState.SignedOut else SessionState.SignedIn
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -92,7 +95,8 @@ fun CustomerNavHost(
         mutableStateOf(CustomerBottomDestination.HOME)
     }
     var homeBottomBarVisible by rememberSaveable { mutableStateOf(true) }
-    val homePreview = rememberSaveable { mutableStateOf(activeChannel ?: OrderChannel.FOOD) }
+    val initialPreview = remember(sessionId) { customerNavigationViewModel.activeChannel.value ?: OrderChannel.FOOD }
+    val homePreview = homeSession.previewChannel ?: initialPreview
     // A pending Home entry is an intent, not a second owner of Search's saved filter.
     var pendingHomeSearchChannel by rememberSaveable { mutableStateOf<OrderChannel?>(null) }
 
@@ -103,19 +107,21 @@ fun CustomerNavHost(
         if (currentRoute != CustomerRoute.HOME) homeBottomBarVisible = true
     }
 
-    var observedSession by remember { mutableStateOf(sessionState) }
-    LaunchedEffect(sessionState) {
-        if (sessionState == SessionState.SignedIn) cartBadgeViewModel.refresh()
-        if (customerSessionRequiresRootReset(observedSession, sessionState)) {
-            if (sessionState == SessionState.SignedOut) notificationRouter.clearForAccountSwitch()
+    var observedSession by remember { mutableStateOf(sessionId) }
+    LaunchedEffect(sessionId) {
+        if (sessionId != null) {
+            if (homeSession.previewChannel == null) sessionViewModel.saveHomePreview(sessionId, initialPreview, onlyIfMissing = true)
+            cartBadgeViewModel.refresh()
+        }
+        if (customerSessionRequiresRootReset(observedSession, sessionId)) {
+            if (observedSession != null) notificationRouter.clearForAccountSwitch()
             navController.navigate(customerRootGraph(sessionState)) {
                 popUpTo(0) { inclusive = true }
                 launchSingleTop = true
             }
             selectedBottomDestination = CustomerBottomDestination.HOME
-            homePreview.value = if (sessionState == SessionState.SignedIn) activeChannel ?: OrderChannel.FOOD else OrderChannel.FOOD
             pendingHomeSearchChannel = null
-            observedSession = sessionState
+            observedSession = sessionId
         }
     }
 
@@ -158,7 +164,7 @@ fun CustomerNavHost(
     }
 
     val foodHome = sessionState == SessionState.SignedIn &&
-        currentRoute == CustomerRoute.HOME && homePreview.value == OrderChannel.FOOD
+        currentRoute == CustomerRoute.HOME && homePreview == OrderChannel.FOOD
     val showBottomBar = sessionState == SessionState.SignedIn &&
         isCustomerBottomBarRoute(currentRoute) &&
         (currentRoute != CustomerRoute.HOME || foodHome || homeBottomBarVisible)
@@ -170,7 +176,7 @@ fun CustomerNavHost(
             (currentRoute == CustomerRoute.STORES || currentRoute == CustomerRoute.STORE_CATALOG || currentRoute == CustomerRoute.PRODUCT) &&
             backStackEntry?.arguments?.getString(ORDER_CHANNEL_ROUTE_ARGUMENT) == OrderChannel.FOOD.name,
         onFoodHomeCart = {
-            val channel = homePreview.value
+            val channel = homePreview
             customerNavigationViewModel.activateCommerceChannel(channel) {
                 navController.navigateSingleTop(CustomerRoute.cart(channel))
             }
@@ -254,6 +260,9 @@ fun CustomerNavHost(
                         onBottomBarVisibilityChange = { homeBottomBarVisible = it },
                         onFoodOrderHistory = { navController.navigateBottom(CustomerBottomDestination.ORDERS) },
                         previewChannel = homePreview,
+                        onPreviewChannelChange = sessionId?.let { id ->
+                            { channel -> sessionViewModel.saveHomePreview(id, channel) }
+                        },
                         onFoodUpdates = { navController.navigateBottom(CustomerBottomDestination.NOTIFICATIONS) },
                         foodHomeMenu = if (sessionState == SessionState.SignedIn) FoodHomeMenuActions(
                             onProfile = { navController.navigateBottom(CustomerBottomDestination.PROFILE) },
@@ -886,7 +895,7 @@ internal fun customerRootGraph(state: SessionState): String = when (state) {
     SessionState.Loading, SessionState.SignedOut -> CustomerGraph.AUTH
 }
 
-internal fun customerSessionRequiresRootReset(previous: SessionState, current: SessionState): Boolean =
+internal fun customerSessionRequiresRootReset(previous: String?, current: String?): Boolean =
     previous != current
 
 internal fun customerNeedsRecoveredPaymentNavigation(currentRoute: String?): Boolean =

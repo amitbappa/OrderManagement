@@ -1,16 +1,15 @@
 package com.thinking.orderapplication.data.remote.interceptor
 
-import com.thinking.orderapplication.data.local.TokenStorage
-import com.thinking.orderapplication.domain.auth.AccountLocalStateReset
-import com.thinking.orderapplication.domain.auth.clearAccountState
+import com.thinking.orderapplication.data.local.AccountLocalStateResetImpl
+import com.thinking.orderapplication.data.local.TokenManager
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
 import okhttp3.Response
 import javax.inject.Inject
 
 class AuthInterceptor @Inject constructor(
-    private val tokenManager: TokenStorage,
-    private val accountLocalStateReset: AccountLocalStateReset,
+    private val tokenManager: TokenManager,
+    private val accountLocalStateReset: AccountLocalStateResetImpl,
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
@@ -19,21 +18,19 @@ class AuthInterceptor @Inject constructor(
             request.method == GET &&
                 (request.url.encodedPath == PRODUCTS_PATH ||
                     request.url.encodedPath.startsWith("$PRODUCTS_PATH/"))
-        val token = if (isPublicAuthRequest || isPublicProductRequest) null else runBlocking {
-            tokenManager.currentToken()
+        val session = if (isPublicAuthRequest || isPublicProductRequest) null else runBlocking {
+            tokenManager.currentSession()
         }
-        val authenticatedRequest = if (token.isNullOrBlank()) {
+        val authenticatedRequest = if (session == null) {
             request
         } else {
             request.newBuilder()
-                .header(AUTHORIZATION, "$BEARER_PREFIX$token")
+                .header(AUTHORIZATION, "$BEARER_PREFIX${session.token}")
                 .build()
         }
         val response = chain.proceed(authenticatedRequest)
-        if (!isPublicAuthRequest && !isPublicProductRequest && !token.isNullOrBlank() &&
-            response.code == HTTP_UNAUTHORIZED
-        ) {
-            runBlocking { accountLocalStateReset.clearAccountState() }
+        if (session != null && response.code == HTTP_UNAUTHORIZED) {
+            runBlocking { accountLocalStateReset.rejectSession(session) }
         }
         return response
     }
