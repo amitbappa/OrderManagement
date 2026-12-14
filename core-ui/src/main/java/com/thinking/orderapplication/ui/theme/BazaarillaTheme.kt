@@ -31,6 +31,7 @@ object BazaarillaDesign {
     val compactIconSize = 20.dp
     val iconSize = 24.dp
     val touchTarget = 48.dp
+    val priceSize = 18.sp
     val statusSuccess = Color(0xFF166534)
 }
 

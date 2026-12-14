@@ -3,6 +3,7 @@ package com.thinking.orderapplication.ui.product.list
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -20,6 +21,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.thinking.orderapplication.domain.model.Product
 import com.thinking.orderapplication.ui.common.CatalogImage
+import com.thinking.orderapplication.ui.common.BazaarillaOutlinedAction
 import com.thinking.orderapplication.ui.theme.BazaarillaDesign
 
 @Composable
@@ -31,7 +33,21 @@ fun ProductCard(
     compact: Boolean = false,
     // Summary cards may supply authoritative server price/merchant/availability presentation.
     summary: (@Composable () -> Unit)? = null,
+    bazaarilla: Boolean = false,
 ) {
+    if (bazaarilla) {
+        BazaarillaOutlinedAction(onClick, modifier.fillMaxWidth(), BazaarillaDesign.cardShape) {
+            Column(
+                Modifier.padding(BazaarillaDesign.spacingSmall),
+                verticalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingSmall),
+            ) {
+                CatalogImage(product.imageUrl, imageBaseUrl, product.name,
+                    Modifier.fillMaxWidth().height(144.dp).clip(BazaarillaDesign.controlShape))
+                ProductCardDetails(product, summary, Modifier.padding(BazaarillaDesign.spacingExtraSmall), bazaarilla = true)
+            }
+        }
+        return
+    }
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -69,24 +85,41 @@ private fun ProductCardDetails(
     summary: (@Composable () -> Unit)?,
     modifier: Modifier,
     compact: Boolean = false,
+    bazaarilla: Boolean = false,
 ) {
-    Column(modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(if (bazaarilla) BazaarillaDesign.spacingExtraSmall else 0.dp)) {
         Text(
             text = product.name,
-            style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+            style = if (compact || bazaarilla) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
         )
         product.description?.takeIf(String::isNotBlank)?.let { description ->
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 6.dp),
+                maxLines = if (bazaarilla) Int.MAX_VALUE else 2,
+                overflow = if (bazaarilla) TextOverflow.Clip else TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = if (bazaarilla) 0.dp else 6.dp),
             )
         }
         if (summary != null) summary() else {
-            Row(
+            val variant = product.initialVariant()
+            val available = product.available && if (product.variants.isEmpty()) product.isInStock else variant?.canOrder == true
+            val price = "Price: ${(variant?.price ?: product.price).toPlainString()}"
+            val stock = if (available) "In stock: ${variant?.stock ?: product.stock}" else "Out of stock"
+            if (bazaarilla) {
+                FlowRow(
+                    Modifier.fillMaxWidth().padding(top = BazaarillaDesign.spacingSmall),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingExtraSmall),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(price, style = MaterialTheme.typography.titleLarge.copy(fontSize = BazaarillaDesign.priceSize),
+                        color = MaterialTheme.colorScheme.primary)
+                    Text(stock, style = MaterialTheme.typography.labelLarge,
+                        color = if (available) BazaarillaDesign.statusSuccess else MaterialTheme.colorScheme.error)
+                }
+            } else Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 14.dp),
@@ -94,20 +127,11 @@ private fun ProductCardDetails(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Price: ${(product.initialVariant()?.price ?: product.price).toPlainString()}",
+                    text = price,
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Text(
-                    text = if (product.available && if (product.variants.isEmpty()) {
-                            product.isInStock
-                        } else {
-                            product.initialVariant()?.canOrder == true
-                        }
-                    ) {
-                        "In stock: ${product.initialVariant()?.stock ?: product.stock}"
-                    } else {
-                        "Out of stock"
-                    },
+                    text = stock,
                     color = if (product.isInStock) {
                         MaterialTheme.colorScheme.primary
                     } else {
@@ -116,9 +140,7 @@ private fun ProductCardDetails(
                     style = MaterialTheme.typography.labelLarge,
                 )
             }
-            product.initialVariant()?.let { variant ->
-                Text(variant.displayLabel, style = MaterialTheme.typography.labelMedium)
-            }
+            variant?.let { Text(it.displayLabel, style = MaterialTheme.typography.labelMedium) }
             product.categoryName?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
         }
     }
