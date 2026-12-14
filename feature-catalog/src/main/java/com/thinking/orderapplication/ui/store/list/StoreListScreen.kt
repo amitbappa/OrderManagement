@@ -45,6 +45,7 @@ import com.thinking.orderapplication.ui.common.CatalogImage
 import com.thinking.orderapplication.ui.common.BazaarillaOutlinedAction
 import com.thinking.orderapplication.ui.common.BazaarillaPrimaryButton
 import com.thinking.orderapplication.ui.common.BazaarillaScreenHeader
+import com.thinking.orderapplication.ui.common.BazaarillaUpdatesAction
 import com.thinking.orderapplication.ui.common.CartTopBarAction
 import com.thinking.orderapplication.ui.common.statusLabel
 import com.thinking.orderapplication.ui.common.ErrorContent
@@ -65,6 +66,7 @@ fun StoreListRoute(
     viewModel: StoreListViewModel = hiltViewModel(),
     bazaarilla: Boolean = false,
     modifier: Modifier = Modifier,
+    onUpdates: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     StoreListScreen(
@@ -80,6 +82,7 @@ fun StoreListRoute(
         showLegacyAccountActions,
         bazaarilla,
         modifier,
+        onUpdates = onUpdates,
     )
 }
 
@@ -98,10 +101,15 @@ fun StoreListScreen(
     showLegacyAccountActions: Boolean = true,
     bazaarilla: Boolean = false,
     modifier: Modifier = Modifier,
+    onUpdates: (() -> Unit)? = null,
 ) = BazaarillaTheme(enabled = bazaarilla) {
     Scaffold(modifier = modifier, topBar = {
         val actions: @Composable RowScope.() -> Unit = {
-            CartTopBarAction(cartItemCount, onCartClick, bazaarilla = bazaarilla)
+            if (bazaarilla && onUpdates != null) {
+                BazaarillaUpdatesAction(onUpdates)
+            } else {
+                CartTopBarAction(cartItemCount, onCartClick, bazaarilla = bazaarilla)
+            }
             if (showLegacyAccountActions) {
                 TextButton(onClick = onProfileClick) { Text("Profile") }
                 TextButton(onClick = onLogout) { Text("Logout") }

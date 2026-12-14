@@ -42,6 +42,7 @@ import com.thinking.orderapplication.domain.model.catalogPrice
 import androidx.compose.ui.res.stringResource
 import com.thinking.orderapplication.core.ui.R
 import com.thinking.orderapplication.ui.common.CatalogImage
+import com.thinking.orderapplication.ui.common.BazaarillaUpdatesAction
 import com.thinking.orderapplication.ui.common.CartTopBarAction
 import com.thinking.orderapplication.ui.common.ErrorContent
 import com.thinking.orderapplication.ui.common.BazaarillaBackAction
@@ -65,6 +66,7 @@ fun ProductDetailsRoute(
     viewModel: ProductDetailsViewModel = hiltViewModel(),
     bazaarilla: Boolean = false,
     modifier: Modifier = Modifier,
+    onUpdates: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val disclosures by androidx.compose.runtime.key(state.product?.id, state.selectedVariantId) {
@@ -94,6 +96,7 @@ fun ProductDetailsRoute(
         modifier = modifier,
         bazaarilla = bazaarilla,
         checkingVariant = bazaarilla && state.selectedVariantId != null && disclosures.checking,
+        onUpdates = onUpdates,
     )
 }
 
@@ -120,6 +123,7 @@ fun ProductDetailsScreen(
     modifier: Modifier = Modifier,
     bazaarilla: Boolean = false,
     checkingVariant: Boolean = false,
+    onUpdates: (() -> Unit)? = null,
 ) = BazaarillaTheme(enabled = bazaarilla) {
     Scaffold(
         modifier = modifier,
@@ -127,7 +131,10 @@ fun ProductDetailsScreen(
             if (bazaarilla) BazaarillaScreenHeader(
                 title = "Product details",
                 navigation = { BazaarillaBackAction("Back", onBack) },
-                actions = { CartTopBarAction(cartItemCount, onViewCart, bazaarilla = true) },
+                actions = {
+                    if (onUpdates != null) BazaarillaUpdatesAction(onUpdates)
+                    else CartTopBarAction(cartItemCount, onViewCart, bazaarilla = true)
+                },
             ) else TopAppBar(
                 title = { Text("Product details") },
                 navigationIcon = {

@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -27,6 +28,7 @@ import com.thinking.orderapplication.ui.store.catalog.StoreCatalogUiState
 import com.thinking.orderapplication.ui.store.list.StoreListScreen
 import com.thinking.orderapplication.ui.store.list.StoreListUiState
 import java.math.BigDecimal
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
@@ -36,6 +38,8 @@ class FoodConnectedAccessibilityTest {
     @Test
     fun foodDestinationsKeepDisclosuresAndActionsReachableAtLargeFontInRtl() {
         val page = mutableStateOf(0)
+        val updatesOpened = mutableListOf<Int>()
+        val openUpdates: () -> Unit = { updatesOpened.add(page.value) }
         val store = Store(
             id = 49, code = "SYNTHETIC", name = "Demo Biryani Kitchen",
             type = StoreType.RESTAURANT, rawType = "RESTAURANT", description = null, imageUrl = null,
@@ -61,7 +65,7 @@ class FoodConnectedAccessibilityTest {
                             StoreListUiState(isLoading = false, stores = listOf(store)), "",
                             onStoreClick = { page.value = 1 }, onRetry = {}, onLegacyProducts = {},
                             onCartClick = {}, onProfileClick = {}, onLogout = {}, showLegacyAccountActions = false,
-                            bazaarilla = true,
+                            bazaarilla = true, onUpdates = openUpdates,
                         )
                         1 -> StoreCatalogScreen(
                             state = StoreCatalogUiState(
@@ -70,6 +74,7 @@ class FoodConnectedAccessibilityTest {
                             ),
                             imageBaseUrl = "", onBack = { page.value = 0 }, onProductClick = { page.value = 2 },
                             onCartClick = {}, onCategorySelected = {}, onRetry = {}, onLoadMore = {}, bazaarilla = true,
+                            onUpdates = openUpdates,
                         )
                         2 -> ProductDetailsScreen(
                             imageBaseUrl = "", state = ProductDetailsUiState(isLoading = false, product = product),
@@ -77,18 +82,28 @@ class FoodConnectedAccessibilityTest {
                             onBack = { page.value = 1 }, onRetry = {}, onDecreaseQuantity = {}, onIncreaseQuantity = {},
                             onAddToCart = {}, onSelectVariant = {}, onViewCart = {}, onOpenWishlist = {},
                             wishlistContent = { _, _ -> }, reviewsContent = {}, bazaarilla = true,
+                            onUpdates = openUpdates,
                         )
                     }
                 }
             }
         }
+        assertUpdatesHeader()
         rule.onNodeWithText(store.name).assertIsDisplayed().performClick()
+        assertUpdatesHeader()
         rule.onNodeWithText("Legal supplier: $legalName").assertIsDisplayed()
         rule.onNodeWithText("Verified FSSAI: $registration").assertIsDisplayed()
         rule.onNodeWithText(product.name).performScrollTo().assertIsDisplayed().performClick()
+        assertUpdatesHeader()
+        rule.runOnIdle { assertEquals(listOf(0, 1, 2), updatesOpened) }
         rule.onNodeWithText("Rice and vegetables").performScrollTo().assertIsDisplayed()
         rule.onNodeWithContentDescription("Increase quantity").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Back").performClick()
         rule.onNodeWithText("Verified FSSAI: $registration").assertIsDisplayed()
+    }
+
+    private fun assertUpdatesHeader() {
+        rule.onNodeWithContentDescription("Updates").assertIsDisplayed().assertHasClickAction().performClick()
+        rule.onNodeWithContentDescription("Cart").assertDoesNotExist()
     }
 }

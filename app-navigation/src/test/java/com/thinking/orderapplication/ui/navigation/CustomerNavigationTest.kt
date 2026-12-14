@@ -69,7 +69,21 @@ class CustomerNavigationTest {
         assertEquals(5, CustomerBottomDestination.entries.map { it.route }.distinct().size)
     }
 
-    @Test fun `top Cart is limited to browse surfaces`() {
+    @Test fun `amended connected navigation is restricted to the three explicit FOOD routes`() {
+        val connected = listOf(CustomerRoute.STORES, CustomerRoute.STORE_CATALOG, CustomerRoute.PRODUCT)
+        for (route in connected) {
+            assertTrue(isFoodConnectedDestination(route, "FOOD"))
+            assertFalse(isFoodConnectedDestination(route, "MARKET"))
+            assertFalse(isFoodConnectedDestination(route, "UNKNOWN"))
+            assertFalse(isFoodConnectedDestination(route, null))
+        }
+        for (route in listOf(null, CustomerRoute.HOME, CustomerRoute.SEARCH, CustomerRoute.PRODUCTS,
+            CustomerRoute.CART, CustomerRoute.CHECKOUT, CustomerRoute.NOTIFICATIONS, CustomerRoute.LOGIN)) {
+            assertFalse(isFoodConnectedDestination(route, "FOOD"))
+        }
+    }
+
+    @Test fun `legacy top Cart is limited to browse surfaces`() {
         listOf(
             CustomerRoute.HOME,
             CustomerRoute.SEARCH,

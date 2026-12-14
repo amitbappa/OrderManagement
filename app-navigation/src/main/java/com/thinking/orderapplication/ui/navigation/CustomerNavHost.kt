@@ -101,8 +101,12 @@ fun CustomerNavHost(
     var pendingHomeSearchChannel by rememberSaveable { mutableStateOf<OrderChannel?>(null) }
 
     LaunchedEffect(currentRoute) {
-        CustomerBottomDestination.entries.firstOrNull { it.route == currentRoute }?.let {
-            selectedBottomDestination = it
+        val contextualUpdates = currentRoute == CustomerRoute.NOTIFICATIONS &&
+            navController.previousBackStackEntry.isFoodConnectedDestination()
+        if (!contextualUpdates) {
+            CustomerBottomDestination.entries.firstOrNull { it.route == currentRoute }?.let {
+                selectedBottomDestination = it
+            }
         }
         if (currentRoute != CustomerRoute.HOME) homeBottomBarVisible = true
     }
@@ -165,20 +169,19 @@ fun CustomerNavHost(
 
     val foodHome = sessionState == SessionState.SignedIn &&
         currentRoute == CustomerRoute.HOME && homePreview == OrderChannel.FOOD
+    val connectedFood = sessionState == SessionState.SignedIn &&
+        activeChannel == OrderChannel.FOOD && backStackEntry.isFoodConnectedDestination()
     val showBottomBar = sessionState == SessionState.SignedIn &&
         isCustomerBottomBarRoute(currentRoute) &&
         (currentRoute != CustomerRoute.HOME || foodHome || homeBottomBarVisible)
     CustomerScaffold(
         showBottomBar = showBottomBar,
-        selectedDestination = selectedBottomDestination,
-        foodHomeCartCount = cartItemCount.takeIf { foodHome },
-        bazaarillaDestination = sessionState == SessionState.SignedIn &&
-            (currentRoute == CustomerRoute.STORES || currentRoute == CustomerRoute.STORE_CATALOG || currentRoute == CustomerRoute.PRODUCT) &&
-            backStackEntry?.arguments?.getString(ORDER_CHANNEL_ROUTE_ARGUMENT) == OrderChannel.FOOD.name,
-        onFoodHomeCart = {
-            val channel = homePreview
-            customerNavigationViewModel.activateCommerceChannel(channel) {
-                navController.navigateSingleTop(CustomerRoute.cart(channel))
+        selectedDestination = if (currentRoute == CustomerRoute.NOTIFICATIONS)
+            CustomerBottomDestination.NOTIFICATIONS else selectedBottomDestination,
+        foodCartCount = cartItemCount.takeIf { foodHome || connectedFood },
+        onFoodCart = {
+            customerNavigationViewModel.activateCommerceChannel(OrderChannel.FOOD) {
+                navController.navigateSingleTop(CustomerRoute.cart(OrderChannel.FOOD))
             }
         },
         onDestination = { destination ->
@@ -307,6 +310,7 @@ fun CustomerNavHost(
                         showLegacyAccountActions = false,
                         bazaarilla = channel == OrderChannel.FOOD,
                         modifier = if (channel == OrderChannel.FOOD) Modifier.consumeWindowInsets(scaffoldPadding) else Modifier,
+                        onUpdates = if (channel == OrderChannel.FOOD) navController::openConnectedFoodUpdates else null,
                     )
                 }
                 composable(
@@ -325,6 +329,7 @@ fun CustomerNavHost(
                             stringResource(com.thinking.orderapplication.app.navigation.R.string.home_catalog_back) else "Stores",
                         bazaarilla = channel == OrderChannel.FOOD,
                         modifier = if (channel == OrderChannel.FOOD) Modifier.consumeWindowInsets(scaffoldPadding) else Modifier,
+                        onUpdates = if (channel == OrderChannel.FOOD) navController::openConnectedFoodUpdates else null,
                     )
                 }
                 composable(CustomerRoute.PRODUCTS, channelArguments()) { entry ->
@@ -361,6 +366,7 @@ fun CustomerNavHost(
                         reviewsContent = { ReviewsSectionRoute(bazaarilla = channel == OrderChannel.FOOD) },
                         bazaarilla = channel == OrderChannel.FOOD,
                         modifier = if (channel == OrderChannel.FOOD) Modifier.consumeWindowInsets(scaffoldPadding) else Modifier,
+                        onUpdates = if (channel == OrderChannel.FOOD) navController::openConnectedFoodUpdates else null,
                     )
                 }
                 composable(CustomerRoute.WISHLIST, channelArguments()) { entry ->
@@ -764,6 +770,23 @@ private fun refundArguments() = listOf(
     },
     navArgument(CustomerRoute.DIRECT) { type = NavType.BoolType; defaultValue = false },
 )
+
+private fun NavBackStackEntry?.isFoodConnectedDestination(): Boolean =
+    isFoodConnectedDestination(
+        destinationRoute = this?.destination?.route,
+        channel = this?.arguments?.getString(ORDER_CHANNEL_ROUTE_ARGUMENT),
+    )
+
+internal fun isFoodConnectedDestination(destinationRoute: String?, channel: String?): Boolean =
+    channel == OrderChannel.FOOD.name && when (destinationRoute) {
+        CustomerRoute.STORES, CustomerRoute.STORE_CATALOG, CustomerRoute.PRODUCT -> true
+        else -> false
+    }
+
+private fun NavHostController.openConnectedFoodUpdates() {
+    // Keep the source entry and its screen state on the stack for Back.
+    navigateSingleTop(CustomerRoute.NOTIFICATIONS)
+}
 
 private fun NavHostController.navigateBottom(destination: CustomerBottomDestination) {
     navigate(destination.route) {

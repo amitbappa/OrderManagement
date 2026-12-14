@@ -72,8 +72,8 @@ class FoodHomeV11AcceptanceTest {
                     showBottomBar = true,
                     selectedDestination = CustomerBottomDestination.HOME,
                     onDestination = {},
-                    foodHomeCartCount = 1.takeIf { food },
-                    onFoodHomeCart = { actions += "cart:${preview.value.name}" },
+                    foodCartCount = 1.takeIf { food },
+                    onFoodCart = { actions += "cart:${preview.value.name}" },
                 ) { padding ->
                     CustomerHomeRoute(
                         deliveryAddress = "Home · Synthetic Demo Drop-off",

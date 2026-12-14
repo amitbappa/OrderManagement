@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -85,6 +84,7 @@ import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.feature.home.R
 import com.thinking.orderapplication.ui.common.CartTopBarAction
 import com.thinking.orderapplication.ui.common.BazaarillaOutlinedAction
+import com.thinking.orderapplication.ui.common.BazaarillaUpdatesAction
 import com.thinking.orderapplication.ui.common.CustomerChannelIcon
 import com.thinking.orderapplication.ui.theme.BazaarillaDesign
 import com.thinking.orderapplication.ui.theme.BazaarillaTheme
@@ -403,11 +403,7 @@ private fun FoodHomeDeliveryContext(
                     horizontalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingSmall),
                 ) {
                     DeliveryAddress(address, onAddress, Modifier.weight(1f), grouped = true, singleLinePreview = singleLinePreview)
-                    BazaarillaOutlinedAction(onClick = onUpdates, modifier = Modifier.size(BazaarillaDesign.touchTarget)) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Outlined.Notifications, contentDescription = stringResource(R.string.home_updates))
-                        }
-                    }
+                    BazaarillaUpdatesAction(onUpdates)
                 }
             }
         }

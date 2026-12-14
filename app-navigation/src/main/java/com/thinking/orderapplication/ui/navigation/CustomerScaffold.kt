@@ -54,12 +54,11 @@ internal fun CustomerScaffold(
     showBottomBar: Boolean,
     selectedDestination: CustomerBottomDestination,
     onDestination: (CustomerBottomDestination) -> Unit,
-    foodHomeCartCount: Int? = null,
-    onFoodHomeCart: () -> Unit = {},
-    bazaarillaDestination: Boolean = false,
+    foodCartCount: Int? = null,
+    onFoodCart: () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    val bazaarilla = foodHomeCartCount != null || bazaarillaDestination
+    val bazaarilla = foodCartCount != null
     Scaffold(
         containerColor = if (bazaarilla) BazaarillaDesign.background else MaterialTheme.colorScheme.background,
         bottomBar = {
@@ -72,13 +71,13 @@ internal fun CustomerScaffold(
                     val colors = if (bazaarilla) bazaarillaNavigationItemColors() else NavigationBarItemDefaults.colors()
                     val items: @Composable RowScope.() -> Unit = {
                         CustomerBottomDestination.entries.forEach { destination ->
-                            if (foodHomeCartCount != null && destination == CustomerBottomDestination.ORDERS) {
+                            if (foodCartCount != null && destination == CustomerBottomDestination.ORDERS) {
                                 val cartLabel = stringResource(R.string.customer_nav_cart)
-                                val count = foodHomeCartCount.coerceAtLeast(0)
+                                val count = foodCartCount.coerceAtLeast(0)
                                 val cartDescription = pluralStringResource(R.plurals.customer_nav_cart_total, count, count)
                                 NavigationBarItem(
                                     selected = false,
-                                    onClick = onFoodHomeCart,
+                                    onClick = onFoodCart,
                                     modifier = Modifier.semantics { contentDescription = cartDescription },
                                     icon = {
                                         CartBadgeIcon(
@@ -92,7 +91,7 @@ internal fun CustomerScaffold(
                                     colors = colors,
                                 )
                             }
-                            if (foodHomeCartCount == null || destination != CustomerBottomDestination.NOTIFICATIONS) {
+                            if (foodCartCount == null || destination != CustomerBottomDestination.NOTIFICATIONS) {
                                 val label = stringResource(destination.labelRes)
                                 NavigationBarItem(
                                     selected = selectedDestination == destination,

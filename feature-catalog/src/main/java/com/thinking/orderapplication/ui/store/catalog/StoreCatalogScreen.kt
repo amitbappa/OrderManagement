@@ -39,6 +39,7 @@ import com.thinking.orderapplication.ui.common.BazaarillaScreenHeader
 import com.thinking.orderapplication.ui.common.statusLabel
 import com.thinking.orderapplication.ui.common.scheduleLabel
 import com.thinking.orderapplication.ui.common.ErrorContent
+import com.thinking.orderapplication.ui.common.BazaarillaUpdatesAction
 import com.thinking.orderapplication.ui.common.CartTopBarAction
 import com.thinking.orderapplication.ui.common.EmptyContent
 import com.thinking.orderapplication.ui.common.LoadingContent
@@ -57,6 +58,7 @@ fun StoreCatalogRoute(
     backLabel: String = "Stores",
     bazaarilla: Boolean = false,
     modifier: Modifier = Modifier,
+    onUpdates: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     StoreCatalogScreen(
@@ -72,6 +74,7 @@ fun StoreCatalogRoute(
         backLabel = backLabel,
         bazaarilla = bazaarilla,
         modifier = modifier,
+        onUpdates = onUpdates,
     )
 }
 
@@ -90,13 +93,17 @@ fun StoreCatalogScreen(
     backLabel: String = "Stores",
     bazaarilla: Boolean = false,
     modifier: Modifier = Modifier,
+    onUpdates: (() -> Unit)? = null,
 ) = BazaarillaTheme(enabled = bazaarilla) {
     Scaffold(modifier = modifier, topBar = {
         val title = state.store?.name ?: "Store catalog"
         if (bazaarilla) BazaarillaScreenHeader(
             title = title,
             navigation = { BazaarillaBackAction(backLabel, onBack) },
-            actions = { CartTopBarAction(cartItemCount, onCartClick, bazaarilla = true) },
+            actions = {
+                if (onUpdates != null) BazaarillaUpdatesAction(onUpdates)
+                else CartTopBarAction(cartItemCount, onCartClick, bazaarilla = true)
+            },
         ) else TopAppBar(
             title = { Text(title) },
             navigationIcon = { TextButton(onClick = onBack) { Text(backLabel) } },

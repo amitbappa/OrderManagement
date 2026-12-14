@@ -74,8 +74,8 @@ class CustomerChromeTest {
                     showBottomBar = true,
                     selectedDestination = CustomerBottomDestination.HOME,
                     onDestination = { destinations += it },
-                    foodHomeCartCount = 3,
-                    onFoodHomeCart = { cartClicks++ },
+                    foodCartCount = 3,
+                    onFoodCart = { cartClicks++ },
                 ) {}
             }
         }
