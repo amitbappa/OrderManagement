@@ -7,4 +7,6 @@
         <item quantity="one">Cart, %1$d item</item>
         <item quantity="other">Cart, %1$d items</item>
     </plurals>
+    <string name="bazaarilla_decrease_quantity">Decrease quantity</string>
+    <string name="bazaarilla_increase_quantity">Increase quantity</string>
 </resources>

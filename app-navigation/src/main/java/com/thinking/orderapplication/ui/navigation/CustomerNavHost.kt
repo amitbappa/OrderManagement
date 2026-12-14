@@ -167,7 +167,7 @@ fun CustomerNavHost(
         selectedDestination = selectedBottomDestination,
         foodHomeCartCount = cartItemCount.takeIf { foodHome },
         bazaarillaDestination = sessionState == SessionState.SignedIn &&
-            (currentRoute == CustomerRoute.STORES || currentRoute == CustomerRoute.STORE_CATALOG) &&
+            (currentRoute == CustomerRoute.STORES || currentRoute == CustomerRoute.STORE_CATALOG || currentRoute == CustomerRoute.PRODUCT) &&
             backStackEntry?.arguments?.getString(ORDER_CHANNEL_ROUTE_ARGUMENT) == OrderChannel.FOOD.name,
         onFoodHomeCart = {
             val channel = homePreview.value
@@ -348,8 +348,10 @@ fun CustomerNavHost(
                         { navController.navigateSingleTop(CustomerRoute.cart(channel)) },
                         { navController.navigateSingleTop(CustomerRoute.wishlist(channel)) },
                         cartItemCount = cartItemCount,
-                        wishlistContent = { variant, open -> WishlistButtonRoute(variant, open) },
-                        reviewsContent = { ReviewsSectionRoute() },
+                        wishlistContent = { variant, open -> WishlistButtonRoute(variant, open, bazaarilla = channel == OrderChannel.FOOD) },
+                        reviewsContent = { ReviewsSectionRoute(bazaarilla = channel == OrderChannel.FOOD) },
+                        bazaarilla = channel == OrderChannel.FOOD,
+                        modifier = if (channel == OrderChannel.FOOD) Modifier.consumeWindowInsets(scaffoldPadding) else Modifier,
                     )
                 }
                 composable(CustomerRoute.WISHLIST, channelArguments()) { entry ->
