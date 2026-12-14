@@ -166,6 +166,8 @@ fun CustomerNavHost(
         showBottomBar = showBottomBar,
         selectedDestination = selectedBottomDestination,
         foodHomeCartCount = cartItemCount.takeIf { foodHome },
+        bazaarillaDestination = sessionState == SessionState.SignedIn && currentRoute == CustomerRoute.STORES &&
+            backStackEntry?.arguments?.getString(ORDER_CHANNEL_ROUTE_ARGUMENT) == OrderChannel.FOOD.name,
         onFoodHomeCart = {
             val channel = homePreview.value
             customerNavigationViewModel.activateCommerceChannel(channel) {
@@ -293,6 +295,8 @@ fun CustomerNavHost(
                         onLogout = sessionViewModel::logout,
                         cartItemCount = cartItemCount,
                         showLegacyAccountActions = false,
+                        bazaarilla = channel == OrderChannel.FOOD,
+                        modifier = if (channel == OrderChannel.FOOD) Modifier.consumeWindowInsets(scaffoldPadding) else Modifier,
                     )
                 }
                 composable(

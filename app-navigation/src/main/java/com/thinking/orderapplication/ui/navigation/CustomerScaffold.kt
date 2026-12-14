@@ -56,18 +56,20 @@ internal fun CustomerScaffold(
     onDestination: (CustomerBottomDestination) -> Unit,
     foodHomeCartCount: Int? = null,
     onFoodHomeCart: () -> Unit = {},
+    bazaarillaDestination: Boolean = false,
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    val bazaarilla = foodHomeCartCount != null || bazaarillaDestination
     Scaffold(
-        containerColor = if (foodHomeCartCount != null) BazaarillaDesign.background else MaterialTheme.colorScheme.background,
+        containerColor = if (bazaarilla) BazaarillaDesign.background else MaterialTheme.colorScheme.background,
         bottomBar = {
             AnimatedVisibility(
                 visible = showBottomBar,
                 enter = slideInVertically(initialOffsetY = { it }),
                 exit = slideOutVertically(targetOffsetY = { it }),
             ) {
-                BazaarillaTheme(enabled = foodHomeCartCount != null) {
-                    val colors = if (foodHomeCartCount != null) bazaarillaNavigationItemColors() else NavigationBarItemDefaults.colors()
+                BazaarillaTheme(enabled = bazaarilla) {
+                    val colors = if (bazaarilla) bazaarillaNavigationItemColors() else NavigationBarItemDefaults.colors()
                     val items: @Composable RowScope.() -> Unit = {
                         CustomerBottomDestination.entries.forEach { destination ->
                             if (foodHomeCartCount != null && destination == CustomerBottomDestination.ORDERS) {
@@ -96,7 +98,7 @@ internal fun CustomerScaffold(
                                     selected = selectedDestination == destination,
                                     onClick = { onDestination(destination) },
                                     icon = {
-                                        val icon = if (foodHomeCartCount != null && selectedDestination != destination) destination.outline else destination.icon
+                                        val icon = if (bazaarilla && selectedDestination != destination) destination.outline else destination.icon
                                         Icon(icon, contentDescription = null)
                                     },
                                     label = { Text(label) },
@@ -106,7 +108,7 @@ internal fun CustomerScaffold(
                             }
                         }
                     }
-                    if (foodHomeCartCount != null) BazaarillaNavigationBar(items) else NavigationBar(content = items)
+                    if (bazaarilla) BazaarillaNavigationBar(items) else NavigationBar(content = items)
                 }
             }
         },

@@ -2,11 +2,11 @@ package com.thinking.orderapplication.ui.store.list
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -36,6 +35,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,10 +43,14 @@ import com.thinking.orderapplication.domain.model.Store
 import com.thinking.orderapplication.domain.model.displayLabel
 import com.thinking.orderapplication.ui.common.CatalogImage
 import com.thinking.orderapplication.ui.common.BazaarillaOutlinedAction
+import com.thinking.orderapplication.ui.common.BazaarillaPrimaryButton
+import com.thinking.orderapplication.ui.common.BazaarillaScreenHeader
 import com.thinking.orderapplication.ui.common.CartTopBarAction
 import com.thinking.orderapplication.ui.common.statusLabel
 import com.thinking.orderapplication.ui.common.ErrorContent
+import com.thinking.orderapplication.ui.common.LoadingContent
 import com.thinking.orderapplication.ui.theme.BazaarillaDesign
+import com.thinking.orderapplication.ui.theme.BazaarillaTheme
 
 @Composable
 fun StoreListRoute(
@@ -59,6 +63,8 @@ fun StoreListRoute(
     cartItemCount: Int = 0,
     showLegacyAccountActions: Boolean = true,
     viewModel: StoreListViewModel = hiltViewModel(),
+    bazaarilla: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     StoreListScreen(
@@ -72,6 +78,8 @@ fun StoreListRoute(
         onLogout,
         cartItemCount,
         showLegacyAccountActions,
+        bazaarilla,
+        modifier,
     )
 }
 
@@ -88,28 +96,30 @@ fun StoreListScreen(
     onLogout: () -> Unit,
     cartItemCount: Int = 0,
     showLegacyAccountActions: Boolean = true,
-) {
-    Scaffold(topBar = {
-        TopAppBar(
-            title = { Text("Stores") },
-            actions = {
-                CartTopBarAction(cartItemCount, onCartClick)
-                if (showLegacyAccountActions) {
-                    TextButton(onClick = onProfileClick) { Text("Profile") }
-                    TextButton(onClick = onLogout) { Text("Logout") }
-                }
-            },
-        )
+    bazaarilla: Boolean = false,
+    modifier: Modifier = Modifier,
+) = BazaarillaTheme(enabled = bazaarilla) {
+    Scaffold(modifier = modifier, topBar = {
+        val actions: @Composable RowScope.() -> Unit = {
+            CartTopBarAction(cartItemCount, onCartClick, bazaarilla = bazaarilla)
+            if (showLegacyAccountActions) {
+                TextButton(onClick = onProfileClick) { Text("Profile") }
+                TextButton(onClick = onLogout) { Text("Logout") }
+            }
+        }
+        if (bazaarilla) BazaarillaScreenHeader("Stores", actions = actions)
+        else TopAppBar(title = { Text("Stores") }, actions = actions)
     }) { padding ->
         when {
-            state.isLoading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            state.isLoading -> LoadingContent(Modifier.padding(padding))
             state.errorMessage != null -> Column(
                 Modifier.fillMaxSize().padding(padding).padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
                 ErrorContent(state.errorMessage)
-                Button(onClick = onRetry, Modifier.padding(top = 12.dp)) { Text("Retry") }
+                if (bazaarilla) BazaarillaPrimaryButton(onRetry, Modifier.padding(top = BazaarillaDesign.spacingMedium)) { Text("Retry") }
+                else Button(onClick = onRetry, Modifier.padding(top = 12.dp)) { Text("Retry") }
                 TextButton(onClick = onLegacyProducts) { Text("Browse all products") }
             }
             state.stores.isEmpty() -> Column(
@@ -125,7 +135,9 @@ fun StoreListScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(state.stores, key = Store::id) { store -> StoreCard(store, imageBaseUrl) { onStoreClick(store.id) } }
+                items(state.stores, key = Store::id) { store ->
+                    StoreCard(store, imageBaseUrl, photoLed = bazaarilla, photoHeight = 144.dp) { onStoreClick(store.id) }
+                }
             }
         }
     }
@@ -137,6 +149,7 @@ fun StoreCard(
     imageBaseUrl: String,
     availabilityLabel: String? = null,
     photoLed: Boolean = false,
+    photoHeight: Dp = 94.dp,
     onClick: () -> Unit,
 ) {
     val status = availabilityLabel ?: store.availability.statusLabel()
@@ -157,7 +170,7 @@ fun StoreCard(
             ) {
                 CatalogImage(
                     store.imageUrl, imageBaseUrl, store.name,
-                    Modifier.fillMaxWidth().height(94.dp).clip(BazaarillaDesign.controlShape),
+                    Modifier.fillMaxWidth().height(photoHeight).clip(BazaarillaDesign.controlShape),
                 )
                 Column(
                     Modifier.padding(horizontal = BazaarillaDesign.spacingExtraSmall, vertical = 2.dp),
