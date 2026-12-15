@@ -22,7 +22,10 @@ class AddressViewModelTest {
     @Before fun setup() { every { repository.addresses } returns flow }
 
     @Test fun `list loads empty success error and retry`() = runTest {
-        coEvery { repository.getAddresses() } returnsMany listOf(ApiResult.Error("Network"), ApiResult.Success(listOf(address())))
+        coEvery { repository.getAddresses() } returns ApiResult.Error("Network") andThenAnswer {
+            flow.value = listOf(address())
+            ApiResult.Success(flow.value)
+        }
         val vm = AddressListViewModel(repository); rule.testDispatcher.scheduler.advanceUntilIdle(); assertEquals("Network", vm.uiState.value.errorMessage)
         vm.loadAddresses(); rule.testDispatcher.scheduler.advanceUntilIdle(); assertEquals(listOf(address()), vm.uiState.value.addresses)
     }

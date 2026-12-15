@@ -537,6 +537,38 @@ class CheckoutViewModelTest {
         assertNull(viewModel.uiState.value.createdOrder)
     }
 
+    @Test
+    fun `checkout cannot use a cleared address or a delayed address success`() = runTest {
+        val channel = com.thinking.orderapplication.config.OrderChannel.MARKET
+        coEvery { cartRepository.getCart(channel) } returns ApiResult.Success(cart())
+        val viewModel = createViewModel()
+        runCurrent()
+        assertEquals(3L, viewModel.uiState.value.selectedAddressId)
+        assertEquals(preview(), viewModel.uiState.value.preview)
+
+        val delayed = CompletableDeferred<ApiResult<List<Address>>>()
+        coEvery { addressRepository.getAddresses() } coAnswers { delayed.await() }
+        viewModel.loadAddresses()
+        runCurrent()
+
+        addressFlow.value = emptyList()
+        viewModel.placeOrder()
+        delayed.complete(ApiResult.Success(listOf(address())))
+        runCurrent()
+
+        assertNull(viewModel.uiState.value.selectedAddressId)
+        assertNull(viewModel.uiState.value.preview)
+        assertTrue(viewModel.uiState.value.addresses.isEmpty())
+        coVerify(exactly = 0) {
+            orderRepository.checkout(channel, any(), any(), any(), any(), any(), any())
+        }
+
+        addressFlow.value = listOf(address(id = 7))
+        runCurrent()
+        assertEquals(7L, viewModel.uiState.value.selectedAddressId)
+        assertEquals(preview(), viewModel.uiState.value.preview)
+    }
+
     private fun createViewModel(savedStateHandle: SavedStateHandle = SavedStateHandle()): CheckoutViewModel {
         every { addressRepository.addresses } returns addressFlow
         coEvery { addressRepository.getAddresses() } answers { ApiResult.Success(addressFlow.value) }
