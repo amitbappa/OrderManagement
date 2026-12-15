@@ -7,6 +7,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.thinking.orderapplication.config.OrderChannel
+import com.thinking.orderapplication.domain.auth.AccountSession
+import com.thinking.orderapplication.domain.auth.SessionGeneration
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID
 import javax.inject.Inject
@@ -34,7 +36,7 @@ internal class AuthenticatedSession(val id: String, val token: String)
 @Singleton
 class TokenManager internal constructor(
     private val dataStore: DataStore<Preferences>,
-) : TokenStorage {
+) : TokenStorage, AccountSession {
     @Inject
     constructor(@ApplicationContext context: Context) : this(context.authDataStore)
 
@@ -51,6 +53,16 @@ class TokenManager internal constructor(
     internal suspend fun currentSession(): AuthenticatedSession? = dataStore.data.first().let { preferences ->
         preferences.sessionId()?.let { id -> AuthenticatedSession(id, checkNotNull(preferences[TOKEN_KEY])) }
     }
+
+    override suspend fun currentGeneration(): SessionGeneration? =
+        withSignedInSession { SessionGeneration(it) }
+
+    override suspend fun publishIfCurrent(generation: SessionGeneration, update: () -> Unit): Boolean =
+        sessionMutex.withLock {
+            if (dataStore.data.first().sessionId() != generation.id) return@withLock false
+            update()
+            true
+        }
 
     suspend fun saveHomePreview(sessionId: String, channel: OrderChannel, onlyIfMissing: Boolean = false) {
         require(channel == OrderChannel.FOOD || channel == OrderChannel.MARKET)

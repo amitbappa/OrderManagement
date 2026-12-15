@@ -6,9 +6,13 @@ import com.thinking.orderapplication.domain.auth.AccountScopedStateCleaner
 import com.thinking.orderapplication.domain.auth.AccountScopedStateRegistry
 import com.thinking.orderapplication.domain.auth.clearAccountState
 import com.thinking.orderapplication.domain.channel.ActiveOrderChannel
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,6 +21,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
@@ -73,6 +79,35 @@ class AccountLocalStateResetImplTest {
         coVerify(exactly = 1) { notifications.allowReassignment() }
         coVerify(exactly = 0) { notifications.clearDeviceId() }
         coVerify(exactly = 0) { notifications.clearReassignmentPermission() }
+    }
+
+    @Test fun `publishing a Cart response waits for explicit logout teardown and rejects its old generation`() = runBlocking {
+        val generation = checkNotNull(tokens.currentGeneration())
+        val resetStarted = CompletableDeferred<Unit>()
+        val completeReset = CompletableDeferred<Unit>()
+        coEvery { payment.clear() } coAnswers {
+            resetStarted.complete(Unit)
+            completeReset.await()
+        }
+        val logout = async { account.finishLogout(checkNotNull(account.beginLogout())) }
+        resetStarted.await()
+        var published = false
+        val pending = async(start = CoroutineStart.UNDISPATCHED) {
+            tokens.publishIfCurrent(generation) { published = true }
+        }
+        try {
+            assertFalse(pending.isCompleted)
+        } finally {
+            completeReset.complete(Unit)
+        }
+        logout.await()
+        assertFalse(pending.await())
+        assertFalse(published)
+        assertNull(tokens.currentGeneration())
+
+        account.signIn("second")
+        assertTrue(tokens.publishIfCurrent(checkNotNull(tokens.currentGeneration())) { published = true })
+        assertTrue(published)
     }
 
     @Test fun `account replacement clears old scoped state and late logout cannot clear the new session`() = runBlocking {

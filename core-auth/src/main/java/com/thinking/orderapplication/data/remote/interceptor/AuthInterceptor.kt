@@ -2,6 +2,8 @@ package com.thinking.orderapplication.data.remote.interceptor
 
 import com.thinking.orderapplication.data.local.AccountLocalStateResetImpl
 import com.thinking.orderapplication.data.local.TokenManager
+import com.thinking.orderapplication.domain.auth.SessionGeneration
+import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
 import okhttp3.Response
@@ -20,6 +22,10 @@ class AuthInterceptor @Inject constructor(
                     request.url.encodedPath.startsWith("$PRODUCTS_PATH/"))
         val session = if (isPublicAuthRequest || isPublicProductRequest) null else runBlocking {
             tokenManager.currentSession()
+        }
+        val expectedGeneration = request.tag(SessionGeneration::class.java)
+        if (expectedGeneration != null && expectedGeneration.id != session?.id) {
+            throw IOException("The account session changed before the request was sent.")
         }
         val authenticatedRequest = if (session == null) {
             request

@@ -5,6 +5,7 @@ import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.data.local.AccountLocalStateResetImpl
 import com.thinking.orderapplication.data.local.TokenManager
 import com.thinking.orderapplication.domain.auth.AccountScopedStateRegistry
+import com.thinking.orderapplication.domain.auth.SessionGeneration
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -68,6 +69,27 @@ class AuthInterceptorTest {
         assertEquals("Bearer abc123", server.takeRequest().getHeader("Authorization"))
         assertEquals("abc123", currentToken())
         assertEquals(0, clearCount.get())
+    }
+
+    @Test fun `stale Cart tag cannot send a request with replacement credentials`() = runBlocking {
+        account.signIn("first")
+        val oldGeneration = checkNotNull(storage.currentGeneration())
+        account.signIn("replacement")
+        val oldRequest = protectedRequest().newBuilder()
+            .tag(SessionGeneration::class.java, oldGeneration)
+            .build()
+        val httpClient = client()
+
+        val failure = runCatching { httpClient.newCall(oldRequest).execute().close() }.exceptionOrNull()
+        assertTrue(failure is IOException)
+        assertEquals(0, server.requestCount)
+
+        server.enqueue(MockResponse().setResponseCode(200))
+        val currentRequest = oldRequest.newBuilder()
+            .tag(SessionGeneration::class.java, storage.currentGeneration())
+            .build()
+        httpClient.newCall(currentRequest).execute().use { assertEquals(200, it.code) }
+        assertEquals("Bearer replacement", server.takeRequest().getHeader("Authorization"))
     }
 
     @Test fun `missing token sends no authorization header`() {
