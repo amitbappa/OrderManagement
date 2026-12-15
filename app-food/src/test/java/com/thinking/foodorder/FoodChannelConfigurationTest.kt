@@ -14,6 +14,9 @@ import com.thinking.orderapplication.data.repository.ProductRepositoryImpl
 import com.thinking.orderapplication.data.repository.CartRepositoryImpl
 import com.thinking.orderapplication.di.AppConfigurationModule
 import com.thinking.orderapplication.domain.common.ApiResult
+import com.thinking.orderapplication.domain.auth.AccountScopedStateRegistry
+import com.thinking.orderapplication.domain.auth.AccountSession
+import com.thinking.orderapplication.domain.auth.SessionGeneration
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -57,7 +60,7 @@ class FoodChannelConfigurationTest {
     @Test fun `food Cart mutations and failed checkout keep fixed FOOD channel`() = kotlinx.coroutines.test.runTest {
         val configuration = AppConfigurationModule.provideAppConfiguration()
         val gson = Gson()
-        val cart = CartRepositoryImpl(service(CartApi::class.java), gson)
+        val cart = cartRepository(gson)
         repeat(3) { server.enqueue(json("""{"cartId":1,"items":[],"totalAmount":0}""")) }
 
         cart.addToCart(OrderChannel.FOOD, 5, 1, 9)
@@ -75,10 +78,7 @@ class FoodChannelConfigurationTest {
     }
 
     @Test fun `food Clear Cart sends only FOOD and returns authoritative empty Cart`() = kotlinx.coroutines.test.runTest {
-        val repository = CartRepositoryImpl(
-            service(CartApi::class.java),
-            Gson(),
-        )
+        val repository = cartRepository(Gson())
         server.enqueue(MockResponse().setResponseCode(204))
         server.enqueue(json("""{"cartId":1,"items":[],"totalAmount":0,"orderChannel":"FOOD"}"""))
 
@@ -105,7 +105,7 @@ class FoodChannelConfigurationTest {
         assertEquals(emptyList<Any>(), (wishlist.getWishlist(OrderChannel.FOOD) as ApiResult.Success).data.items)
         assertEquals("/api/wishlist?channel=FOOD", server.takeRequest().path)
 
-        val cart = CartRepositoryImpl(service(CartApi::class.java), gson)
+        val cart = cartRepository(gson)
         server.enqueue(json("""{"cartId":null,"items":[],"totalAmount":0}"""))
         cart.getCart(OrderChannel.FOOD)
         assertEquals("/api/cart?channel=FOOD", server.takeRequest().path)
@@ -134,6 +134,19 @@ class FoodChannelConfigurationTest {
         assertEquals(listOf(3L), product.selectableVariants.map { it.id })
         assertEquals(emptyList<Long>(), product.orderableVariants.map { it.id })
     }
+
+    private fun cartRepository(gson: Gson) = CartRepositoryImpl(
+        service(CartApi::class.java),
+        gson,
+        AccountScopedStateRegistry(),
+        object : AccountSession {
+            override suspend fun currentGeneration() = SessionGeneration("test")
+            override suspend fun publishIfCurrent(generation: SessionGeneration, update: () -> Unit): Boolean {
+                update()
+                return true
+            }
+        },
+    )
 
     private fun api() = Retrofit.Builder().baseUrl(server.url("/"))
         .addConverterFactory(GsonConverterFactory.create()).build().create(StoreApi::class.java)

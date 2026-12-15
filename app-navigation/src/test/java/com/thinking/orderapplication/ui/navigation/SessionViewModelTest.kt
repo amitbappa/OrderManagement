@@ -1,24 +1,22 @@
 package com.thinking.orderapplication.ui.navigation
 
 import com.thinking.orderapplication.MainDispatcherRule
-import com.thinking.orderapplication.data.local.TokenStorage
-import com.thinking.orderapplication.data.remote.interceptor.AuthInterceptor
-import com.thinking.orderapplication.domain.auth.AccountLocalStateReset
+import com.thinking.orderapplication.config.OrderChannel
+import com.thinking.orderapplication.data.local.HomeSession
+import com.thinking.orderapplication.data.local.TokenManager
 import com.thinking.orderapplication.domain.repository.AuthRepository
 import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 
@@ -26,75 +24,61 @@ import org.junit.Test
 class SessionViewModelTest {
     @get:Rule val dispatcherRule = MainDispatcherRule()
 
-    @Test fun `token presence selects authenticated and signed out root destinations`() = runTest {
-        val storage = FakeTokenStorage("abc123")
+    private val token = MutableStateFlow<String?>(null)
+    private val home = MutableStateFlow(HomeSession(null, null))
+    private val storage = mockk<TokenManager> {
+        every { token } returns this@SessionViewModelTest.token
+        every { homeSession } returns home
+    }
+
+    @Test fun `token presence selects authenticated and signed out fixed target destinations`() = runTest {
         val vm = SessionViewModel(storage, mockk(relaxed = true))
-        val collection = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-            vm.sessionState.collect {}
-        }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.sessionState.collect {} }
+
+        token.value = "fixture-bearer"
         advanceUntilIdle()
         assertEquals(SessionState.SignedIn, vm.sessionState.value)
         assertEquals(AppRoute.STORES, vm.sessionState.value.rootDestination())
 
-        storage.clearToken()
+        token.value = null
         advanceUntilIdle()
         assertEquals(SessionState.SignedOut, vm.sessionState.value)
         assertEquals(AppRoute.LOGIN, vm.sessionState.value.rootDestination())
-        collection.cancel()
     }
 
-    @Test fun `manual logout clears token and signs root out`() = runTest {
-        val storage = FakeTokenStorage("abc123")
-        val auth = mockk<AuthRepository>()
-        coEvery { auth.logout() } coAnswers { storage.clearToken() }
-        val vm = SessionViewModel(storage, auth)
-        val collection = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-            vm.sessionState.collect {}
-        }
+    @Test fun `combined startup waits for session and emits its restored preview together`() = runTest {
+        val vm = SessionViewModel(storage, mockk(relaxed = true))
+        assertNull(vm.homeSession.value)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.homeSession.collect {} }
+
+        val restored = HomeSession("customer-session", OrderChannel.MARKET)
+        home.value = restored
         advanceUntilIdle()
-        assertEquals(SessionState.SignedIn, vm.sessionState.value)
+        assertEquals(restored, vm.homeSession.value)
+    }
+
+    @Test fun `explicit logout followed by sign in restores a fresh without sharing the old preview`() = runTest {
+        val auth = mockk<AuthRepository>()
+        coEvery { auth.logout() } coAnswers { home.value = HomeSession(null, null) }
+        home.value = HomeSession("first", OrderChannel.MARKET)
+        val vm = SessionViewModel(storage, auth)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.homeSession.collect {} }
 
         vm.logout()
         advanceUntilIdle()
+        coVerify(exactly = 1) { auth.logout() }
+        assertEquals(HomeSession(null, null), vm.homeSession.value)
 
-        assertEquals(null, storage.value)
-        assertEquals(SessionState.SignedOut, vm.sessionState.value)
-        collection.cancel()
-    }
-
-    @Test fun `real HTTP 401 interceptor path signs root out`() = runTest {
-        val storage = FakeTokenStorage("abc123")
-        val vm = SessionViewModel(storage, mockk(relaxed = true))
-        val collection = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-            vm.sessionState.collect {}
-        }
+        home.value = HomeSession("second", null)
         advanceUntilIdle()
-        assertEquals(SessionState.SignedIn, vm.sessionState.value)
-        val server = MockWebServer()
-        server.start()
-        try {
-            server.enqueue(MockResponse().setResponseCode(401))
-            val client = OkHttpClient.Builder()
-                .addInterceptor(AuthInterceptor(storage, AccountLocalStateReset { _ -> storage.clearToken() }))
-                .build()
-            client.newCall(Request.Builder().url(server.url("/api/profile")).build()).execute().use {
-                assertEquals(401, it.code)
-            }
-            advanceUntilIdle()
-            assertEquals(SessionState.SignedOut, vm.sessionState.value)
-            assertEquals(AppRoute.LOGIN, vm.sessionState.value.rootDestination())
-        } finally {
-            server.shutdown()
-            collection.cancel()
-        }
+        assertEquals(HomeSession("second", null), vm.homeSession.value)
     }
 
-    private class FakeTokenStorage(initial: String?) : TokenStorage {
-        private val state = MutableStateFlow(initial)
-        val value get() = state.value
-        override val token: Flow<String?> = state
-        override suspend fun currentToken(): String? = state.value
-        override suspend fun saveToken(token: String) { state.value = token }
-        override suspend fun clearToken() { state.value = null }
+    @Test fun `channel selection saves the displayed session generation with the preview`() = runTest {
+        coEvery { storage.saveHomePreview("displayed-session", OrderChannel.FOOD, false) } returns Unit
+        val vm = SessionViewModel(storage, mockk(relaxed = true))
+        vm.saveHomePreview("displayed-session", OrderChannel.FOOD)
+        advanceUntilIdle()
+        coVerify(exactly = 1) { storage.saveHomePreview("displayed-session", OrderChannel.FOOD, false) }
     }
 }

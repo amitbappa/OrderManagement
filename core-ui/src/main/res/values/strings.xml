@@ -3,8 +3,11 @@
     <string name="catalog_currency_unknown">Currency unavailable</string>
     <string name="back">Back</string>
     <string name="cart">Cart</string>
+    <string name="bazaarilla_updates">Updates</string>
     <plurals name="cart_item_count">
         <item quantity="one">Cart, %1$d item</item>
         <item quantity="other">Cart, %1$d items</item>
     </plurals>
+    <string name="bazaarilla_decrease_quantity">Decrease quantity</string>
+    <string name="bazaarilla_increase_quantity">Increase quantity</string>
 </resources>

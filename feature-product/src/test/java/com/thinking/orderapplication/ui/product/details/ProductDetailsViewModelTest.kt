@@ -11,7 +11,9 @@ import com.thinking.orderapplication.domain.common.ApiResult
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import org.junit.Before
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,6 +30,11 @@ class ProductDetailsViewModelTest {
 
     private val repository: ProductRepository = mockk()
     private val cartRepository: CartRepository = mockk()
+
+    @Before fun stubDisclosures() {
+        coEvery { repository.verifiedDisclosures(10, any()) } returns ApiResult.Success(mapOf("kind" to "fixture"))
+        coEvery { repository.verifiedDisclosures(10, null) } returns ApiResult.Success(emptyMap())
+    }
 
     @Test
     fun `initial state is loading and product ID comes from saved state`() = runTest {
@@ -137,6 +144,7 @@ class ProductDetailsViewModelTest {
         assertEquals(20L, viewModel.uiState.value.selectedVariantId)
 
         viewModel.selectVariant(21)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         viewModel.addToCart()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
@@ -216,6 +224,7 @@ class ProductDetailsViewModelTest {
         assertEquals(BigDecimal("449.00"), presentation.price)
         assertEquals(0, presentation.stock)
         assertFalse(presentation.canOrder)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
         viewModel.addToCart()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
@@ -244,6 +253,75 @@ class ProductDetailsViewModelTest {
         assertNull(viewModel.uiState.value.selectedVariantId)
         viewModel.addToCart()
         coVerify(exactly = 0) { cartRepository.addToCart(com.thinking.orderapplication.config.OrderChannel.MARKET, any(), any(), any()) }
+    }
+
+    @Test fun `required disclosures block during loading and after failure until successful retry`() = runTest {
+        val response = CompletableDeferred<ApiResult<Map<String, String>>>()
+        val fields = mapOf("ingredients" to "Rice")
+        coEvery { repository.getProduct(10, any()) } returns ApiResult.Success(
+            product().copy(defaultVariantId = 20, variants = listOf(variant(20, "Pack", "5.00", 4, true))),
+        )
+        coEvery { repository.verifiedDisclosures(10, 20) } coAnswers { response.await() }
+        val viewModel = createViewModel()
+        val scheduler = mainDispatcherRule.testDispatcher.scheduler
+        scheduler.runCurrent()
+        assertEquals(ProductDisclosureState.Loading, viewModel.uiState.value.disclosures)
+        viewModel.addToCart()
+
+        response.complete(ApiResult.Error("Unavailable", 503))
+        scheduler.runCurrent()
+        assertEquals(ProductDisclosureState.Failed, viewModel.uiState.value.disclosures)
+        viewModel.addToCart()
+        coVerify(exactly = 0) { cartRepository.addToCart(any(), any(), any(), any()) }
+
+        coEvery { repository.verifiedDisclosures(10, 20) } returns ApiResult.Success(fields)
+        coEvery { cartRepository.addToCart(any(), 10, 1, 20) } returns
+            ApiResult.Success(com.thinking.orderapplication.domain.model.Cart(1, emptyList(), BigDecimal.ZERO))
+        viewModel.retryDisclosures()
+        assertEquals(ProductDisclosureState.Loading, viewModel.uiState.value.disclosures)
+        scheduler.advanceUntilIdle()
+        assertEquals(ProductDisclosureState.Verified(fields), viewModel.uiState.value.disclosures)
+        viewModel.addToCart()
+        scheduler.advanceUntilIdle()
+        coVerify(exactly = 1) { cartRepository.addToCart(any(), 10, 1, 20) }
+    }
+
+    @Test fun `empty variant result is missing and legacy no variant response is non applicable`() = runTest {
+        coEvery { repository.getProduct(10, any()) } returnsMany listOf(
+            ApiResult.Success(product().copy(defaultVariantId = 20, variants = listOf(variant(20, "Pack", "5.00", 4, true)))),
+            ApiResult.Success(product()),
+        )
+        coEvery { repository.verifiedDisclosures(10, 20) } returns ApiResult.Success(emptyMap())
+        val viewModel = createViewModel()
+        val scheduler = mainDispatcherRule.testDispatcher.scheduler
+        scheduler.advanceUntilIdle()
+        assertEquals(ProductDisclosureState.Missing, viewModel.uiState.value.disclosures)
+        viewModel.addToCart()
+        coVerify(exactly = 0) { cartRepository.addToCart(any(), any(), any(), any()) }
+
+        viewModel.loadProduct()
+        scheduler.advanceUntilIdle()
+        assertEquals(ProductDisclosureState.NotApplicable, viewModel.uiState.value.disclosures)
+        assertTrue(viewModel.uiState.value.disclosures.permitsPurchase)
+    }
+
+    @Test fun `failed lookup after changing variant cannot inherit a previous verification`() = runTest {
+        coEvery { repository.getProduct(10, any()) } returns ApiResult.Success(
+            product().copy(defaultVariantId = 20, variants = listOf(
+                variant(20, "Small", "5.00", 4, true), variant(21, "Large", "8.00", 2, false),
+            )),
+        )
+        coEvery { repository.verifiedDisclosures(10, 21) } returns ApiResult.Error("Unable to reach the server.")
+        val viewModel = createViewModel()
+        val scheduler = mainDispatcherRule.testDispatcher.scheduler
+        scheduler.advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.disclosures.permitsPurchase)
+        viewModel.selectVariant(21)
+        assertEquals(ProductDisclosureState.Loading, viewModel.uiState.value.disclosures)
+        scheduler.advanceUntilIdle()
+        assertEquals(ProductDisclosureState.Failed, viewModel.uiState.value.disclosures)
+        viewModel.addToCart()
+        coVerify(exactly = 0) { cartRepository.addToCart(any(), any(), any(), any()) }
     }
 
     private fun createViewModel(initialVariantId: Long? = null) = ProductDetailsViewModel(

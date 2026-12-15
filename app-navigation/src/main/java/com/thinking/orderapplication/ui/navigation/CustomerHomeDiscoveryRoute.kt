@@ -9,6 +9,7 @@ import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.model.Store
 import com.thinking.orderapplication.domain.model.Product
 import com.thinking.orderapplication.ui.home.CustomerHomeRoute
+import com.thinking.orderapplication.ui.home.FoodHomeMenuActions
 
 /** Root composes Home and catalog without a feature-to-feature dependency. */
 @Composable
@@ -27,12 +28,18 @@ internal fun CustomerHomeDiscoveryRoute(
     onBottomBarVisibilityChange: (Boolean) -> Unit = {},
     viewModel: HomeDiscoveryViewModel = hiltViewModel(),
     onRetryAddress: () -> Unit = {},
+    onFoodOrderHistory: (() -> Unit)? = null,
+    previewChannel: OrderChannel? = null,
+    onPreviewChannelChange: ((OrderChannel) -> Unit)? = null,
+    onFoodUpdates: (() -> Unit)? = null,
+    foodHomeMenu: FoodHomeMenuActions? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val onRetry = {
         viewModel.retry()
         onRetryAddress()
     }
+    val browseRestaurants = onFoodOrderHistory?.let { { onBrowse(OrderChannel.FOOD) } }
     CustomerHomeRoute(
         deliveryAddress = deliveryAddress,
         onDeliveryAddress = onDeliveryAddress,
@@ -49,18 +56,29 @@ internal fun CustomerHomeDiscoveryRoute(
         onChannelVisible = viewModel::ensureLoaded,
         foodResultsReady = state.global?.ready ?: state.resultsReady,
         foodCategoryContent = state.global?.let { global ->
-            { GlobalDiscoveryControls(global, viewModel::selectGlobalCategory, viewModel::selectResultKind) }
+            { onCategorySelected ->
+                GlobalDiscoveryControls(global, viewModel::selectGlobalCategory, viewModel::selectResultKind,
+                    illustrated = browseRestaurants != null, onCategorySelected = onCategorySelected)
+            }
         },
         foodScrollKey = state.global?.queryKey,
+        onFoodOrderHistory = onFoodOrderHistory,
+        previewChannel = previewChannel,
+        onPreviewChannelChange = onPreviewChannelChange,
+        onFoodUpdates = onFoodUpdates,
+        foodHomeMenu = foodHomeMenu,
         foodResults = {
             val global = state.global
-            if (global == null) homeDiscoveryResults(state, imageBaseUrl, onRetry, onStore)
-            else globalDiscoveryResults(global, imageBaseUrl, onRetry, viewModel::loadMore, onProduct, onStore)
+            if (global == null) homeDiscoveryResults(state, imageBaseUrl, onRetry, onStore, onBrowse = browseRestaurants)
+            else globalDiscoveryResults(global, imageBaseUrl, onRetry, viewModel::loadMore, onProduct, onStore, onBrowse = browseRestaurants)
         },
         remainingFoodResults = {
             val global = state.global
-            if (global == null) homeDiscoveryResults(state, imageBaseUrl, onRetry, onStore, remaining = true)
-            else globalDiscoveryResults(global, imageBaseUrl, onRetry, viewModel::loadMore, onProduct, onStore, remaining = true)
+            if (global == null) homeDiscoveryResults(state, imageBaseUrl, onRetry, onStore, remaining = true, onBrowse = browseRestaurants)
+            else globalDiscoveryResults(
+                global, imageBaseUrl, onRetry, viewModel::loadMore, onProduct, onStore,
+                remaining = true, onBrowse = browseRestaurants,
+            )
         },
     )
 }

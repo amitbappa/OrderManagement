@@ -30,7 +30,7 @@ class AddressRetryTest {
 
     @Test fun `initial success retains server default and does not refetch on Home Retry`() = runTest {
         val serverAddresses = listOf(address(1, false), address(2, true))
-        coEvery { repository.getAddresses() } returns ApiResult.Success(serverAddresses)
+        coEvery { repository.getAddresses() } coAnswers { publish(serverAddresses) }
         val vm = AddressListViewModel(repository)
         runCurrent()
 
@@ -47,9 +47,7 @@ class AddressRetryTest {
 
     @Test fun `failed first load retries and publishes recovered addresses`() = runTest {
         val recovered = listOf(address(2, true))
-        coEvery { repository.getAddresses() } returnsMany listOf(
-            ApiResult.Error("Offline"), ApiResult.Success(recovered),
-        )
+        coEvery { repository.getAddresses() } returns ApiResult.Error("Offline") andThenAnswer { publish(recovered) }
         val vm = AddressListViewModel(repository)
         runCurrent()
         assertEquals("Offline", vm.uiState.value.errorMessage)
@@ -83,7 +81,7 @@ class AddressRetryTest {
         assertTrue(vm.uiState.value.isLoading)
         coVerify(exactly = 2) { repository.getAddresses() }
 
-        pending.complete(ApiResult.Success(listOf(address(2, true))))
+        pending.complete(publish(listOf(address(2, true))))
         runCurrent()
         vm.retryFailedLoad()
         runCurrent()
@@ -108,10 +106,9 @@ class AddressRetryTest {
         val previous = address(2, true)
         val refreshed = previous.copy(addressLine1 = "Updated delivery street")
         addresses.value = listOf(previous)
-        coEvery { repository.getAddresses() } returnsMany listOf(
-            ApiResult.Success(listOf(previous)), ApiResult.Error("Offline"),
-            ApiResult.Success(listOf(refreshed)),
-        )
+        coEvery { repository.getAddresses() } returns ApiResult.Success(listOf(previous)) andThen ApiResult.Error("Offline") andThenAnswer {
+            publish(listOf(refreshed))
+        }
         val vm = AddressListViewModel(repository)
         runCurrent()
         vm.loadAddresses(refresh = true)
@@ -130,10 +127,9 @@ class AddressRetryTest {
     }
 
     @Test fun `failed Retry remains retryable until a later successful response`() = runTest {
-        coEvery { repository.getAddresses() } returnsMany listOf(
-            ApiResult.Error("Offline"), ApiResult.Error("Still offline"),
-            ApiResult.Success(listOf(address(2, true))),
-        )
+        coEvery { repository.getAddresses() } returns ApiResult.Error("Offline") andThen ApiResult.Error("Still offline") andThenAnswer {
+            publish(listOf(address(2, true)))
+        }
         val vm = AddressListViewModel(repository)
         runCurrent()
         vm.retryFailedLoad()
@@ -158,7 +154,7 @@ class AddressRetryTest {
     }
 
     @Test fun `address mutation error is not treated as a failed address read`() = runTest {
-        coEvery { repository.getAddresses() } returns ApiResult.Success(listOf(address(2, true)))
+        coEvery { repository.getAddresses() } coAnswers { publish(listOf(address(2, true))) }
         coEvery { repository.setDefault(2) } returns ApiResult.Error("Default update failed")
         val vm = AddressListViewModel(repository)
         runCurrent()
@@ -168,6 +164,32 @@ class AddressRetryTest {
         runCurrent()
         assertEquals("Default update failed", vm.uiState.value.errorMessage)
         coVerify(exactly = 1) { repository.getAddresses() }
+    }
+
+    @Test fun `a delayed result cannot restore Home delivery context after cache teardown`() = runTest {
+        val oldAddress = address(2, true)
+        val pending = CompletableDeferred<ApiResult<List<Address>>>()
+        coEvery { repository.getAddresses() } coAnswers { publish(listOf(oldAddress)) }
+        val vm = AddressListViewModel(repository)
+        runCurrent()
+        assertEquals(oldAddress, vm.uiState.value.addresses.single())
+        vm.requestDelete(oldAddress)
+
+        coEvery { repository.getAddresses() } coAnswers { pending.await() }
+        vm.loadAddresses(refresh = true)
+        runCurrent()
+        addresses.value = emptyList()
+        pending.complete(ApiResult.Success(listOf(oldAddress)))
+        runCurrent()
+
+        assertTrue(vm.uiState.value.addresses.isEmpty())
+        assertFalse(vm.uiState.value.isRefreshing)
+        assertNull(vm.uiState.value.pendingDelete)
+    }
+
+    private fun publish(list: List<Address>): ApiResult<List<Address>> {
+        addresses.value = list
+        return ApiResult.Success(list)
     }
 
     private fun address(id: Long, default: Boolean) = Address(

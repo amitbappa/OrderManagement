@@ -27,6 +27,7 @@ import com.thinking.orderapplication.ui.product.details.ProductDetailsUiState
 import com.thinking.orderapplication.ui.store.catalog.StoreCatalogScreen
 import com.thinking.orderapplication.ui.store.catalog.StoreCatalogUiState
 import java.math.BigDecimal
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -83,6 +84,78 @@ class GlobalHomeDiscoveryTest {
         rule.onAllNodesWithText("Restaurant availability unknown").onFirst().assertExists()
         rule.onAllNodesWithText("Regular · Stock: 7 · Active options: 3").onFirst().assertExists()
         rule.onAllNodesWithText("Add to cart", ignoreCase = true).assertCountEquals(0)
+    }
+
+    @Test fun modernFoodKeepsTheCategoryAndFeedPositionAcrossResultStates() {
+        val repo = Catalog()
+        val pending = CompletableDeferred<ApiResult<DiscoveryPage>>()
+        repo.pizzaResult = pending
+        val vm = vm(repo)
+        rule.setContent {
+            MaterialTheme {
+                CustomerHomeDiscoveryRoute(
+                    deliveryAddress = "Home · Synthetic Demo Drop-off",
+                    onDeliveryAddress = {}, onBrowse = {}, onSearch = {}, cartItemCount = 0, onCart = {},
+                    imageBaseUrl = "", onStore = {}, viewModel = vm, onFoodOrderHistory = {}, onFoodUpdates = {},
+                )
+            }
+        }
+        val feed = rule.onNodeWithTag("home-content")
+        val row = rule.onNodeWithTag("home-global-categories")
+        feed.performScrollToNode(hasTestTag("global-store-12"))
+        rule.onNodeWithTag("global-store-12").assertExists()
+        val horizontal = row.fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange].value()
+        val vertical = position()
+        rule.onNodeWithTag("global-category-pizza").performClick().assertIsSelected()
+        rule.onNodeWithTag("global-loading").assertIsDisplayed()
+        assertEquals(vertical, position(), 0.01f)
+        pending.complete(ApiResult.Error("Fixture catalog is offline"))
+        rule.onNodeWithTag("global-error").assertIsDisplayed()
+        rule.runOnIdle {
+            repo.pizzaResult = CompletableDeferred(ApiResult.Success(DiscoveryPage(
+                12, dishes = emptyList(), restaurants = emptyList(), partial = false,
+                warningCodes = emptyList(), hasNext = false, nextCursor = null,
+            )))
+        }
+        rule.onNodeWithText("Retry").performClick()
+        rule.onNodeWithTag("global-error").assertDoesNotExist()
+        rule.onNodeWithText("No matching results.").assertIsDisplayed()
+        rule.onNodeWithTag("global-category-pizza").assertIsSelected()
+        assertEquals(horizontal, row.fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange].value(), 0.01f)
+        assertEquals(vertical, position(), 0.01f)
+        rule.onNodeWithTag("global-category-all").performClick()
+        rule.onNodeWithTag("global-store-12").assertExists()
+    }
+
+    @Test fun foodV11UsesLoadedDishAndServerPriceWithoutCreatingAnotherCatalogRead() {
+        val repo = Catalog()
+        val vm = vm(repo, SavedStateHandle(mapOf("globalFoodCategory" to "biryani")))
+        val opened = mutableListOf<Long>()
+        rule.setContent {
+            MaterialTheme {
+                CustomerHomeDiscoveryRoute(
+                    deliveryAddress = "Home · Synthetic Demo Drop-off",
+                    onDeliveryAddress = {}, onBrowse = {}, onSearch = {}, cartItemCount = 0, onCart = {},
+                    imageBaseUrl = "https://example.invalid/", onStore = {},
+                    onProduct = { opened += it.id }, viewModel = vm, onFoodOrderHistory = {},
+                )
+            }
+        }
+
+        val list = rule.onNodeWithTag("home-content")
+        list.performScrollToNode(hasTestTag("home-global-categories"))
+        rule.onNodeWithTag("food-category-art-biryani", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithTag("global-category-biryani").assertIsSelected()
+        list.performScrollToNode(hasTestTag("global-dish-120"))
+        rule.onNodeWithText("Explore dishes").assertExists()
+        rule.onAllNodesWithText("INR 220.00").onFirst().assertExists()
+        rule.onAllNodesWithText("No image").onFirst().assertExists()
+        rule.onAllNodesWithText("Add to cart", ignoreCase = true).assertCountEquals(0)
+        rule.onNodeWithText("Biryani 120").performClick()
+        rule.runOnIdle {
+            assertEquals(listOf(120L), opened)
+            assertEquals(listOf("biryani|DISHES|null"), repo.reads)
+        }
     }
 
     @Test fun explicitPaginationAppendFailureRetryAndPromotions() {
@@ -178,11 +251,13 @@ class GlobalHomeDiscoveryTest {
     private class Catalog : StoreRepository {
         var partial = false
         var failCursor = false
+        var pizzaResult: CompletableDeferred<ApiResult<DiscoveryPage>>? = null
         val reads = mutableListOf<String>()
         override suspend fun getDiscoveryMetadata(locale: String) = ApiResult.Success(DiscoveryMetadata(12,
             listOf(category("all", DiscoveryResultKind.RESTAURANTS), category("biryani"), category("pizza"), category("bengali", DiscoveryResultKind.RESTAURANTS), category("chinese", DiscoveryResultKind.RESTAURANTS, listOf(DiscoveryResultKind.RESTAURANTS)))))
         override suspend fun getDiscoveryPage(categoryKey: String, kind: DiscoveryResultKind, cursor: String?): ApiResult<DiscoveryPage> {
             reads += "$categoryKey|${kind.name}|$cursor"
+            if (categoryKey == "pizza") pizzaResult?.let { return it.await() }
             if (cursor != null && failCursor) return ApiResult.Error("Offline page")
             return ApiResult.Success(DiscoveryPage(12,
                 dishes = if (kind == DiscoveryResultKind.DISHES) (if (cursor == null) (120L downTo 109L) else (108L downTo 97L)).map { dish(it, partial) } else emptyList(),

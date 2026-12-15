@@ -3,6 +3,7 @@ package com.thinking.orderapplication.data.remote.api
 import com.google.gson.Gson
 import com.google.gson.JsonParser
 import com.thinking.orderapplication.data.remote.dto.AddToCartRequestDto
+import com.thinking.orderapplication.domain.auth.SessionGeneration
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -15,6 +16,7 @@ import retrofit2.converter.gson.GsonConverterFactory
 
 class CartApiTest {
     private lateinit var server: MockWebServer
+    private val generation = SessionGeneration("test")
     private lateinit var api: CartApi
 
     @Before
@@ -34,7 +36,7 @@ class CartApiTest {
     @Test
     fun `get cart uses exact endpoint`() = kotlinx.coroutines.test.runTest {
         server.enqueue(cartResponse())
-        api.getCart("MARKET")
+        api.getCart("MARKET", generation)
         val request = server.takeRequest()
         assertEquals("GET", request.method)
         assertEquals("/api/cart?channel=MARKET", request.path)
@@ -43,7 +45,7 @@ class CartApiTest {
     @Test
     fun `add item uses exact body contract`() = kotlinx.coroutines.test.runTest {
         server.enqueue(cartResponse())
-        api.addToCart("MARKET", AddToCartRequestDto(productId = 10, quantity = 2))
+        api.addToCart("MARKET", AddToCartRequestDto(productId = 10, quantity = 2), generation)
         val request = server.takeRequest()
         val json = JsonParser.parseString(request.body.readUtf8()).asJsonObject
         assertEquals("POST", request.method)
@@ -56,7 +58,7 @@ class CartApiTest {
     @Test
     fun `add variant item sends backend variant contract`() = kotlinx.coroutines.test.runTest {
         server.enqueue(cartResponse())
-        api.addToCart("FOOD", AddToCartRequestDto(10, 2, variantId = 24, selectedOptionIds = emptyList()))
+        api.addToCart("FOOD", AddToCartRequestDto(10, 2, variantId = 24, selectedOptionIds = emptyList()), generation)
         val json = JsonParser.parseString(server.takeRequest().body.readUtf8()).asJsonObject
 
         assertEquals(24L, json["variantId"].asLong)
@@ -67,7 +69,7 @@ class CartApiTest {
     fun `update item uses cart item ID and quantity query parameter`() =
         kotlinx.coroutines.test.runTest {
             server.enqueue(cartResponse())
-            api.updateQuantity(cartItemId = 4, quantity = 3, channel = "FOOD")
+            api.updateQuantity(cartItemId = 4, quantity = 3, channel = "FOOD", generation)
             val request = server.takeRequest()
             assertEquals("PUT", request.method)
             assertEquals("/api/cart/items/4?quantity=3&channel=FOOD", request.path)
@@ -76,7 +78,7 @@ class CartApiTest {
     @Test
     fun `remove item uses cart item ID`() = kotlinx.coroutines.test.runTest {
         server.enqueue(cartResponse())
-        api.removeItem(cartItemId = 4, channel = "MARKET")
+        api.removeItem(cartItemId = 4, channel = "MARKET", generation)
         val request = server.takeRequest()
         assertEquals("DELETE", request.method)
         assertEquals("/api/cart/items/4?channel=MARKET", request.path)

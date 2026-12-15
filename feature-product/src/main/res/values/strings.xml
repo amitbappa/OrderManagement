@@ -1,0 +1,6 @@
+<resources>
+    <string name="product_disclosures_checking">Checking product disclosures…</string>
+    <string name="product_disclosures_missing">The selected variant cannot be sold.</string>
+    <string name="product_disclosures_failed">Product disclosures could not be verified.</string>
+    <string name="product_disclosures_retry">Retry disclosures</string>
+</resources>

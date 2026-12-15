@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="home_restaurants">Restaurants</string>
+    <string name="home_browse_food_categories">Browse categories</string>
+    <string name="home_view_all_restaurants">View all</string>
+    <string name="home_explore_dishes">Explore dishes</string>
     <string name="home_menu_section_results">Restaurants with a “%1$s” menu section</string>
     <string name="home_menu_section_unsupported">No restaurants with this menu section are available. Choose All to explore restaurants.</string>
     <string name="home_restaurants_empty">No restaurants are available.</string>
@@ -13,6 +16,11 @@
     <string name="customer_nav_orders">Orders</string>
     <string name="customer_nav_updates">Updates</string>
     <string name="customer_nav_profile">Profile</string>
+    <string name="customer_nav_cart">Cart</string>
+    <plurals name="customer_nav_cart_total">
+        <item quantity="one">Cart, %1$d item across FOOD and MARKET</item>
+        <item quantity="other">Cart, %1$d items across FOOD and MARKET</item>
+    </plurals>
     <string name="discovery_dishes">Dishes</string>
     <string name="discovery_partial">Some restaurant availability could not be checked. View details before ordering.</string>
     <string name="discovery_empty">No matching results.</string>

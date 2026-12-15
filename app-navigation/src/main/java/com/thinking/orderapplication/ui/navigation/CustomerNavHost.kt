@@ -41,6 +41,7 @@ import com.thinking.orderapplication.ui.auth.register.RegisterRoute
 import com.thinking.orderapplication.ui.cart.CartBadgeViewModel
 import com.thinking.orderapplication.ui.cart.CartRoute
 import com.thinking.orderapplication.ui.checkout.CheckoutRoute
+import com.thinking.orderapplication.ui.home.FoodHomeMenuActions
 import com.thinking.orderapplication.ui.notifications.NotificationInboxRoute
 import com.thinking.orderapplication.ui.order.details.IssueCreationRoute
 import com.thinking.orderapplication.ui.order.details.IssueDetailsRoute
@@ -71,7 +72,7 @@ fun CustomerNavHost(
     paymentRecoveryViewModel: PaymentRecoveryViewModel = hiltViewModel(),
     cartBadgeViewModel: CartBadgeViewModel = hiltViewModel(),
 ) {
-    val sessionState by sessionViewModel.sessionState.collectAsStateWithLifecycle()
+    val restoredSession by sessionViewModel.homeSession.collectAsStateWithLifecycle()
     val activeChannel by customerNavigationViewModel.activeChannel.collectAsStateWithLifecycle()
     val restorationComplete by customerNavigationViewModel.restorationComplete.collectAsStateWithLifecycle()
     val notificationDestination by notificationRouter.destination.collectAsStateWithLifecycle()
@@ -79,11 +80,14 @@ fun CustomerNavHost(
     val cartItemCount by cartBadgeViewModel.itemCount.collectAsStateWithLifecycle()
     val preferredCartChannel by cartBadgeViewModel.preferredChannel.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
-    if (sessionState == SessionState.Loading || !restorationComplete) {
+    val homeSession = restoredSession
+    if (homeSession == null || !restorationComplete) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
     }
 
+    val sessionId = homeSession.id
+    val sessionState = if (sessionId == null) SessionState.SignedOut else SessionState.SignedIn
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -91,28 +95,37 @@ fun CustomerNavHost(
         mutableStateOf(CustomerBottomDestination.HOME)
     }
     var homeBottomBarVisible by rememberSaveable { mutableStateOf(true) }
+    val initialPreview = remember(sessionId) { customerNavigationViewModel.activeChannel.value ?: OrderChannel.FOOD }
+    val homePreview = homeSession.previewChannel ?: initialPreview
     // A pending Home entry is an intent, not a second owner of Search's saved filter.
     var pendingHomeSearchChannel by rememberSaveable { mutableStateOf<OrderChannel?>(null) }
 
     LaunchedEffect(currentRoute) {
-        CustomerBottomDestination.entries.firstOrNull { it.route == currentRoute }?.let {
-            selectedBottomDestination = it
+        val contextualUpdates = currentRoute == CustomerRoute.NOTIFICATIONS &&
+            navController.previousBackStackEntry.isFoodConnectedDestination()
+        if (!contextualUpdates) {
+            CustomerBottomDestination.entries.firstOrNull { it.route == currentRoute }?.let {
+                selectedBottomDestination = it
+            }
         }
         if (currentRoute != CustomerRoute.HOME) homeBottomBarVisible = true
     }
 
-    var observedSession by remember { mutableStateOf(sessionState) }
-    LaunchedEffect(sessionState) {
-        if (sessionState == SessionState.SignedIn) cartBadgeViewModel.refresh()
-        if (customerSessionRequiresRootReset(observedSession, sessionState)) {
-            if (sessionState == SessionState.SignedOut) notificationRouter.clearForAccountSwitch()
+    var observedSession by remember { mutableStateOf(sessionId) }
+    LaunchedEffect(sessionId) {
+        if (sessionId != null) {
+            if (homeSession.previewChannel == null) sessionViewModel.saveHomePreview(sessionId, initialPreview, onlyIfMissing = true)
+            cartBadgeViewModel.refresh()
+        }
+        if (customerSessionRequiresRootReset(observedSession, sessionId)) {
+            if (observedSession != null) notificationRouter.clearForAccountSwitch()
             navController.navigate(customerRootGraph(sessionState)) {
                 popUpTo(0) { inclusive = true }
                 launchSingleTop = true
             }
             selectedBottomDestination = CustomerBottomDestination.HOME
             pendingHomeSearchChannel = null
-            observedSession = sessionState
+            observedSession = sessionId
         }
     }
 
@@ -154,15 +167,26 @@ fun CustomerNavHost(
         }
     }
 
+    val foodHome = sessionState == SessionState.SignedIn &&
+        currentRoute == CustomerRoute.HOME && homePreview == OrderChannel.FOOD
+    val connectedFood = sessionState == SessionState.SignedIn &&
+        activeChannel == OrderChannel.FOOD && backStackEntry.isFoodConnectedDestination()
     val showBottomBar = sessionState == SessionState.SignedIn &&
         isCustomerBottomBarRoute(currentRoute) &&
-        (currentRoute != CustomerRoute.HOME || homeBottomBarVisible)
+        (currentRoute != CustomerRoute.HOME || foodHome || homeBottomBarVisible)
     CustomerScaffold(
         showBottomBar = showBottomBar,
-        selectedDestination = selectedBottomDestination,
+        selectedDestination = if (currentRoute == CustomerRoute.NOTIFICATIONS)
+            CustomerBottomDestination.NOTIFICATIONS else selectedBottomDestination,
+        foodCartCount = cartItemCount.takeIf { foodHome || connectedFood },
+        onFoodCart = {
+            customerNavigationViewModel.activateCommerceChannel(OrderChannel.FOOD) {
+                navController.navigateSingleTop(CustomerRoute.cart(OrderChannel.FOOD))
+            }
+        },
         onDestination = { destination ->
             selectedBottomDestination = destination
-            navController.navigateBottom(destination)
+            navController.selectCustomerBottomTab(destination)
         },
     ) { scaffoldPadding ->
         NavHost(
@@ -237,6 +261,16 @@ fun CustomerNavHost(
                             }
                         },
                         onBottomBarVisibilityChange = { homeBottomBarVisible = it },
+                        onFoodOrderHistory = { navController.navigateBottom(CustomerBottomDestination.ORDERS) },
+                        previewChannel = homePreview,
+                        onPreviewChannelChange = sessionId?.let { id ->
+                            { channel -> sessionViewModel.saveHomePreview(id, channel) }
+                        },
+                        onFoodUpdates = { navController.navigateBottom(CustomerBottomDestination.NOTIFICATIONS) },
+                        foodHomeMenu = if (sessionState == SessionState.SignedIn) FoodHomeMenuActions(
+                            onProfile = { navController.navigateBottom(CustomerBottomDestination.PROFILE) },
+                            onWishlist = { navController.navigateSingleTop(CustomerRoute.ACCOUNT_WISHLIST) },
+                        ) else null,
                     )
                 }
                 composable(CustomerRoute.SEARCH) {
@@ -274,6 +308,9 @@ fun CustomerNavHost(
                         onLogout = sessionViewModel::logout,
                         cartItemCount = cartItemCount,
                         showLegacyAccountActions = false,
+                        bazaarilla = channel == OrderChannel.FOOD,
+                        modifier = if (channel == OrderChannel.FOOD) Modifier.consumeWindowInsets(scaffoldPadding) else Modifier,
+                        onUpdates = if (channel == OrderChannel.FOOD) navController::openConnectedFoodUpdates else null,
                     )
                 }
                 composable(
@@ -290,6 +327,9 @@ fun CustomerNavHost(
                         cartItemCount = cartItemCount,
                         backLabel = if (navController.previousBackStackEntry?.destination?.route == CustomerRoute.HOME)
                             stringResource(com.thinking.orderapplication.app.navigation.R.string.home_catalog_back) else "Stores",
+                        bazaarilla = channel == OrderChannel.FOOD,
+                        modifier = if (channel == OrderChannel.FOOD) Modifier.consumeWindowInsets(scaffoldPadding) else Modifier,
+                        onUpdates = if (channel == OrderChannel.FOOD) navController::openConnectedFoodUpdates else null,
                     )
                 }
                 composable(CustomerRoute.PRODUCTS, channelArguments()) { entry ->
@@ -322,8 +362,11 @@ fun CustomerNavHost(
                         { navController.navigateSingleTop(CustomerRoute.cart(channel)) },
                         { navController.navigateSingleTop(CustomerRoute.wishlist(channel)) },
                         cartItemCount = cartItemCount,
-                        wishlistContent = { variant, open -> WishlistButtonRoute(variant, open) },
-                        reviewsContent = { ReviewsSectionRoute() },
+                        wishlistContent = { variant, open -> WishlistButtonRoute(variant, open, bazaarilla = channel == OrderChannel.FOOD) },
+                        reviewsContent = { ReviewsSectionRoute(bazaarilla = channel == OrderChannel.FOOD) },
+                        bazaarilla = channel == OrderChannel.FOOD,
+                        modifier = if (channel == OrderChannel.FOOD) Modifier.consumeWindowInsets(scaffoldPadding) else Modifier,
+                        onUpdates = if (channel == OrderChannel.FOOD) navController::openConnectedFoodUpdates else null,
                     )
                 }
                 composable(CustomerRoute.WISHLIST, channelArguments()) { entry ->
@@ -728,11 +771,33 @@ private fun refundArguments() = listOf(
     navArgument(CustomerRoute.DIRECT) { type = NavType.BoolType; defaultValue = false },
 )
 
-private fun NavHostController.navigateBottom(destination: CustomerBottomDestination) {
+private fun NavBackStackEntry?.isFoodConnectedDestination(): Boolean =
+    isFoodConnectedDestination(
+        destinationRoute = this?.destination?.route,
+        channel = this?.arguments?.getString(ORDER_CHANNEL_ROUTE_ARGUMENT),
+    )
+
+internal fun isFoodConnectedDestination(destinationRoute: String?, channel: String?): Boolean =
+    channel == OrderChannel.FOOD.name && when (destinationRoute) {
+        CustomerRoute.STORES, CustomerRoute.STORE_CATALOG, CustomerRoute.PRODUCT -> true
+        else -> false
+    }
+
+private fun NavHostController.openConnectedFoodUpdates() {
+    // Keep the source entry and its screen state on the stack for Back.
+    navigateSingleTop(CustomerRoute.NOTIFICATIONS)
+}
+
+internal fun NavHostController.selectCustomerBottomTab(destination: CustomerBottomDestination) {
+    if (destination == CustomerBottomDestination.HOME && currentDestination?.route == CustomerRoute.HOME) return
+    navigateBottom(destination, restoreTabState = destination != CustomerBottomDestination.HOME)
+}
+
+private fun NavHostController.navigateBottom(destination: CustomerBottomDestination, restoreTabState: Boolean = true) {
     navigate(destination.route) {
         popUpTo(graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true
-        restoreState = true
+        restoreState = restoreTabState
     }
 }
 
@@ -858,7 +923,7 @@ internal fun customerRootGraph(state: SessionState): String = when (state) {
     SessionState.Loading, SessionState.SignedOut -> CustomerGraph.AUTH
 }
 
-internal fun customerSessionRequiresRootReset(previous: SessionState, current: SessionState): Boolean =
+internal fun customerSessionRequiresRootReset(previous: String?, current: String?): Boolean =
     previous != current
 
 internal fun customerNeedsRecoveredPaymentNavigation(currentRoute: String?): Boolean =

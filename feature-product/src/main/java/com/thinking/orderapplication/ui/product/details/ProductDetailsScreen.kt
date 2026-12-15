@@ -1,7 +1,7 @@
 package com.thinking.orderapplication.ui.product.details
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +26,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -36,9 +41,19 @@ import com.thinking.orderapplication.domain.model.displayLabel
 import com.thinking.orderapplication.domain.model.catalogPrice
 import androidx.compose.ui.res.stringResource
 import com.thinking.orderapplication.core.ui.R
+import com.thinking.orderapplication.feature.product.R as ProductR
 import com.thinking.orderapplication.ui.common.CatalogImage
+import com.thinking.orderapplication.ui.common.BazaarillaUpdatesAction
 import com.thinking.orderapplication.ui.common.CartTopBarAction
 import com.thinking.orderapplication.ui.common.ErrorContent
+import com.thinking.orderapplication.ui.common.BazaarillaBackAction
+import com.thinking.orderapplication.ui.common.BazaarillaFilterChip
+import com.thinking.orderapplication.ui.common.BazaarillaPrimaryButton
+import com.thinking.orderapplication.ui.common.BazaarillaScreenHeader
+import com.thinking.orderapplication.ui.common.BazaarillaSecondaryButton
+import com.thinking.orderapplication.ui.common.LoadingContent
+import com.thinking.orderapplication.ui.theme.BazaarillaDesign
+import com.thinking.orderapplication.ui.theme.BazaarillaTheme
 
 @Composable
 fun ProductDetailsRoute(
@@ -50,19 +65,14 @@ fun ProductDetailsRoute(
     wishlistContent: @Composable (selectedVariantId: Long?, onOpenWishlist: () -> Unit) -> Unit,
     reviewsContent: @Composable () -> Unit,
     viewModel: ProductDetailsViewModel = hiltViewModel(),
+    bazaarilla: Boolean = false,
+    modifier: Modifier = Modifier,
+    onUpdates: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val disclosures by androidx.compose.runtime.key(state.product?.id, state.selectedVariantId) {
-        androidx.compose.runtime.produceState<Map<String, String>?>(null) {
-            if (state.product != null) value = viewModel.verifiedDisclosures(state.selectedVariantId)
-        }
-    }
-
     ProductDetailsScreen(
         imageBaseUrl = imageBaseUrl,
         state = state,
-        disclosures = disclosures.orEmpty(),
-        complianceUnavailable = state.selectedVariantId != null && disclosures?.isEmpty() == true,
         onBack = onBack,
         onRetry = viewModel::loadProduct,
         onDecreaseQuantity = viewModel::decreaseQuantity,
@@ -74,6 +84,10 @@ fun ProductDetailsRoute(
         cartItemCount = cartItemCount,
         wishlistContent = wishlistContent,
         reviewsContent = reviewsContent,
+        modifier = modifier,
+        bazaarilla = bazaarilla,
+        onRetryDisclosures = viewModel::retryDisclosures,
+        onUpdates = onUpdates,
     )
 }
 
@@ -82,8 +96,6 @@ fun ProductDetailsRoute(
 fun ProductDetailsScreen(
     imageBaseUrl: String,
     state: ProductDetailsUiState,
-    disclosures: Map<String, String> = emptyMap(),
-    complianceUnavailable: Boolean = false,
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onDecreaseQuantity: () -> Unit,
@@ -96,11 +108,21 @@ fun ProductDetailsScreen(
     wishlistContent: @Composable (selectedVariantId: Long?, onOpenWishlist: () -> Unit) -> Unit,
     reviewsContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-) {
+    bazaarilla: Boolean = false,
+    onRetryDisclosures: () -> Unit = {},
+    onUpdates: (() -> Unit)? = null,
+) = BazaarillaTheme(enabled = bazaarilla) {
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBar(
+            if (bazaarilla) BazaarillaScreenHeader(
+                title = "Product details",
+                navigation = { BazaarillaBackAction("Back", onBack) },
+                actions = {
+                    if (onUpdates != null) BazaarillaUpdatesAction(onUpdates)
+                    else CartTopBarAction(cartItemCount, onViewCart, bazaarilla = true)
+                },
+            ) else TopAppBar(
                 title = { Text("Product details") },
                 navigationIcon = {
                     TextButton(onClick = onBack) {
@@ -112,23 +134,17 @@ fun ProductDetailsScreen(
         },
     ) { innerPadding ->
         when {
-            state.isLoading -> Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator()
-            }
+            state.isLoading -> LoadingContent(Modifier.padding(innerPadding))
             state.errorMessage != null -> DetailsError(
                 message = state.errorMessage,
                 onRetry = onRetry,
                 modifier = Modifier.padding(innerPadding),
+                bazaarilla = bazaarilla,
             )
             state.product != null -> ProductContent(
                 imageBaseUrl = imageBaseUrl,
-                disclosures = disclosures,
-                complianceUnavailable = complianceUnavailable,
+                disclosureState = state.disclosures,
+                onRetryDisclosures = onRetryDisclosures,
                 product = state.product,
                 quantity = state.quantity,
                 isAddingToCart = state.isAddingToCart,
@@ -145,6 +161,7 @@ fun ProductDetailsScreen(
                 wishlistContent = wishlistContent,
                 reviewsContent = reviewsContent,
                 modifier = Modifier.padding(innerPadding),
+                bazaarilla = bazaarilla,
             )
         }
     }
@@ -153,8 +170,8 @@ fun ProductDetailsScreen(
 @Composable
 private fun ProductContent(
     imageBaseUrl: String,
-    disclosures: Map<String, String>,
-    complianceUnavailable: Boolean,
+    disclosureState: ProductDisclosureState,
+    onRetryDisclosures: () -> Unit,
     product: Product,
     quantity: Int,
     isAddingToCart: Boolean,
@@ -171,60 +188,70 @@ private fun ProductContent(
     wishlistContent: @Composable (selectedVariantId: Long?, onOpenWishlist: () -> Unit) -> Unit,
     reviewsContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    bazaarilla: Boolean,
 ) {
     val presentation = product.variantPresentation(selectedVariantId)
     val displayedPrice = presentation.price
     val displayedStock = presentation.stock
-    val canOrder = presentation.canOrder && !complianceUnavailable
+    val canOrder = presentation.canOrder && disclosureState.permitsPurchase
+    val disclosures = (disclosureState as? ProductDisclosureState.Verified)?.fields.orEmpty()
+    val sectionSpacing = if (bazaarilla) BazaarillaDesign.spacingMedium else 20.dp
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(24.dp),
+            .padding(if (bazaarilla) BazaarillaDesign.screenInset else 24.dp),
     ) {
         CatalogImage(
             imageUrl = product.imageUrl,
             baseUrl = imageBaseUrl,
             contentDescription = product.name,
-            modifier = Modifier.fillMaxWidth().height(220.dp),
+            modifier = Modifier.fillMaxWidth().height(220.dp)
+                .then(if (bazaarilla) Modifier.clip(BazaarillaDesign.controlShape) else Modifier),
         )
         Text(
             text = product.name,
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
+            style = if (bazaarilla) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
+            fontWeight = if (bazaarilla) FontWeight.SemiBold else FontWeight.Bold,
+            modifier = if (bazaarilla) Modifier.padding(top = BazaarillaDesign.spacingMedium) else Modifier,
         )
         Text(
             text = "Price: ${displayedPrice.catalogPrice(product.currency)}",
-            style = MaterialTheme.typography.headlineSmall,
+            style = if (bazaarilla) MaterialTheme.typography.titleLarge.copy(fontSize = BazaarillaDesign.priceSize)
+                else MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(top = 16.dp),
+            modifier = Modifier.padding(top = if (bazaarilla) BazaarillaDesign.spacingSmall else 16.dp),
         )
         if (product.currency == null) Text(stringResource(R.string.catalog_currency_unknown))
         product.description?.takeIf(String::isNotBlank)?.let { description ->
-            HorizontalDivider(Modifier.padding(vertical = 20.dp))
+            HorizontalDivider(Modifier.padding(vertical = sectionSpacing))
             Text("Description", style = MaterialTheme.typography.titleMedium)
             Text(
                 text = description,
-                style = MaterialTheme.typography.bodyLarge,
+                style = if (bazaarilla) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
-        HorizontalDivider(Modifier.padding(vertical = 20.dp))
+        HorizontalDivider(Modifier.padding(vertical = sectionSpacing))
         ProductAttribute(
             label = "Stock quantity",
             value = displayedStock.toString(),
+            bazaarilla = bazaarilla,
         )
         ProductAttribute(
             label = "Availability",
             value = if (canOrder) "Available" else "Unavailable",
+            bazaarilla = bazaarilla,
+            positive = canOrder,
         )
         ProductAttribute(
             label = "Status",
             value = if (product.active) "Active" else "Inactive",
+            bazaarilla = bazaarilla,
         )
-        product.storeName?.let { ProductAttribute("Store", it) }
-        product.categoryName?.let { ProductAttribute("Category", it) }
-        product.rawProductType?.let { ProductAttribute("Product type", product.productType.displayLabel) }
+        product.storeName?.let { ProductAttribute("Store", it, bazaarilla) }
+        product.categoryName?.let { ProductAttribute("Category", it, bazaarilla) }
+        product.rawProductType?.let { ProductAttribute("Product type", product.productType.displayLabel, bazaarilla) }
         val disclosureLabels = mapOf(
             "packaging" to "Packaging", "processing" to "Processing", "quantity" to "Net quantity",
             "unit" to "Measurement unit", "manufacturer" to "Manufacturer, packer or importer",
@@ -233,27 +260,42 @@ private fun ProductContent(
         )
         if (disclosures.keys.any { it in disclosureLabels }) {
             Text("Reviewed product information", style = MaterialTheme.typography.titleMedium)
-            disclosureLabels.forEach { (key, label) -> disclosures[key]?.let { ProductAttribute(label, it) } }
+            disclosureLabels.forEach { (key, label) -> disclosures[key]?.let { ProductAttribute(label, it, bazaarilla) } }
         }
         if (product.selectableVariants.isNotEmpty()) {
-            HorizontalDivider(Modifier.padding(vertical = 20.dp))
+            HorizontalDivider(Modifier.padding(vertical = sectionSpacing))
             Text("Choose variant", style = MaterialTheme.typography.titleMedium)
             VariantSelector(
                 variants = product.selectableVariants,
                 selectedVariantId = selectedVariantId,
                 onSelectVariant = onSelectVariant,
+                bazaarilla = bazaarilla,
             )
         }
-        HorizontalDivider(Modifier.padding(vertical = 20.dp))
-        if (complianceUnavailable) {
-            ErrorContent("The selected variant cannot be sold.")
+        HorizontalDivider(Modifier.padding(vertical = sectionSpacing))
+        when (disclosureState) {
+            ProductDisclosureState.Loading -> Text(stringResource(ProductR.string.product_disclosures_checking))
+            ProductDisclosureState.Missing -> ErrorContent(stringResource(ProductR.string.product_disclosures_missing))
+            ProductDisclosureState.Failed -> {
+                ErrorContent(stringResource(ProductR.string.product_disclosures_failed))
+                TextButton(onClick = onRetryDisclosures) {
+                    Text(stringResource(ProductR.string.product_disclosures_retry))
+                }
+            }
+            is ProductDisclosureState.Verified, ProductDisclosureState.NotApplicable -> Unit
         }
         Text("Quantity", style = MaterialTheme.typography.titleMedium)
         Row(
             modifier = Modifier.padding(top = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Button(
+            val decreaseLabel = stringResource(R.string.bazaarilla_decrease_quantity)
+            val increaseLabel = stringResource(R.string.bazaarilla_increase_quantity)
+            if (bazaarilla) BazaarillaSecondaryButton(
+                onDecreaseQuantity, Modifier.semantics { contentDescription = decreaseLabel }, enabled = !isAddingToCart && quantity > 1,
+            ) {
+                Text("−")
+            } else Button(
                 onClick = onDecreaseQuantity,
                 enabled = !isAddingToCart && quantity > 1,
             ) {
@@ -264,7 +306,11 @@ private fun ProductContent(
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
-            Button(
+            if (bazaarilla) BazaarillaSecondaryButton(
+                onIncreaseQuantity, Modifier.semantics { contentDescription = increaseLabel }, enabled = !isAddingToCart && quantity < displayedStock,
+            ) {
+                Text("+")
+            } else Button(
                 onClick = onIncreaseQuantity,
                 enabled = !isAddingToCart && quantity < displayedStock,
             ) {
@@ -274,7 +320,7 @@ private fun ProductContent(
         addToCartMessage?.let { message ->
             Text(
                 text = message,
-                color = MaterialTheme.colorScheme.primary,
+                color = if (bazaarilla) BazaarillaDesign.statusSuccess else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(top = 12.dp),
             )
             TextButton(onClick = onViewCart) {
@@ -285,19 +331,21 @@ private fun ProductContent(
             ErrorContent(message, Modifier.padding(top = 12.dp))
             if (showCartForConflict) TextButton(onClick = onViewCart) { Text("Review cart") }
         }
-        Button(
+        val purchaseModifier = Modifier.fillMaxWidth().padding(top = BazaarillaDesign.screenInset)
+        val purchaseContent: @Composable RowScope.() -> Unit = {
+            if (isAddingToCart) CircularProgressIndicator(strokeWidth = 2.dp) else Text("Add to cart")
+        }
+        if (bazaarilla) BazaarillaPrimaryButton(
+            onClick = onAddToCart,
+            modifier = purchaseModifier,
+            enabled = canOrder && !isAddingToCart,
+            content = purchaseContent,
+        ) else Button(
             onClick = onAddToCart,
             enabled = canOrder && !isAddingToCart,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 16.dp),
-        ) {
-            if (isAddingToCart) {
-                CircularProgressIndicator(strokeWidth = 2.dp)
-            } else {
-                Text("Add to cart")
-            }
-        }
+            modifier = purchaseModifier,
+            content = purchaseContent,
+        )
         wishlistContent(selectedVariantId, onOpenWishlist)
         reviewsContent()
     }
@@ -323,13 +371,15 @@ private fun VariantSelector(
     variants: List<ProductVariant>,
     selectedVariantId: Long?,
     onSelectVariant: (Long) -> Unit,
+    bazaarilla: Boolean,
 ) {
     LazyRow(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(variants, key = ProductVariant::id) { variant ->
-            FilterChip(
+            if (bazaarilla) BazaarillaFilterChip(variant.selectionLabel, variant.id == selectedVariantId) { onSelectVariant(variant.id) }
+            else FilterChip(
                 selected = variant.id == selectedVariantId,
                 onClick = { onSelectVariant(variant.id) },
                 label = { Text(variant.selectionLabel) },
@@ -342,18 +392,24 @@ private fun VariantSelector(
 private fun ProductAttribute(
     label: String,
     value: String,
+    bazaarilla: Boolean,
+    positive: Boolean = false,
 ) {
+    val style = if (bazaarilla) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge)
+        Text(label, modifier = if (bazaarilla) Modifier.weight(1f).padding(end = BazaarillaDesign.spacingSmall) else Modifier, style = style)
         Text(
             text = value,
-            style = MaterialTheme.typography.bodyLarge,
+            modifier = if (bazaarilla) Modifier.weight(1f) else Modifier,
+            style = style,
             fontWeight = FontWeight.SemiBold,
+            color = if (bazaarilla && positive) BazaarillaDesign.statusSuccess else Color.Unspecified,
+            textAlign = if (bazaarilla) TextAlign.End else null,
         )
     }
 }
@@ -363,6 +419,7 @@ private fun DetailsError(
     message: String,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    bazaarilla: Boolean,
 ) {
     Column(
         modifier = modifier
@@ -372,7 +429,8 @@ private fun DetailsError(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         ErrorContent(message)
-        Button(
+        if (bazaarilla) BazaarillaPrimaryButton(onRetry, Modifier.padding(top = BazaarillaDesign.screenInset)) { Text("Retry") }
+        else Button(
             onClick = onRetry,
             modifier = Modifier.padding(top = 16.dp),
         ) {

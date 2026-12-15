@@ -228,7 +228,8 @@ if rg -n '(SavedStateHandle|preferencesDataStore|DataStore).*password|password.*
     core-* feature-* app-navigation --glob '*.kt' >/dev/null; then
     fail 'Password persistence detected'
 fi
-rg -q 'tokenStorage\.clearToken\(\)' core-auth/src/main/java/com/thinking/orderapplication/data/local/AccountLocalStateResetImpl.kt ||
+rg -q 'tokenManager\.clearSession' core-auth/src/main/java/com/thinking/orderapplication/data/local/AccountLocalStateResetImpl.kt &&
+    rg -q 'preferences\.remove\(TOKEN_KEY\)' core-auth/src/main/java/com/thinking/orderapplication/data/local/TokenManager.kt ||
     fail 'Account deletion reset does not clear authentication'
 rg -q 'paymentSessionStore\.clear\(\)' core-auth/src/main/java/com/thinking/orderapplication/data/local/AccountLocalStateResetImpl.kt ||
     fail 'Account deletion reset does not clear pending payment state'

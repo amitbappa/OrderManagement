@@ -12,4 +12,17 @@ data class ProductDetailsUiState(
     val addToCartError: String? = null,
     val selectedVariantId: Long? = null,
     val showCartForConflict: Boolean = false,
+    val disclosures: ProductDisclosureState = ProductDisclosureState.NotApplicable,
 )
+
+
+sealed interface ProductDisclosureState {
+    data object Loading : ProductDisclosureState
+    data class Verified(val fields: Map<String, String>) : ProductDisclosureState
+    data object Missing : ProductDisclosureState
+    data object Failed : ProductDisclosureState
+    data object NotApplicable : ProductDisclosureState
+
+    val permitsPurchase: Boolean
+        get() = this is Verified || this == NotApplicable
+}

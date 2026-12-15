@@ -12,6 +12,9 @@ import com.thinking.orderapplication.domain.repository.CartRepository
 import com.thinking.orderapplication.domain.common.ApiResult
 import com.thinking.orderapplication.domain.auth.AccountScopedStateCleaner
 import com.thinking.orderapplication.domain.auth.AccountScopedStateRegistry
+import com.thinking.orderapplication.domain.auth.AccountSession
+import com.thinking.orderapplication.domain.auth.SessionGeneration
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,7 +27,8 @@ import javax.inject.Singleton
 class CartRepositoryImpl @Inject constructor(
     private val cartApi: CartApi,
     private val gson: Gson,
-    accountStateRegistry: AccountScopedStateRegistry = AccountScopedStateRegistry(),
+    accountStateRegistry: AccountScopedStateRegistry,
+    private val accountSession: AccountSession,
 ) : CartRepository, AccountScopedStateCleaner {
     private val carts = OrderChannel.entries
         .filter { it != OrderChannel.UNKNOWN }
@@ -44,55 +48,58 @@ class CartRepositoryImpl @Inject constructor(
     }
 
     override suspend fun getCart(channel: OrderChannel): ApiResult<Cart> =
-        execute { cartApi.getCart(channel.backendValue) }
-            .also { updateCached(channel, it) }
+        forCartSession(channel) { generation -> execute { cartApi.getCart(channel.backendValue, generation) } }
 
     override suspend fun addToCart(channel: OrderChannel, productId: Long, quantity: Int, variantId: Long?): ApiResult<Cart> =
-        execute {
-            cartApi.addToCart(
-                channel.backendValue,
-                AddToCartRequestDto(
-                    productId = productId,
-                    quantity = quantity,
-                    variantId = variantId,
-                    selectedOptionIds = if (variantId == null) null else emptyList(),
-                ),
-            )
-        }.also { updateCached(channel, it) }
+        forCartSession(channel) { generation ->
+            execute {
+                cartApi.addToCart(
+                    channel.backendValue,
+                    AddToCartRequestDto(
+                        productId = productId,
+                        quantity = quantity,
+                        variantId = variantId,
+                        selectedOptionIds = if (variantId == null) null else emptyList(),
+                    ),
+                    generation,
+                )
+            }
+        }
 
     override suspend fun updateQuantity(channel: OrderChannel, cartItemId: Long, quantity: Int): ApiResult<Cart> =
-        execute {
-            cartApi.updateQuantity(cartItemId, quantity, channel.backendValue)
-        }.also { updateCached(channel, it) }
+        forCartSession(channel) { generation ->
+            execute { cartApi.updateQuantity(cartItemId, quantity, channel.backendValue, generation) }
+        }
 
     override suspend fun removeItem(channel: OrderChannel, cartItemId: Long): ApiResult<Cart> =
-        execute {
-            cartApi.removeItem(cartItemId, channel.backendValue)
-        }.also { updateCached(channel, it) }
-
-    override suspend fun clearCart(channel: OrderChannel): ApiResult<Cart> = try {
-        val response = cartApi.clearCart(channel.backendValue)
-        if (response.isSuccessful) {
-            getCart(channel)
-        } else {
-            ApiResult.Error(
-                parseError(response) ?: defaultMessage(response.code()),
-                response.code(),
-            )
+        forCartSession(channel) { generation ->
+            execute { cartApi.removeItem(cartItemId, channel.backendValue, generation) }
         }
-    } catch (_: IOException) {
-        ApiResult.Error("Unable to reach the server. Check your connection and try again.")
-    } catch (_: Exception) {
-        ApiResult.Error("Something went wrong. Please try again.")
-    }
 
-    private fun updateCached(channel: OrderChannel, result: ApiResult<Cart>) {
-        if (result is ApiResult.Success) {
+    override suspend fun clearCart(channel: OrderChannel): ApiResult<Cart> =
+        forCartSession(channel) { generation ->
+            safely {
+                val response = cartApi.clearCart(channel.backendValue, generation)
+                if (response.isSuccessful) execute { cartApi.getCart(channel.backendValue, generation) }
+                else response.toCartError()
+            }
+        }
+
+    private suspend fun forCartSession(
+        channel: OrderChannel,
+        request: suspend (SessionGeneration) -> ApiResult<Cart>,
+    ): ApiResult<Cart> {
+        val generation = accountSession.currentGeneration()
+            ?: return ApiResult.Error("Please sign in to access your cart.", 401)
+        val result = request(generation)
+        if (result !is ApiResult.Success) return result
+        val published = accountSession.publishIfCurrent(generation) {
             state(channel).value = result.data
             mutableTotalItemCount.value = carts.values.sumOf { flow ->
                 flow.value?.items.orEmpty().sumOf { item -> item.quantity }
             }
         }
+        return if (published) result else ApiResult.Error("The account changed. Refresh your cart.")
     }
 
     private fun state(channel: OrderChannel): MutableStateFlow<Cart?> =
@@ -100,27 +107,34 @@ class CartRepositoryImpl @Inject constructor(
 
     private suspend fun execute(
         request: suspend () -> Response<CartResponseDto>,
-    ): ApiResult<Cart> {
-        return try {
-            val response = request()
-            val body = response.body()
-            when {
-                response.isSuccessful && body != null -> ApiResult.Success(body.toDomain())
-                response.isSuccessful -> ApiResult.Error(
-                    "The server returned an empty response.",
-                    response.code(),
-                )
-                else -> ApiResult.Error(
-                    parseError(response) ?: defaultMessage(response.code()),
-                    response.code(),
-                )
-            }
+    ): ApiResult<Cart> = safely {
+        val response = request()
+        val body = response.body()
+        when {
+            response.isSuccessful && body != null -> ApiResult.Success(body.toDomain())
+            response.isSuccessful -> ApiResult.Error(
+                "The server returned an empty response.",
+                response.code(),
+            )
+            else -> response.toCartError()
+        }
+    }
+
+    private suspend fun safely(block: suspend () -> ApiResult<Cart>): ApiResult<Cart> =
+        try {
+            block()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: IOException) {
             ApiResult.Error("Unable to reach the server. Check your connection and try again.")
         } catch (_: Exception) {
             ApiResult.Error("Something went wrong. Please try again.")
         }
-    }
+
+    private fun Response<*>.toCartError() = ApiResult.Error(
+        parseError(this) ?: defaultMessage(code()),
+        code(),
+    )
 
     private fun parseError(response: Response<*>): String? {
         val body = response.errorBody()?.string()?.takeIf(String::isNotBlank) ?: return null

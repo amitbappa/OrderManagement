@@ -2,14 +2,21 @@ package com.thinking.orderapplication.ui.navigation
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -27,16 +34,14 @@ internal fun LazyListScope.homeDiscoveryResults(
     onRetry: () -> Unit,
     onStore: (Store) -> Unit,
     remaining: Boolean = false,
+    onBrowse: (() -> Unit)? = null,
 ) {
     if (!remaining) item(key = "food-discovery-status", contentType = "discovery-status") {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("home-discovery-status"),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                stringResource(R.string.home_restaurants),
-                style = MaterialTheme.typography.titleLarge,
-            )
+            HomeDiscoveryHeading(R.string.home_restaurants, onBrowse)
             state.selectedCategory?.let {
                 Text(stringResource(R.string.home_menu_section_results, it), style = MaterialTheme.typography.bodyMedium)
             }
@@ -63,11 +68,29 @@ internal fun LazyListScope.homeDiscoveryResults(
         }
     }
     if (!state.resultsReady) return
-    val restaurants = if (remaining) state.restaurants.drop(HOME_FIRST_RESTAURANTS)
-        else state.restaurants.take(HOME_FIRST_RESTAURANTS)
+    val restaurants = when {
+        onBrowse != null -> if (remaining) emptyList() else state.restaurants
+        remaining -> state.restaurants.drop(HOME_FIRST_RESTAURANTS)
+        else -> state.restaurants.take(HOME_FIRST_RESTAURANTS)
+    }
     items(restaurants, key = { "food-restaurant-${it.id}" }, contentType = { "restaurant" }) { store ->
         Column(Modifier.padding(horizontal = 16.dp).testTag("home-restaurant-${store.id}")) {
-            StoreCard(store, imageBaseUrl) { onStore(store) }
+            StoreCard(store, imageBaseUrl, photoLed = onBrowse != null) { onStore(store) }
+        }
+    }
+}
+
+@Composable
+internal fun HomeDiscoveryHeading(title: Int, onBrowse: (() -> Unit)? = null) {
+    if (onBrowse == null) {
+        Text(stringResource(title), style = MaterialTheme.typography.titleLarge)
+    } else {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            TextButton(onClick = onBrowse) {
+                Text(stringResource(R.string.home_view_all_restaurants))
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, Modifier.padding(start = 4.dp).size(20.dp))
+            }
         }
     }
 }

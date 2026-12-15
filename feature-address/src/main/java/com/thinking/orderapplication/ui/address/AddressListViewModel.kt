@@ -2,9 +2,9 @@ package com.thinking.orderapplication.ui.address
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.thinking.orderapplication.domain.common.ApiResult
 import com.thinking.orderapplication.domain.model.Address
 import com.thinking.orderapplication.domain.repository.AddressRepository
-import com.thinking.orderapplication.domain.common.ApiResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,7 +23,18 @@ class AddressListViewModel @Inject constructor(
     private var addressLoadFailed = false
 
     init {
-        viewModelScope.launch { repository.addresses.collect { list -> _uiState.update { it.copy(addresses = list) } } }
+        viewModelScope.launch {
+            repository.addresses.collect { list ->
+                _uiState.update { state ->
+                    state.copy(
+                        addresses = list,
+                        pendingDelete = state.pendingDelete?.takeIf { pending ->
+                            list.any { it.id == pending.id }
+                        },
+                    )
+                }
+            }
+        }
         loadAddresses()
     }
 
@@ -36,7 +47,7 @@ class AddressListViewModel @Inject constructor(
                 when (val result = repository.getAddresses()) {
                     is ApiResult.Success -> {
                         addressLoadFailed = false
-                        _uiState.update { it.copy(isLoading = false, isRefreshing = false, addresses = result.data) }
+                        _uiState.update { it.copy(isLoading = false, isRefreshing = false) }
                     }
                     is ApiResult.Error -> {
                         addressLoadFailed = true
@@ -62,7 +73,7 @@ class AddressListViewModel @Inject constructor(
         _uiState.update { it.copy(deletingAddressId = address.id, errorMessage = null) }
         viewModelScope.launch {
             when (val result = repository.deleteAddress(address.id)) {
-                is ApiResult.Success -> _uiState.update { it.copy(deletingAddressId = null, pendingDelete = null, addresses = repository.addresses.value) }
+                is ApiResult.Success -> _uiState.update { it.copy(deletingAddressId = null, pendingDelete = null) }
                 is ApiResult.Error -> _uiState.update { it.copy(deletingAddressId = null, pendingDelete = null, errorMessage = result.message) }
             }
         }
@@ -73,7 +84,7 @@ class AddressListViewModel @Inject constructor(
         _uiState.update { it.copy(settingDefaultId = addressId, errorMessage = null) }
         viewModelScope.launch {
             when (val result = repository.setDefault(addressId)) {
-                is ApiResult.Success -> _uiState.update { it.copy(settingDefaultId = null, addresses = repository.addresses.value) }
+                is ApiResult.Success -> _uiState.update { it.copy(settingDefaultId = null) }
                 is ApiResult.Error -> _uiState.update { it.copy(settingDefaultId = null, errorMessage = result.message) }
             }
         }

@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -27,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -56,6 +58,76 @@ import org.junit.Test
 
 class CustomerHomeNavigationTest {
     @get:Rule val composeRule = createComposeRule()
+
+    @Test
+    fun foodDiscoveryAndUpdatesUseExistingActionsWhileMarketKeepsItsHeaderCart() {
+        val preview = mutableStateOf(OrderChannel.FOOD)
+        val actions = mutableListOf<String>()
+        composeRule.setContent {
+            MaterialTheme {
+                CustomerHomeRoute(
+                    deliveryAddress = "Home · Synthetic Demo Drop-off",
+                    onDeliveryAddress = { actions += "address" },
+                    onBrowse = { actions += "browse:${it.name}" },
+                    onSearch = { actions += "search:${it.name}" },
+                    cartItemCount = 3,
+                    onCart = { actions += "cart:${it.name}" },
+                    onFoodOrderHistory = { actions += "orders" },
+                    previewChannel = preview.value,
+                    onPreviewChannelChange = { preview.value = it },
+                    onFoodUpdates = { actions += "updates" },
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Updates").performClick()
+        composeRule.onNodeWithContentDescription("Cart, 3 items").assertDoesNotExist()
+        composeRule.onNodeWithText("Search restaurants or dishes").performClick()
+        composeRule.onNodeWithText("Browse restaurants").performClick()
+        composeRule.onNodeWithTag("home-content").performScrollToNode(hasText("View orders"))
+        composeRule.onNodeWithText("View orders").performClick()
+        composeRule.onNodeWithContentDescription("Market mode").performClick()
+        composeRule.onNodeWithContentDescription("Updates").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Cart, 3 items").performClick()
+        composeRule.runOnIdle {
+            assertEquals(OrderChannel.MARKET, preview.value)
+            assertEquals(listOf("updates", "search:FOOD", "browse:FOOD", "orders", "cart:MARKET"), actions)
+        }
+    }
+
+    @Test
+    fun foodDeliveryActionsRemainSeparateAtLargeFontInRtl() {
+        var addressClicks = 0
+        var updatesClicks = 0
+        composeRule.setContent {
+            val density = LocalDensity.current.density
+            MaterialTheme {
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density, fontScale = 2f),
+                    LocalLayoutDirection provides LayoutDirection.Rtl,
+                ) {
+                    Box(Modifier.width(320.dp)) {
+                        CustomerHomeRoute(
+                            deliveryAddress = "Home · Synthetic Demo Drop-off",
+                            onDeliveryAddress = { addressClicks++ },
+                            onBrowse = {}, onSearch = {}, cartItemCount = 0, onCart = {},
+                            onFoodOrderHistory = {}, onFoodUpdates = { updatesClicks++ },
+                        )
+                    }
+                }
+            }
+        }
+
+        val address = composeRule.onNodeWithContentDescription("Delivery address").assertIsDisplayed()
+        val bell = composeRule.onNodeWithContentDescription("Updates").assertIsDisplayed()
+        assertFalse(address.fetchSemanticsNode().boundsInRoot.overlaps(bell.fetchSemanticsNode().boundsInRoot))
+        address.performClick()
+        bell.performClick()
+        composeRule.runOnIdle {
+            assertEquals(1, addressClicks)
+            assertEquals(1, updatesClicks)
+        }
+    }
 
     @Test
     fun cartAndSearchUseDisplayedModeWithoutBrowsingOrMutatingCommerce() {

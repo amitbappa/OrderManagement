@@ -1,32 +1,81 @@
 package com.thinking.orderapplication.ui.navigation
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.thinking.orderapplication.app.navigation.R
+import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.model.*
+import com.thinking.orderapplication.ui.home.FoodIllustratedCategory
+import com.thinking.orderapplication.ui.home.RevealSelectedFoodCategory
+import com.thinking.orderapplication.ui.home.rememberFoodCategoryArtwork
 import com.thinking.orderapplication.ui.product.list.ProductCard
 import com.thinking.orderapplication.ui.store.list.StoreCard
+import com.thinking.orderapplication.ui.theme.BazaarillaDesign
 
 @Composable
-internal fun GlobalDiscoveryControls(state: GlobalDiscoveryState, onCategory: (String) -> Unit, onKind: (DiscoveryResultKind) -> Unit) {
+internal fun GlobalDiscoveryControls(
+    state: GlobalDiscoveryState,
+    onCategory: (String) -> Unit,
+    onKind: (DiscoveryResultKind) -> Unit,
+    illustrated: Boolean = false,
+    onCategorySelected: () -> Unit = {},
+) {
     val row = rememberLazyListState()
-    LaunchedEffect(state.categoryKey, state.metadata) {
-        state.metadata?.categories?.indexOfFirst { it.key == state.categoryKey }?.takeIf { it >= 0 }?.let { row.requestScrollToItem(it) }
+    val categories = state.metadata?.categories.orEmpty()
+    val selectedIndex = categories.indexOfFirst { it.key == state.categoryKey }
+    if (illustrated) {
+        RevealSelectedFoodCategory(row, state.categoryKey, selectedIndex)
+    } else {
+        LaunchedEffect(state.categoryKey, state.metadata) {
+            if (selectedIndex >= 0) row.requestScrollToItem(selectedIndex)
+        }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        LazyRow(state = row, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag("home-global-categories")) {
-            items(state.metadata?.categories.orEmpty(), key = { it.key }) { category ->
-                FilterChip(selected = state.categoryKey == category.key, onClick = { onCategory(category.key) },
-                    label = { Text(category.label) }, modifier = Modifier.widthIn(max = 280.dp).heightIn(min = 48.dp).testTag("global-category-${category.key}"))
+        val artwork = if (illustrated) rememberFoodCategoryArtwork() else null
+        if (illustrated) {
+            Text(
+                stringResource(R.string.home_browse_food_categories),
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+        LazyRow(
+            state = row,
+            contentPadding = if (illustrated) PaddingValues(4.dp) else PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (illustrated) 4.dp else 8.dp),
+            modifier = Modifier.testTag("home-global-categories").selectableGroup().then(
+                if (illustrated) Modifier.padding(horizontal = 16.dp)
+                    .clip(BazaarillaDesign.cardShape).background(MaterialTheme.colorScheme.primaryContainer)
+                else Modifier,
+            ),
+        ) {
+            items(categories, key = { it.key }) { category ->
+                val selected = state.categoryKey == category.key
+                val tag = Modifier.testTag("global-category-${category.key}")
+                if (artwork != null) {
+                    FoodIllustratedCategory(category.key, category.label, selected, {
+                        if (!selected) {
+                            onCategory(category.key)
+                            onCategorySelected()
+                        }
+                    }, artwork, tag)
+                } else {
+                    FilterChip(selected = selected, onClick = { onCategory(category.key) },
+                        label = { Text(category.label) }, modifier = tag.widthIn(max = 280.dp).heightIn(min = 48.dp))
+                }
             }
         }
         state.selectedCategory?.let { category ->
@@ -46,10 +95,12 @@ internal fun GlobalDiscoveryControls(state: GlobalDiscoveryState, onCategory: (S
 internal fun LazyListScope.globalDiscoveryResults(
     state: GlobalDiscoveryState, imageBaseUrl: String, retry: () -> Unit, loadMore: () -> Unit,
     onProduct: (Product) -> Unit, onStore: (Store) -> Unit, remaining: Boolean = false,
+    onBrowse: (() -> Unit)? = null,
 ) {
     if (!remaining) item(key = "global-status", contentType = "discovery-status") {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("global-discovery-status"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(if (state.kind == DiscoveryResultKind.DISHES) R.string.discovery_dishes else R.string.home_restaurants), style = MaterialTheme.typography.titleLarge)
+            if (state.kind == DiscoveryResultKind.DISHES) HomeDiscoveryHeading(R.string.discovery_dishes)
+            else HomeDiscoveryHeading(R.string.home_restaurants, onBrowse)
             state.selectedCategory?.let { Text(it.label) }
             state.removedCategory?.let { Text(stringResource(R.string.discovery_category_removed, it), Modifier.testTag("global-category-removed")) }
             if (state.loading || state.refreshing) CircularProgressIndicator(Modifier.testTag("global-loading"))
@@ -68,13 +119,30 @@ internal fun LazyListScope.globalDiscoveryResults(
     }
     if (!state.ready) return
     if (state.kind == DiscoveryResultKind.DISHES) {
-        val dishes = if (remaining) state.dishes.drop(HOME_FIRST_RESTAURANTS) else state.dishes.take(HOME_FIRST_RESTAURANTS)
+        // Existing Dishes results are the only source for this section; a restaurant query gives no product data.
+        val highlight = state.dishes.firstOrNull()?.takeIf { dish ->
+            onBrowse != null && state.error == null && !state.partial &&
+                dish.product.orderChannel == OrderChannel.FOOD && dish.product.active && dish.product.available &&
+                dish.storeStatus == "AVAILABLE" && dish.hasOrderableVariant && !dish.browseOnly &&
+                dish.amount.signum() >= 0 && dish.currency.isNotBlank()
+        }
+        val dishes = when {
+            highlight != null -> if (remaining) state.dishes else emptyList()
+            remaining -> state.dishes.drop(HOME_FIRST_RESTAURANTS)
+            else -> state.dishes.take(HOME_FIRST_RESTAURANTS)
+        }
         items(dishes, key = { "global-dish-${it.product.id}" }, contentType = { "discovery-dish" }) { dish ->
-            Box(Modifier.padding(horizontal = 16.dp).testTag("global-dish-${dish.product.id}")) {
-                ProductCard(dish.product, imageBaseUrl, onClick = { onProduct(dish.product) }, summary = {
+            Column(
+                Modifier.padding(horizontal = 16.dp).testTag("global-dish-${dish.product.id}"),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (dish == highlight) HomeDiscoveryHeading(R.string.home_explore_dishes)
+                ProductCard(dish.product, imageBaseUrl, onClick = { onProduct(dish.product) }, compact = dish == highlight, summary = {
                     Text(dish.product.storeName.orEmpty(), style = MaterialTheme.typography.bodyMedium)
                     Text(stringResource(if (dish.priceKind == "REFERENCE") R.string.discovery_reference_price else R.string.discovery_price,
-                        dish.currency, dish.amount.toPlainString()), style = MaterialTheme.typography.titleMedium)
+                        dish.currency, dish.amount.toPlainString()),
+                        style = if (dish == highlight) MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp)
+                            else MaterialTheme.typography.titleMedium)
                     Text(stringResource(when {
                         dish.storeStatus == "UNKNOWN" -> R.string.discovery_availability_unknown
                         !dish.product.available || !dish.hasOrderableVariant -> R.string.discovery_item_unavailable
@@ -90,11 +158,16 @@ internal fun LazyListScope.globalDiscoveryResults(
             }
         }
     } else {
-        val restaurants = if (remaining) state.restaurants.drop(HOME_FIRST_RESTAURANTS) else state.restaurants.take(HOME_FIRST_RESTAURANTS)
+        val restaurants = when {
+            onBrowse != null -> if (remaining) emptyList() else state.restaurants
+            remaining -> state.restaurants.drop(HOME_FIRST_RESTAURANTS)
+            else -> state.restaurants.take(HOME_FIRST_RESTAURANTS)
+        }
         items(restaurants, key = { "global-store-${it.store.id}" }, contentType = { "discovery-store" }) { restaurant ->
             Box(Modifier.padding(horizontal = 16.dp).testTag("global-store-${restaurant.store.id}")) {
                 StoreCard(restaurant.store, imageBaseUrl, onClick = { onStore(restaurant.store) },
-                    availabilityLabel = if (restaurant.availabilityStatus == "UNKNOWN") stringResource(R.string.discovery_availability_unknown) else null)
+                    availabilityLabel = if (restaurant.availabilityStatus == "UNKNOWN") stringResource(R.string.discovery_availability_unknown) else null,
+                    photoLed = onBrowse != null)
             }
         }
     }

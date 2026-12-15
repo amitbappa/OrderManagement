@@ -10,6 +10,8 @@ import com.thinking.orderapplication.domain.repository.ProductRepository
 import com.thinking.orderapplication.domain.repository.CartRepository
 import com.thinking.orderapplication.domain.common.ApiResult
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,28 +33,31 @@ class ProductDetailsViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(ProductDetailsUiState())
     val uiState: StateFlow<ProductDetailsUiState> = _uiState.asStateFlow()
 
+    private var disclosureJob: Job? = null
+
     init {
         loadProduct()
     }
 
-    suspend fun verifiedDisclosures(variantId: Long?): Map<String, String>? =
-        productRepository.verifiedDisclosures(productId, variantId)
-
     fun loadProduct() {
+        disclosureJob?.cancel()
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, disclosures = ProductDisclosureState.Loading) }
             when (val result = productRepository.getProduct(productId, channel)) {
-                is ApiResult.Success -> _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        product = result.data,
-                        selectedVariantId = result.data.selectableVariants
-                            .firstOrNull { variant -> variant.id == initialVariantId }
-                            ?.id ?: result.data.initialVariant()?.id,
-                        quantity = 1,
-                    )
+                is ApiResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            product = result.data,
+                            selectedVariantId = result.data.selectableVariants
+                                .firstOrNull { variant -> variant.id == initialVariantId }
+                                ?.id ?: result.data.initialVariant()?.id,
+                            quantity = 1,
+                            disclosures = ProductDisclosureState.Loading,
+                        )
+                    }
+                    loadDisclosures()
                 }
-
                 is ApiResult.Error -> _uiState.update {
                     it.copy(
                         isLoading = false,
@@ -61,6 +66,35 @@ class ProductDetailsViewModel @Inject constructor(
                     )
                 }
             }
+        }
+    }
+
+    fun retryDisclosures() {
+        if (_uiState.value.disclosures == ProductDisclosureState.Failed) loadDisclosures()
+    }
+
+    private fun loadDisclosures() {
+        val state = _uiState.value
+        val product = state.product ?: return
+        val variantId = state.selectedVariantId ?: product.defaultVariantId
+        disclosureJob?.cancel()
+        _uiState.update { it.copy(disclosures = ProductDisclosureState.Loading) }
+        disclosureJob = viewModelScope.launch {
+            val result = productRepository.verifiedDisclosures(productId, variantId)
+            ensureActive()
+            val disclosures = when (result) {
+                is ApiResult.Error -> ProductDisclosureState.Failed
+                is ApiResult.Success -> when {
+                    result.data.any { (key, value) -> key.isNotBlank() && value.isNotBlank() } ->
+                        ProductDisclosureState.Verified(result.data)
+                    // An empty successful response is the legacy unscoped case only when
+                    // the catalog supplies no variant and no default variant identity.
+                    result.data.isEmpty() && variantId == null && product.variants.isEmpty() ->
+                        ProductDisclosureState.NotApplicable
+                    else -> ProductDisclosureState.Missing
+                }
+            }
+            _uiState.update { it.copy(disclosures = disclosures) }
         }
     }
 
@@ -93,7 +127,7 @@ class ProductDetailsViewModel @Inject constructor(
     fun addToCart() {
         val state = _uiState.value
         val product = state.product ?: return
-        if (state.isAddingToCart || state.quantity < 1) return
+        if (state.isLoading || state.isAddingToCart || state.quantity < 1 || !state.disclosures.permitsPurchase) return
         if (product.variants.isNotEmpty()) {
             val selected = product.variants.firstOrNull { it.id == state.selectedVariantId }
             if (selected?.canOrder != true) {
@@ -136,16 +170,18 @@ class ProductDetailsViewModel @Inject constructor(
     fun selectVariant(variantId: Long) {
         val product = _uiState.value.product ?: return
         val variant = product.selectableVariants.firstOrNull { it.id == variantId } ?: return
-        if (_uiState.value.isAddingToCart) return
+        if (_uiState.value.isLoading || _uiState.value.isAddingToCart || _uiState.value.selectedVariantId == variantId) return
         _uiState.update {
             it.copy(
                 selectedVariantId = variant.id,
+                disclosures = ProductDisclosureState.Loading,
                 quantity = it.quantity.coerceAtMost(variant.stock.coerceAtLeast(1)),
                 addToCartMessage = null,
                 addToCartError = null,
                 showCartForConflict = false,
             )
         }
+        loadDisclosures()
     }
 
     private fun selectedStock(state: ProductDetailsUiState): Int? {

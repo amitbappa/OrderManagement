@@ -19,10 +19,13 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.thinking.orderapplication.ui.common.ErrorContent
+import com.thinking.orderapplication.ui.common.BazaarillaSecondaryButton
+import com.thinking.orderapplication.ui.theme.BazaarillaDesign
 
 @Composable
 fun ReviewsSectionRoute(
     viewModel: ReviewsViewModel = hiltViewModel(),
+    bazaarilla: Boolean = false,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     ReviewsSection(
@@ -38,6 +41,7 @@ fun ReviewsSectionRoute(
         onRequestDelete = viewModel::requestDelete,
         onDismissDelete = viewModel::dismissDelete,
         onConfirmDelete = viewModel::confirmDelete,
+        bazaarilla = bazaarilla,
     )
 }
 
@@ -55,6 +59,7 @@ fun ReviewsSection(
     onRequestDelete: (com.thinking.orderapplication.domain.model.Review) -> Unit,
     onDismissDelete: () -> Unit,
     onConfirmDelete: () -> Unit,
+    bazaarilla: Boolean = false,
 ) {
     HorizontalDivider(Modifier.padding(vertical = 20.dp))
     Column(
@@ -74,7 +79,7 @@ fun ReviewsSection(
             Text("Reviews: ${it.reviewCount}")
         }
         state.successMessage?.let {
-            Text(it, color = MaterialTheme.colorScheme.primary)
+            Text(it, color = if (bazaarilla) BazaarillaDesign.statusSuccess else MaterialTheme.colorScheme.primary)
         }
         state.errorMessage?.let { ErrorContent(it) }
 
@@ -82,7 +87,8 @@ fun ReviewsSection(
             state.isLoading -> CircularProgressIndicator(
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
-            state.summary == null -> Button(onClick = onRetry) { Text("Retry reviews") }
+            state.summary == null -> if (bazaarilla) BazaarillaSecondaryButton(onClick = onRetry) { Text("Retry reviews") }
+                else Button(onClick = onRetry) { Text("Retry reviews") }
             state.summary.reviews.isEmpty() -> Text("No reviews yet.")
         }
 
@@ -95,9 +101,11 @@ fun ReviewsSection(
                 onCancelEditor,
             )
         } else if (state.summary != null) {
-            Button(
+            val enabled = !state.isRefreshing && state.deletingReviewId == null
+            if (bazaarilla) BazaarillaSecondaryButton(onStartCreate, Modifier.fillMaxWidth(), enabled) { Text("Write a review") }
+            else Button(
                 onClick = onStartCreate,
-                enabled = !state.isRefreshing && state.deletingReviewId == null,
+                enabled = enabled,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("Write a review")

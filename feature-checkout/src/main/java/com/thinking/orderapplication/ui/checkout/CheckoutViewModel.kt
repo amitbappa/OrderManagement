@@ -10,6 +10,7 @@ import com.thinking.orderapplication.domain.repository.CartRepository
 import com.thinking.orderapplication.domain.repository.OrderRepository
 import com.thinking.orderapplication.domain.repository.AddressRepository
 import com.thinking.orderapplication.domain.common.ApiResult
+import com.thinking.orderapplication.domain.model.Address
 import com.thinking.orderapplication.domain.model.PaymentMethod
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,7 +39,6 @@ class CheckoutViewModel @Inject constructor(
         ?.let { runCatching { PaymentMethod.valueOf(it) }.getOrNull() }
     private val _uiState = MutableStateFlow(CheckoutUiState(
         supplyTaxQa = supplyTaxQa,
-        selectedAddressId = savedStateHandle[ADDRESS_KEY],
         deliveryInstructions = savedStateHandle[INSTRUCTIONS_KEY] ?: "",
         selectedPaymentMethod = restoredPaymentMethod,
         couponInput = savedStateHandle[COUPON_INPUT_KEY] ?: "",
@@ -61,17 +61,7 @@ class CheckoutViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             addressRepository.addresses.collect { addresses ->
-                val previousAddress = _uiState.value.selectedAddressId
-                _uiState.update { state ->
-                    val selected = state.selectedAddressId?.takeIf { id -> addresses.any { it.id == id } }
-                        ?: addresses.firstOrNull { it.isDefault }?.id
-                        ?: addresses.firstOrNull()?.id
-                    state.copy(addresses = addresses, selectedAddressId = selected)
-                }
-                _uiState.value.selectedAddressId?.let { selected ->
-                    savedStateHandle[ADDRESS_KEY] = selected
-                    if (selected != previousAddress) loadPreview()
-                }
+                if (showAddresses(addresses)) loadPreview()
             }
         }
         loadLatestCart()
@@ -81,13 +71,9 @@ class CheckoutViewModel @Inject constructor(
     fun loadAddresses() {
         viewModelScope.launch {
             when (val result = addressRepository.getAddresses()) {
-                is ApiResult.Success -> _uiState.update { state ->
-                    val selected = state.selectedAddressId?.takeIf { id -> result.data.any { it.id == id } }
-                        ?: result.data.firstOrNull { it.isDefault }?.id
-                        ?: result.data.firstOrNull()?.id
-                    state.copy(addresses = result.data, selectedAddressId = selected, addressError = null)
-                }.also {
-                    _uiState.value.selectedAddressId?.let { savedStateHandle[ADDRESS_KEY] = it }
+                is ApiResult.Success -> {
+                    showAddresses(addressRepository.addresses.value)
+                    _uiState.update { it.copy(addressError = null) }
                     loadPreview()
                 }
                 is ApiResult.Error -> _uiState.update { it.copy(addressError = result.message) }
@@ -95,8 +81,38 @@ class CheckoutViewModel @Inject constructor(
         }
     }
 
+    private fun showAddresses(addresses: List<Address>): Boolean {
+        val state = _uiState.value
+        val previouslySelected = state.selectedAddressId
+        val preferred = previouslySelected ?: savedStateHandle.get<Long>(ADDRESS_KEY)
+        val selected = preferred?.takeIf { id -> addresses.any { it.id == id } }
+            ?: addresses.firstOrNull { it.isDefault }?.id
+            ?: addresses.firstOrNull()?.id
+        if (selected == previouslySelected) {
+            _uiState.update { it.copy(addresses = addresses) }
+            return false
+        }
+        if (selected == null) savedStateHandle.remove<Long>(ADDRESS_KEY)
+        else savedStateHandle[ADDRESS_KEY] = selected
+        previewGeneration++
+        _uiState.update {
+            it.copy(
+                addresses = addresses,
+                selectedAddressId = selected,
+                isPreviewLoading = false,
+                preview = null,
+                previewError = null,
+                storeUnavailable = false,
+            )
+        }
+        return selected != null
+    }
+
+    private fun addressIsCurrent(addressId: Long): Boolean =
+        addressRepository.addresses.value.any { it.id == addressId }
+
     fun selectAddress(addressId: Long) {
-        if (!_uiState.value.isPlacingOrder && _uiState.value.addresses.any { it.id == addressId }) {
+        if (!_uiState.value.isPlacingOrder && addressIsCurrent(addressId)) {
             _uiState.update { it.copy(selectedAddressId = addressId, submissionError = null) }
             savedStateHandle[ADDRESS_KEY] = addressId
             loadPreview()
@@ -138,7 +154,7 @@ class CheckoutViewModel @Inject constructor(
 
     fun loadPreview() {
         val addressId = _uiState.value.selectedAddressId ?: return
-        if (_uiState.value.cart?.items.isNullOrEmpty()) return
+        if (!addressIsCurrent(addressId) || _uiState.value.cart?.items.isNullOrEmpty()) return
         val generation = ++previewGeneration
         val requestState = _uiState.value
         _uiState.update { it.copy(isPreviewLoading = true, previewError = null) }
@@ -146,7 +162,9 @@ class CheckoutViewModel @Inject constructor(
             val requestedCoupon = requestState.activeCouponCode
             val result = orderRepository.preview(channel, addressId, requestState.deliveryInstructions,
                 requestedCoupon, requestState.selectedPaymentMethod)
-            if (generation != previewGeneration || _uiState.value.selectedAddressId != addressId) return@launch
+            if (generation != previewGeneration || _uiState.value.selectedAddressId != addressId ||
+                !addressIsCurrent(addressId)
+            ) return@launch
             when (result) {
                 is ApiResult.Success -> _uiState.update {
                     val codUnavailable = it.selectedPaymentMethod == PaymentMethod.CASH_ON_DELIVERY &&
@@ -221,7 +239,7 @@ class CheckoutViewModel @Inject constructor(
             return
         }
         val addressId = state.selectedAddressId
-        if (addressId == null) {
+        if (addressId == null || !addressIsCurrent(addressId)) {
             _uiState.update { it.copy(submissionError = "Select or create a shipping address.") }
             return
         }
@@ -239,6 +257,10 @@ class CheckoutViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
+            if (!addressIsCurrent(addressId)) {
+                _uiState.update { it.copy(isPlacingOrder = false) }
+                return@launch
+            }
             when (val result = orderRepository.checkout(
                 channel,
                 addressId,
