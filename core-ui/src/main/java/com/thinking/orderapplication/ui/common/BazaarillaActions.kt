@@ -16,6 +16,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import com.thinking.orderapplication.ui.theme.BazaarillaDesign
@@ -63,6 +64,7 @@ fun BazaarillaSecondaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
     content: @Composable RowScope.() -> Unit,
 ) {
     OutlinedButton(
@@ -71,7 +73,7 @@ fun BazaarillaSecondaryButton(
         enabled = enabled,
         shape = BazaarillaDesign.controlShape,
         contentPadding = PaddingValues(horizontal = BazaarillaDesign.spacingMedium, vertical = BazaarillaDesign.spacingSmall),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, borderColor),
         colors = ButtonDefaults.outlinedButtonColors(disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant),
         content = content,
     )
