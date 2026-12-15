@@ -1,6 +1,7 @@
 package com.thinking.orderapplication.ui.checkout
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import com.thinking.orderapplication.MainDispatcherRule
 import com.thinking.orderapplication.domain.model.Cart
 import com.thinking.orderapplication.domain.model.CartItem
@@ -17,6 +18,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -160,6 +162,59 @@ class CheckoutViewModelTest {
         )
         assertNull(viewModel.uiState.value.createdOrder)
         coVerify(exactly = 0) { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, any(), any(), any()) }
+    }
+
+    @Test
+    fun `a delayed quote cannot replace the quote for the next account address`() = runTest {
+        val oldQuote = CompletableDeferred<CheckoutPreview>()
+        val currentQuote = preview().copy(storeName = "Replacement account fixture")
+        coEvery { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(cart())
+        every { addressRepository.addresses } returns addressFlow
+        coEvery { addressRepository.getAddresses() } answers { ApiResult.Success(addressFlow.value) }
+        coEvery { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.MARKET, 3, "") } coAnswers {
+            ApiResult.Success(oldQuote.await())
+        }
+        coEvery { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.MARKET, 4, "") } returns
+            ApiResult.Success(currentQuote)
+        val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isPreviewLoading)
+
+        addressFlow.value = emptyList()
+        runCurrent()
+        assertNull(viewModel.uiState.value.preview)
+        assertNull(viewModel.uiState.value.selectedAddressId)
+        addressFlow.value = listOf(address(id = 4))
+        runCurrent()
+        oldQuote.complete(preview())
+        runCurrent()
+
+        assertEquals(4L, viewModel.uiState.value.selectedAddressId)
+        assertEquals(currentQuote, viewModel.uiState.value.preview)
+        viewModel.viewModelScope.cancel()
+    }
+
+    @Test
+    fun `closing the checkout scope discards a delayed submission response`() = runTest {
+        val response = CompletableDeferred<Order>()
+        coEvery { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(cart())
+        coEvery { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3, any(), any()) } coAnswers {
+            ApiResult.Success(response.await())
+        }
+        val viewModel = createViewModel()
+        runCurrent()
+        viewModel.placeOrder()
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isPlacingOrder)
+
+        addressFlow.value = emptyList()
+        viewModel.viewModelScope.cancel()
+        response.complete(order())
+        runCurrent()
+
+        assertNull(viewModel.uiState.value.existingOrderId)
+        assertNull(viewModel.navigationEvent.value)
+        coVerify(exactly = 1) { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) }
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.thinking.orderapplication.ui.payment
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.data.local.PaymentSessionStore
 import com.thinking.orderapplication.data.local.PendingPaymentIds
@@ -10,6 +11,8 @@ import com.thinking.orderapplication.domain.repository.*
 import com.thinking.orderapplication.domain.common.ApiResult
 import io.mockk.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.*
 import org.junit.*
 import java.math.BigDecimal
@@ -41,6 +44,22 @@ class PaymentViewModelTest {
         Assert.assertEquals(PaymentStatus.PENDING, vm.state.value.payment?.status)
         Assert.assertNull(vm.state.value.selectedScenario)
         coVerify { store.save(10, 30, OrderChannel.MARKET, null) }
+    }
+
+    @Test fun `closing the recovery scope discards a delayed payment response`() = runTest(dispatcher) {
+        val response = CompletableDeferred<Payment>()
+        coEvery { payments.getForOrder(30) } coAnswers { ApiResult.Success(response.await()) }
+        val vm = viewModel()
+        runCurrent()
+        coVerify(exactly = 1) { payments.getForOrder(30) }
+
+        vm.viewModelScope.cancel()
+        response.complete(payment(PaymentStatus.PENDING))
+        runCurrent()
+
+        Assert.assertNull(vm.state.value.payment)
+        coVerify(exactly = 0) { store.save(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { payments.initialize(any()) }
     }
 
     @Test fun `missing Payment initializes once for the authoritative Order`() = runTest(dispatcher) {
