@@ -21,6 +21,7 @@ import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.model.Product
 import com.thinking.orderapplication.domain.model.Store
 import com.thinking.orderapplication.domain.model.StoreType
+import com.thinking.orderapplication.ui.product.details.ProductDisclosureState
 import com.thinking.orderapplication.ui.product.details.ProductDetailsScreen
 import com.thinking.orderapplication.ui.product.details.ProductDetailsUiState
 import com.thinking.orderapplication.ui.store.catalog.StoreCatalogScreen
@@ -77,8 +78,10 @@ class FoodConnectedAccessibilityTest {
                             onUpdates = openUpdates,
                         )
                         2 -> ProductDetailsScreen(
-                            imageBaseUrl = "", state = ProductDetailsUiState(isLoading = false, product = product),
-                            disclosures = mapOf("ingredients" to "Rice and vegetables"),
+                            imageBaseUrl = "", state = ProductDetailsUiState(
+                                isLoading = false, product = product,
+                                disclosures = ProductDisclosureState.Verified(mapOf("ingredients" to "Rice and vegetables")),
+                            ),
                             onBack = { page.value = 1 }, onRetry = {}, onDecreaseQuantity = {}, onIncreaseQuantity = {},
                             onAddToCart = {}, onSelectVariant = {}, onViewCart = {}, onOpenWishlist = {},
                             wishlistContent = { _, _ -> }, reviewsContent = {}, bazaarilla = true,

@@ -41,6 +41,7 @@ import com.thinking.orderapplication.domain.model.displayLabel
 import com.thinking.orderapplication.domain.model.catalogPrice
 import androidx.compose.ui.res.stringResource
 import com.thinking.orderapplication.core.ui.R
+import com.thinking.orderapplication.feature.product.R as ProductR
 import com.thinking.orderapplication.ui.common.CatalogImage
 import com.thinking.orderapplication.ui.common.BazaarillaUpdatesAction
 import com.thinking.orderapplication.ui.common.CartTopBarAction
@@ -69,19 +70,9 @@ fun ProductDetailsRoute(
     onUpdates: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val disclosures by androidx.compose.runtime.key(state.product?.id, state.selectedVariantId) {
-        androidx.compose.runtime.produceState(DetailDisclosures()) {
-            if (state.product != null) {
-                value = DetailDisclosures(viewModel.verifiedDisclosures(state.selectedVariantId), checking = false)
-            }
-        }
-    }
-
     ProductDetailsScreen(
         imageBaseUrl = imageBaseUrl,
         state = state,
-        disclosures = disclosures.fields.orEmpty(),
-        complianceUnavailable = state.selectedVariantId != null && disclosures.fields?.isEmpty() == true,
         onBack = onBack,
         onRetry = viewModel::loadProduct,
         onDecreaseQuantity = viewModel::decreaseQuantity,
@@ -95,20 +86,16 @@ fun ProductDetailsRoute(
         reviewsContent = reviewsContent,
         modifier = modifier,
         bazaarilla = bazaarilla,
-        checkingVariant = bazaarilla && state.selectedVariantId != null && disclosures.checking,
+        onRetryDisclosures = viewModel::retryDisclosures,
         onUpdates = onUpdates,
     )
 }
-
-private data class DetailDisclosures(val fields: Map<String, String>? = null, val checking: Boolean = true)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProductDetailsScreen(
     imageBaseUrl: String,
     state: ProductDetailsUiState,
-    disclosures: Map<String, String> = emptyMap(),
-    complianceUnavailable: Boolean = false,
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onDecreaseQuantity: () -> Unit,
@@ -122,7 +109,7 @@ fun ProductDetailsScreen(
     reviewsContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     bazaarilla: Boolean = false,
-    checkingVariant: Boolean = false,
+    onRetryDisclosures: () -> Unit = {},
     onUpdates: (() -> Unit)? = null,
 ) = BazaarillaTheme(enabled = bazaarilla) {
     Scaffold(
@@ -156,8 +143,8 @@ fun ProductDetailsScreen(
             )
             state.product != null -> ProductContent(
                 imageBaseUrl = imageBaseUrl,
-                disclosures = disclosures,
-                complianceUnavailable = complianceUnavailable,
+                disclosureState = state.disclosures,
+                onRetryDisclosures = onRetryDisclosures,
                 product = state.product,
                 quantity = state.quantity,
                 isAddingToCart = state.isAddingToCart,
@@ -175,7 +162,6 @@ fun ProductDetailsScreen(
                 reviewsContent = reviewsContent,
                 modifier = Modifier.padding(innerPadding),
                 bazaarilla = bazaarilla,
-                checkingVariant = checkingVariant,
             )
         }
     }
@@ -184,8 +170,8 @@ fun ProductDetailsScreen(
 @Composable
 private fun ProductContent(
     imageBaseUrl: String,
-    disclosures: Map<String, String>,
-    complianceUnavailable: Boolean,
+    disclosureState: ProductDisclosureState,
+    onRetryDisclosures: () -> Unit,
     product: Product,
     quantity: Int,
     isAddingToCart: Boolean,
@@ -203,12 +189,12 @@ private fun ProductContent(
     reviewsContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     bazaarilla: Boolean,
-    checkingVariant: Boolean,
 ) {
     val presentation = product.variantPresentation(selectedVariantId)
     val displayedPrice = presentation.price
     val displayedStock = presentation.stock
-    val canOrder = presentation.canOrder && !complianceUnavailable
+    val canOrder = presentation.canOrder && disclosureState.permitsPurchase
+    val disclosures = (disclosureState as? ProductDisclosureState.Verified)?.fields.orEmpty()
     val sectionSpacing = if (bazaarilla) BazaarillaDesign.spacingMedium else 20.dp
     Column(
         modifier = modifier
@@ -287,8 +273,16 @@ private fun ProductContent(
             )
         }
         HorizontalDivider(Modifier.padding(vertical = sectionSpacing))
-        if (complianceUnavailable) {
-            ErrorContent("The selected variant cannot be sold.")
+        when (disclosureState) {
+            ProductDisclosureState.Loading -> Text(stringResource(ProductR.string.product_disclosures_checking))
+            ProductDisclosureState.Missing -> ErrorContent(stringResource(ProductR.string.product_disclosures_missing))
+            ProductDisclosureState.Failed -> {
+                ErrorContent(stringResource(ProductR.string.product_disclosures_failed))
+                TextButton(onClick = onRetryDisclosures) {
+                    Text(stringResource(ProductR.string.product_disclosures_retry))
+                }
+            }
+            is ProductDisclosureState.Verified, ProductDisclosureState.NotApplicable -> Unit
         }
         Text("Quantity", style = MaterialTheme.typography.titleMedium)
         Row(
@@ -344,7 +338,7 @@ private fun ProductContent(
         if (bazaarilla) BazaarillaPrimaryButton(
             onClick = onAddToCart,
             modifier = purchaseModifier,
-            enabled = canOrder && !isAddingToCart && !checkingVariant,
+            enabled = canOrder && !isAddingToCart,
             content = purchaseContent,
         ) else Button(
             onClick = onAddToCart,

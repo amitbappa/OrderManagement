@@ -15,6 +15,7 @@ import com.thinking.orderapplication.domain.model.Product
 import com.thinking.orderapplication.domain.model.ProductReviewSummary
 import com.thinking.orderapplication.domain.model.ProductVariant
 import com.thinking.orderapplication.domain.model.UnitType
+import com.thinking.orderapplication.ui.product.details.ProductDisclosureState
 import com.thinking.orderapplication.ui.product.details.ProductDetailsScreen
 import com.thinking.orderapplication.ui.product.details.ProductDetailsUiState
 import com.thinking.orderapplication.ui.review.ReviewsSection
@@ -36,8 +37,8 @@ class ProductReviewsNavigationTest {
         )
         val unavailable = regular.copy(id = 12, name = "Unavailable portion", isDefault = false, available = false)
         val selected = mutableStateOf(regular.id)
-        val checking = mutableStateOf(true)
-        val blocked = mutableStateOf(false)
+        val verified = ProductDisclosureState.Verified(mapOf("ingredients" to "Rice"))
+        val disclosures = mutableStateOf<ProductDisclosureState>(ProductDisclosureState.Loading)
         val product = Product(
             id = 1, name = "Vegetable Biryani", description = "Synthetic menu item", price = BigDecimal.TEN, stock = 5,
             createdAt = null, updatedAt = null, active = true, orderChannel = OrderChannel.FOOD,
@@ -46,19 +47,26 @@ class ProductReviewsNavigationTest {
         var adds = 0
         composeRule.setContent {
             ProductDetailsScreen(
-                imageBaseUrl = "", state = ProductDetailsUiState(isLoading = false, product = product, selectedVariantId = selected.value),
-                disclosures = mapOf("ingredients" to "Rice"), complianceUnavailable = blocked.value,
+                imageBaseUrl = "", state = ProductDetailsUiState(
+                    isLoading = false, product = product, selectedVariantId = selected.value, disclosures = disclosures.value,
+                ),
                 onBack = {}, onRetry = {}, onDecreaseQuantity = {}, onIncreaseQuantity = {}, onAddToCart = { adds++ },
                 onSelectVariant = { selected.value = it }, onViewCart = {}, onOpenWishlist = {},
-                wishlistContent = { _, _ -> }, reviewsContent = {}, bazaarilla = true, checkingVariant = checking.value,
+                wishlistContent = { _, _ -> }, reviewsContent = {}, bazaarilla = true,
+                onRetryDisclosures = { disclosures.value = verified },
             )
         }
         val add = composeRule.onNodeWithText("Add to cart")
         add.performScrollTo().assertIsNotEnabled()
-        composeRule.runOnIdle { checking.value = false; blocked.value = true }
+        composeRule.runOnIdle { disclosures.value = ProductDisclosureState.Failed }
+        composeRule.onNodeWithText("Product disclosures could not be verified.").performScrollTo().assertIsDisplayed()
+        add.performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithText("Retry disclosures").performScrollTo().performClick()
+        add.performScrollTo().assertIsEnabled()
+        composeRule.runOnIdle { disclosures.value = ProductDisclosureState.Missing }
         composeRule.onNodeWithText("The selected variant cannot be sold.").performScrollTo().assertIsDisplayed()
         add.assertIsNotEnabled()
-        composeRule.runOnIdle { blocked.value = false }
+        composeRule.runOnIdle { disclosures.value = verified }
         composeRule.onNodeWithText("Unavailable portion", substring = true).performScrollTo().performClick()
         add.performScrollTo().assertIsNotEnabled()
         composeRule.onNodeWithText("Regular", substring = true).performScrollTo().performClick()
