@@ -3,10 +3,15 @@ package com.thinking.orderapplication.ui.cart
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import com.thinking.orderapplication.domain.model.Cart
 import com.thinking.orderapplication.domain.model.CartItem
 import org.junit.Assert.assertEquals
@@ -78,6 +83,19 @@ class CartScreenClearCartTest {
         }
 
         composeRule.onNodeWithText("Clear cart").assertDoesNotExist()
+    }
+
+    @Test
+    fun minimumQuantityIsDisabledAndBothControlsHaveAccessibleTargets() {
+        val original = cart()
+        composeRule.setContent {
+            screen(CartUiState(isLoading = false, cart = original.copy(items = original.items.map { it.copy(quantity = 1) })))
+        }
+        composeRule.onNodeWithContentDescription("Decrease quantity")
+            .assertIsNotEnabled().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithContentDescription("Increase quantity")
+            .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithText("Checkout").assertHeightIsAtLeast(48.dp)
     }
 
     @Composable
