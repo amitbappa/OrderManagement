@@ -186,7 +186,7 @@ fun CustomerNavHost(
         },
         onDestination = { destination ->
             selectedBottomDestination = destination
-            navController.navigateBottom(destination)
+            navController.selectCustomerBottomTab(destination)
         },
     ) { scaffoldPadding ->
         NavHost(
@@ -788,11 +788,16 @@ private fun NavHostController.openConnectedFoodUpdates() {
     navigateSingleTop(CustomerRoute.NOTIFICATIONS)
 }
 
-private fun NavHostController.navigateBottom(destination: CustomerBottomDestination) {
+internal fun NavHostController.selectCustomerBottomTab(destination: CustomerBottomDestination) {
+    if (destination == CustomerBottomDestination.HOME && currentDestination?.route == CustomerRoute.HOME) return
+    navigateBottom(destination, restoreTabState = destination != CustomerBottomDestination.HOME)
+}
+
+private fun NavHostController.navigateBottom(destination: CustomerBottomDestination, restoreTabState: Boolean = true) {
     navigate(destination.route) {
         popUpTo(graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true
-        restoreState = true
+        restoreState = restoreTabState
     }
 }
 
