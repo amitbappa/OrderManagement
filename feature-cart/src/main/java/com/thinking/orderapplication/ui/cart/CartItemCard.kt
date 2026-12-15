@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -15,6 +14,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.thinking.orderapplication.domain.model.CartItem
+import com.thinking.orderapplication.ui.common.BazaarillaPanel
+import com.thinking.orderapplication.ui.theme.BazaarillaDesign
 
 @Composable
 fun CartItemCard(
@@ -26,22 +27,23 @@ fun CartItemCard(
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(modifier = modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Text(item.productName, style = MaterialTheme.typography.titleLarge)
+    BazaarillaPanel(modifier = modifier.fillMaxWidth()) {
+        Column(Modifier.padding(BazaarillaDesign.screenInset)) {
+            Text(item.productName, style = MaterialTheme.typography.titleMedium)
             Text(
                 text = "Unit price: ${item.price.toPlainString()}",
-                modifier = Modifier.padding(top = 6.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = BazaarillaDesign.spacingExtraSmall),
             )
             Text(
                 text = "Item total: ${item.total.toPlainString()}",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = BazaarillaDesign.priceSize),
+                modifier = Modifier.padding(top = BazaarillaDesign.spacingExtraSmall),
             )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp),
+                    .padding(top = BazaarillaDesign.spacingMedium),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 QuantitySelector(
@@ -58,7 +60,7 @@ fun CartItemCard(
                 ) {
                     if (isRemoving) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
+                            modifier = Modifier.size(BazaarillaDesign.iconSize),
                             strokeWidth = 2.dp,
                         )
                     } else {
