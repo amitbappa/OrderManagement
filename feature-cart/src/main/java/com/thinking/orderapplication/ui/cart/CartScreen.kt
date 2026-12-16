@@ -6,20 +6,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,11 +26,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.thinking.orderapplication.ui.common.ErrorContent
+import com.thinking.orderapplication.ui.common.BazaarillaPrimaryButton
+import com.thinking.orderapplication.ui.common.BazaarillaScreenHeader
+import com.thinking.orderapplication.ui.theme.BazaarillaDesign
+import com.thinking.orderapplication.ui.theme.BazaarillaTheme
 import com.thinking.orderapplication.core.ui.R
 
 @Composable
@@ -57,7 +59,6 @@ fun CartRoute(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CartScreen(
     state: CartUiState,
@@ -72,8 +73,9 @@ fun CartScreen(
     onCheckout: () -> Unit,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
-) {
+) = BazaarillaTheme {
     val snackbarHostState = remember { SnackbarHostState() }
+    val hasOperation = state.updatingItemId != null || state.removingItemId != null || state.isClearingCart
     LaunchedEffect(state.operationMessage) {
         state.operationMessage?.let { message ->
             snackbarHostState.showSnackbar(message)
@@ -86,15 +88,13 @@ fun CartScreen(
                 if (!state.isClearingCart) onDismissClearCart()
             },
             title = { Text("Clear cart?") },
+            shape = BazaarillaDesign.cardShape,
+            containerColor = MaterialTheme.colorScheme.surface,
             text = {
                 Column {
                     Text("This will remove all items from your cart.")
                     state.clearCartErrorMessage?.let { message ->
-                        Text(
-                            text = message,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(top = 12.dp),
-                        )
+                        ErrorContent(message, Modifier.padding(top = BazaarillaDesign.spacingMedium))
                     }
                 }
             },
@@ -125,12 +125,17 @@ fun CartScreen(
     }
     Scaffold(
         modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = { Text("Shopping cart") },
-                navigationIcon = {
-                    TextButton(onClick = onBack ?: onBackToProducts) {
+            BazaarillaScreenHeader(
+                title = "Shopping cart",
+                reflowTitle = true,
+                navigation = {
+                    TextButton(
+                        onClick = onBack ?: onBackToProducts,
+                        modifier = Modifier.heightIn(min = BazaarillaDesign.touchTarget),
+                    ) {
                         Text(if (onBack == null) "Products" else stringResource(R.string.back))
                     }
                 },
@@ -138,9 +143,8 @@ fun CartScreen(
                     if (!state.cart?.items.isNullOrEmpty()) {
                         TextButton(
                             onClick = onRequestClearCart,
-                            enabled = !state.isClearingCart &&
-                                state.updatingItemId == null &&
-                                state.removingItemId == null,
+                            enabled = !hasOperation,
+                            modifier = Modifier.heightIn(min = BazaarillaDesign.touchTarget),
                         ) {
                             Text("Clear cart")
                         }
@@ -172,14 +176,10 @@ fun CartScreen(
                     .fillMaxSize()
                     .padding(innerPadding),
             ) {
-                val hasOperation =
-                    state.updatingItemId != null ||
-                        state.removingItemId != null ||
-                        state.isClearingCart
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(BazaarillaDesign.screenInset),
+                    verticalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingMedium),
                 ) {
                     items(
                         items = state.cart.items,
@@ -197,23 +197,25 @@ fun CartScreen(
                         )
                     }
                 }
-                Text(
-                    text = "Cart total: ${state.cart.totalAmount.toPlainString()}",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                )
-                Button(
-                    onClick = onCheckout,
-                    enabled = !hasOperation,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 20.dp),
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(
+                    Modifier.fillMaxWidth().padding(
+                        horizontal = BazaarillaDesign.screenInset,
+                        vertical = BazaarillaDesign.spacingMedium,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingMedium),
                 ) {
-                    Text("Checkout")
+                    Text(
+                        text = "Cart total: ${state.cart.totalAmount.toPlainString()}",
+                        style = MaterialTheme.typography.titleLarge.copy(fontSize = BazaarillaDesign.priceSize),
+                    )
+                    BazaarillaPrimaryButton(
+                        onClick = onCheckout,
+                        enabled = !hasOperation,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Checkout")
+                    }
                 }
             }
         }
@@ -234,7 +236,7 @@ private fun CartError(
         verticalArrangement = Arrangement.Center,
     ) {
         ErrorContent(message)
-        Button(
+        BazaarillaPrimaryButton(
             onClick = onRetry,
             modifier = Modifier.padding(top = 16.dp),
         ) {

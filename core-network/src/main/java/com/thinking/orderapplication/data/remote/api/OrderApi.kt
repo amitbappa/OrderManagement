@@ -7,6 +7,8 @@ import com.thinking.orderapplication.data.remote.dto.CheckoutRequestDto
 import com.thinking.orderapplication.data.remote.dto.CheckoutPreviewResponseDto
 import com.thinking.orderapplication.data.remote.dto.OrderStatusHistoryResponseDto
 import com.thinking.orderapplication.data.remote.dto.ShipmentResponseDto
+import com.thinking.orderapplication.domain.auth.SessionGeneration
+import retrofit2.http.Tag
 import retrofit2.http.Body
 import retrofit2.Response
 import retrofit2.http.GET
@@ -32,12 +34,14 @@ interface OrderApi {
     suspend fun preview(
         @Query("channel") channel: String?,
         @Body request: CheckoutRequestDto,
+        @Tag generation: SessionGeneration? = null,
     ): Response<CheckoutPreviewResponseDto>
 
     @POST("api/cart/checkout")
     suspend fun checkout(
         @Query("channel") channel: String?,
         @Body request: CheckoutRequestDto,
+        @Tag generation: SessionGeneration? = null,
     ): Response<OrderResponseDto>
 
     @GET("api/orders/my")
@@ -52,6 +56,7 @@ interface OrderApi {
     suspend fun getOrderDetails(
         @Path("id") orderId: Long,
         @Query("channel") channel: String?,
+        @Tag generation: SessionGeneration? = null,
     ): Response<OrderDetailsResponseDto>
 
     @GET("api/orders/{id}/supply-refunds")

@@ -14,6 +14,7 @@ import com.thinking.orderapplication.domain.auth.AccountScopedStateCleaner
 import com.thinking.orderapplication.domain.auth.AccountScopedStateRegistry
 import com.thinking.orderapplication.domain.auth.AccountSession
 import com.thinking.orderapplication.domain.auth.SessionGeneration
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -89,7 +90,7 @@ class CartRepositoryImpl @Inject constructor(
         channel: OrderChannel,
         request: suspend (SessionGeneration) -> ApiResult<Cart>,
     ): ApiResult<Cart> {
-        val generation = accountSession.currentGeneration()
+        val generation = coroutineContext[SessionGeneration] ?: accountSession.currentGeneration()
             ?: return ApiResult.Error("Please sign in to access your cart.", 401)
         val result = request(generation)
         if (result !is ApiResult.Success) return result

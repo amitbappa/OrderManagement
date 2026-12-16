@@ -1,7 +1,12 @@
 package com.thinking.orderapplication.domain.auth
 
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+
 /** Identifies the local session without exposing its bearer credential. */
-data class SessionGeneration(val id: String)
+data class SessionGeneration(val id: String) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<SessionGeneration>
+}
 
 interface AccountSession {
     suspend fun currentGeneration(): SessionGeneration?

@@ -13,6 +13,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.thinking.orderapplication.domain.model.*
 import androidx.compose.ui.platform.LocalContext
 import org.json.JSONObject
+import kotlinx.coroutines.launch
 
 @Composable
 fun PaymentRoute(
@@ -26,20 +27,45 @@ fun PaymentRoute(
     viewModel: PaymentViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    LaunchedEffect(state.orderConfirmed) { if (state.orderConfirmed) state.payment?.orderId?.let(onSuccess) }
+    LaunchedEffect(state.orderConfirmed) {
+        if (state.orderConfirmed) viewModel.withCurrentRoute { state.payment?.orderId?.let(onSuccess) }
+    }
     LaunchedEffect(state.checkoutExitMessage) {
-        state.checkoutExitMessage?.let {
-            onCheckoutInterrupted(it)
-            viewModel.consumeCheckoutExit()
+        state.checkoutExitMessage?.let { message ->
+            viewModel.withCurrentRoute {
+                viewModel.consumeCheckoutExit()
+                onCheckoutInterrupted(message)
+            }
         }
     }
+    val routeScope = rememberCoroutineScope()
     val effectiveBack = if (state.payment?.status == PaymentStatus.SUCCESS) onBackAfterSuccess else onBack
-    val effectiveOrderDetails = if (state.payment?.status == PaymentStatus.SUCCESS) onOrderDetailsAfterSuccess else onOrderDetails
+    val effectiveOrderDetails: (Long) -> Unit = { orderId ->
+        routeScope.launch {
+            viewModel.withCurrentRoute {
+                if (state.payment?.status == PaymentStatus.SUCCESS) onOrderDetailsAfterSuccess(orderId)
+                else onOrderDetails(orderId)
+            }
+        }
+    }
     val checkout = state.razorpayCheckout
     val host = LocalContext.current as? RazorpayCheckoutHost
     LaunchedEffect(checkout) {
         if (checkout != null && host != null) {
-            host.launchRazorpay(JSONObject().apply { put("key", checkout.keyId); put("order_id", checkout.providerOrderId); put("amount", checkout.amountMinor); put("currency", checkout.currency); put("name", "FoodNest"); put("description", "Order ${checkout.paymentReference}"); put("retry", JSONObject().put("enabled", false)) }, viewModel::razorpaySuccess) { _, message -> viewModel.razorpayFailure(message) }
+            viewModel.withCurrentRoute { generation ->
+                val options = JSONObject().apply {
+                    put("key", checkout.keyId)
+                    put("order_id", checkout.providerOrderId)
+                    put("amount", checkout.amountMinor)
+                    put("currency", checkout.currency)
+                    put("name", "FoodNest")
+                    put("description", "Order ${checkout.paymentReference}")
+                    put("retry", JSONObject().put("enabled", false))
+                }
+                host.launchRazorpay(options, generation, viewModel::razorpaySuccess) { _, message ->
+                    viewModel.razorpayFailure(message)
+                }
+            }
         }
     }
     PaymentScreen(

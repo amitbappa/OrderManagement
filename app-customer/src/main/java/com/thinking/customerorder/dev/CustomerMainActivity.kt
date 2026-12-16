@@ -15,6 +15,8 @@ import com.razorpay.Checkout
 import com.razorpay.PaymentResultWithDataListener
 import com.razorpay.PaymentData
 import org.json.JSONObject
+import com.thinking.orderapplication.domain.auth.SessionGeneration
+import com.thinking.orderapplication.domain.auth.AccountSession
 import com.thinking.orderapplication.ui.payment.RazorpayCheckoutHost
 import com.thinking.orderapplication.ui.payment.RazorpayResultRouter
 import androidx.lifecycle.lifecycleScope
@@ -32,17 +34,28 @@ class CustomerMainActivity : ComponentActivity(), RazorpayCheckoutHost, PaymentR
     @Inject lateinit var notificationRouter: CustomerNotificationRouter
     @Inject lateinit var notificationTokenRegistrar: NotificationTokenRegistrar
     @Inject lateinit var tokenStorage: TokenStorage
+    @Inject lateinit var accountSession: AccountSession
     @Inject lateinit var razorpayResults: RazorpayResultRouter
-    override fun launchRazorpay(options: JSONObject, onSuccess: (String, String, String) -> Unit, onFailure: (Int, String) -> Unit) {
+    private var providerGeneration: SessionGeneration? = null
+    private var providerOrder: String? = null
+
+    override fun launchRazorpay(options: JSONObject, generation: SessionGeneration, onSuccess: (String, String, String) -> Unit, onFailure: (Int, String) -> Unit) {
         val keyId = options.optString("key")
         if (keyId.isBlank()) {
-            razorpayResults.failure(-1, "Razorpay checkout configuration is unavailable.")
+            razorpayResults.failure(generation, -1, "Razorpay checkout configuration is unavailable.")
             return
         }
+        providerGeneration = generation
+        providerOrder = options.optString("order_id")
         Checkout().apply { setKeyID(keyId); open(this@CustomerMainActivity, options) }
     }
     override fun onPaymentSuccess(paymentId: String, data: PaymentData) {
-        razorpayResults.success(paymentId, data.orderId.orEmpty(), data.signature.orEmpty())
+        val generation = takeProviderGeneration(data.orderId) ?: return
+        lifecycleScope.launch {
+            accountSession.publishIfCurrent(generation) {
+                razorpayResults.success(generation, paymentId, data.orderId.orEmpty(), data.signature.orEmpty())
+            }
+        }
     }
     override fun onPaymentError(code: Int, response: String, data: PaymentData) {
         val message = if (code == Checkout.PAYMENT_CANCELED) {
@@ -50,10 +63,31 @@ class CustomerMainActivity : ComponentActivity(), RazorpayCheckoutHost, PaymentR
         } else {
             "Razorpay checkout failed. Refresh payment status before retrying."
         }
-        razorpayResults.failure(code, message, data.orderId)
+        val generation = takeProviderGeneration(data.orderId) ?: return
+        lifecycleScope.launch {
+            accountSession.publishIfCurrent(generation) {
+                razorpayResults.failure(generation, code, message, data.orderId)
+            }
+        }
     }
+    private fun takeProviderGeneration(callbackOrder: String?): SessionGeneration? {
+        if (!callbackOrder.isNullOrBlank() && callbackOrder != providerOrder) return null
+        val generation = providerGeneration
+        providerGeneration = null
+        providerOrder = null
+        return generation
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("providerSessionGeneration", providerGeneration?.id)
+        outState.putString("providerOrder", providerOrder)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        providerGeneration = savedInstanceState?.getString("providerSessionGeneration")?.let(::SessionGeneration)
+        providerOrder = savedInstanceState?.getString("providerOrder")
         routeNotification(intent?.dataString)
         lifecycleScope.launch {
             tokenStorage.token.distinctUntilChanged().collect { authToken ->

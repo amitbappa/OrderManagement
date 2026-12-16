@@ -3,6 +3,7 @@ package com.thinking.orderapplication.ui.common
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -27,6 +28,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.thinking.orderapplication.core.ui.R
 import com.thinking.orderapplication.ui.theme.BazaarillaDesign
@@ -36,20 +40,58 @@ import com.thinking.orderapplication.ui.theme.BazaarillaDesign
 fun BazaarillaScreenHeader(
     title: String,
     navigation: @Composable () -> Unit = {},
+    reflowTitle: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Column(Modifier.background(MaterialTheme.colorScheme.background).windowInsetsPadding(TopAppBarDefaults.windowInsets)) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 64.dp)
-                .padding(horizontal = BazaarillaDesign.screenInset, vertical = BazaarillaDesign.spacingSmall),
-            horizontalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingSmall),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            navigation()
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-            actions()
+        if (reflowTitle) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val fontScale = LocalDensity.current.fontScale
+                // Reserve room for the Cart title and both text actions as type scales up.
+                val stackTitle = maxWidth < 280.dp * fontScale
+                if (stackTitle) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = BazaarillaDesign.screenInset)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            navigation()
+                            Spacer(Modifier.weight(1f))
+                            actions()
+                        }
+                        Text(
+                            title,
+                            Modifier.padding(bottom = BazaarillaDesign.spacingSmall).semantics { heading() },
+                            style = MaterialTheme.typography.headlineSmall,
+                        )
+                    }
+                } else {
+                    HeaderRow(title, navigation, actions, Modifier.semantics { heading() })
+                }
+            }
+        } else {
+            HeaderRow(title, navigation, actions)
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+@Composable
+private fun HeaderRow(
+    title: String,
+    navigation: @Composable () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+    titleModifier: Modifier = Modifier,
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp)
+            .padding(horizontal = BazaarillaDesign.screenInset, vertical = BazaarillaDesign.spacingSmall),
+        horizontalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingSmall),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        navigation()
+        Text(title, titleModifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+        actions()
     }
 }
 

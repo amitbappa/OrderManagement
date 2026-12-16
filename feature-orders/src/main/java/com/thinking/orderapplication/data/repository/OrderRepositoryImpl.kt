@@ -1,6 +1,9 @@
 package com.thinking.orderapplication.data.repository
 
 import com.google.gson.Gson
+import com.thinking.orderapplication.domain.auth.SessionGeneration
+import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.CancellationException
 import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.data.remote.api.OrderApi
 import com.thinking.orderapplication.data.remote.dto.CheckoutRequestDto
@@ -19,7 +22,7 @@ class OrderRepositoryImpl @Inject constructor(
 ) : OrderRepository {
     override suspend fun preview(channel: OrderChannel, addressId: Long, deliveryInstructions: String?, couponCode: String?, paymentMethod: PaymentMethod) = execute(
         request = { orderApi.preview(channel.backendValue, CheckoutRequestDto(addressId, deliveryInstructions.normalized(), couponCode = couponCode.normalized(), paymentMethod = paymentMethod.name,
-            merchandiseTaxVerification = true.takeIf { supplyTaxQa })) },
+            merchandiseTaxVerification = true.takeIf { supplyTaxQa }), coroutineContext[SessionGeneration]) },
         transform = { it.toDomain() }, defaultMessage = ::checkoutDefaultMessage,
     )
 
@@ -44,6 +47,7 @@ class OrderRepositoryImpl @Inject constructor(
                     quoteVersion = quoteVersion,
                     merchandiseTaxVerification = true.takeIf { supplyTaxQa },
                 ),
+                coroutineContext[SessionGeneration],
             )
         },
         transform = { dto -> dto.toDomain().requireChannel(channel) },
@@ -60,7 +64,7 @@ class OrderRepositoryImpl @Inject constructor(
     )
 
     override suspend fun getOrderDetails(orderId: Long, channel: OrderChannel?) = execute(
-        request = { orderApi.getOrderDetails(orderId, channel?.backendValue) },
+        request = { orderApi.getOrderDetails(orderId, channel?.backendValue, coroutineContext[SessionGeneration]) },
         transform = { dto -> dto.toDomain().also { if (channel != null) it.requireChannel(channel) } },
         defaultMessage = ::detailsDefaultMessage,
     )
@@ -120,6 +124,8 @@ class OrderRepositoryImpl @Inject constructor(
                 ApiResult.Error(backend?.message?.takeIf(String::isNotBlank) ?: defaultMessage(response.code()), response.code(), backend?.code)
             }
         }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
     } catch (_: ChannelMismatchException) {
         ApiResult.Error("This order is not available in this application.", 404)
     } catch (_: IOException) {
