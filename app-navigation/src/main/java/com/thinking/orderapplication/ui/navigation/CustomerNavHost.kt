@@ -114,7 +114,7 @@ fun CustomerNavHost(
         if (currentRoute != CustomerRoute.HOME) homeBottomBarVisible = true
     }
 
-    var observedSession by remember { mutableStateOf(sessionId) }
+    var observedSession by rememberSaveable { mutableStateOf(sessionId) }
     LaunchedEffect(sessionId) {
         if (sessionId != null) {
             if (homeSession.previewChannel == null) sessionViewModel.saveHomePreview(sessionId, initialPreview, onlyIfMissing = true)
@@ -567,11 +567,9 @@ fun CustomerNavHost(
                     ),
                 ) { entry ->
                     val channel = entry.requireChannel()
-                    val recovered = entry.arguments?.getBoolean(CustomerRoute.RECOVERED) == true
                     PaymentRoute(
                         onBack = {
-                            if (recovered) navController.navigateBottom(CustomerBottomDestination.ORDERS)
-                            else navController.returnToCheckout("Payment is still pending. You can resume it from Checkout.")
+                            navController.leaveCustomerPayment(entry, PENDING_PAYMENT_RETURN_MESSAGE)
                         },
                         onBackAfterSuccess = { navController.openCustomerOrdersAfterPayment() },
                         onOrderDetails = {
@@ -583,9 +581,13 @@ fun CustomerNavHost(
                         },
                         onOrderDetailsAfterSuccess = { navController.trackCustomerOrderAfterPayment(channel, it) },
                         onSuccess = { navController.trackCustomerOrderAfterPayment(channel, it) },
-                        onCheckoutInterrupted = { message ->
-                            if (recovered) navController.navigateBottom(CustomerBottomDestination.ORDERS)
-                            else navController.returnToCheckout(message)
+                        onCheckoutInterrupted = { navController.leaveCustomerPayment(entry, it) },
+                        onLeavingPayment = { generation ->
+                            if (navController.currentBackStackEntry != entry) false
+                            else {
+                                paymentRecoveryViewModel.paymentLeft(generation, entry.requireOrderId(), channel)
+                                true
+                            }
                         },
                         sandboxPaymentAllowed = config.sandboxPaymentAllowed,
                         bazaarillaChannel = channel,
@@ -755,7 +757,8 @@ internal object CustomerRoute {
         "customer/checkout/address-editor?$ADDRESS_ID=$id"
 }
 
-private const val PAYMENT_RETURN_MESSAGE = "paymentReturnMessage"
+internal const val PAYMENT_RETURN_MESSAGE = "paymentReturnMessage"
+private const val PENDING_PAYMENT_RETURN_MESSAGE = "Payment is still pending. You can resume it from Checkout."
 private const val CHECKOUT_RETURNED_ADDRESS_ID = "checkoutReturnedAddressId"
 
 private fun channelArguments() = listOf(navArgument(ORDER_CHANNEL_ROUTE_ARGUMENT) { type = NavType.StringType })
@@ -842,14 +845,26 @@ private fun NavHostController.trackCustomerOrderAfterPayment(channel: OrderChann
     }
 }
 
-private fun NavHostController.returnToCheckout(message: String) {
-    val checkoutEntry = runCatching { getBackStackEntry(CustomerRoute.CHECKOUT) }.getOrNull()
-    if (checkoutEntry == null) {
-        navigateBottom(CustomerBottomDestination.ORDERS)
-        return
+internal fun NavHostController.leaveCustomerPayment(paymentEntry: NavBackStackEntry, message: String) {
+    if (currentBackStackEntry != paymentEntry) return
+    val recovered = paymentEntry.arguments?.getBoolean(CustomerRoute.RECOVERED) == true ||
+        (paymentEntry.arguments?.getLong(PaymentViewModel.RECOVERED_PAYMENT_ID_KEY) ?: -1L) > 0
+    val origin = previousBackStackEntry
+    if (!recovered && origin != null &&
+        origin.arguments?.getString(ORDER_CHANNEL_ROUTE_ARGUMENT) == paymentEntry.requireChannel().name
+    ) {
+        when (origin.destination.route) {
+            CustomerRoute.ORDER_DETAILS -> {
+                if (origin.requireOrderId() == paymentEntry.requireOrderId() && popBackStack()) return
+            }
+            CustomerRoute.CHECKOUT -> {
+                origin.savedStateHandle[PAYMENT_RETURN_MESSAGE] = message
+                if (popBackStack()) return
+            }
+        }
     }
-    checkoutEntry.savedStateHandle[PAYMENT_RETURN_MESSAGE] = message
-    popBackStack(CustomerRoute.CHECKOUT, false)
+    // A saved Orders tab may contain this very Payment destination. Open Orders without restoring it.
+    openCustomerOrdersAfterPayment()
 }
 
 private fun NavHostController.openCustomerTarget(

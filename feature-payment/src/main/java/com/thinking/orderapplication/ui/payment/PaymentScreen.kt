@@ -10,6 +10,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.thinking.orderapplication.domain.auth.SessionGeneration
 import com.thinking.orderapplication.domain.model.*
 import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.ui.common.BazaarillaBackAction
@@ -34,29 +35,45 @@ fun PaymentRoute(
     onOrderDetails: (Long) -> Unit,
     onOrderDetailsAfterSuccess: (Long) -> Unit,
     onCheckoutInterrupted: (String) -> Unit = {},
+    onLeavingPayment: (SessionGeneration) -> Boolean = { true },
     sandboxPaymentAllowed: Boolean = false,
     bazaarillaChannel: OrderChannel? = null,
     viewModel: PaymentViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(state.orderConfirmed) {
-        if (state.orderConfirmed) viewModel.withCurrentRoute { state.payment?.orderId?.let(onSuccess) }
+        if (state.orderConfirmed) viewModel.withCurrentRoute { generation ->
+            if (onLeavingPayment(generation)) state.payment?.orderId?.let(onSuccess)
+        }
     }
     LaunchedEffect(state.checkoutExitMessage) {
         state.checkoutExitMessage?.let { message ->
-            viewModel.withCurrentRoute {
-                viewModel.consumeCheckoutExit()
-                onCheckoutInterrupted(message)
+            viewModel.withCurrentRoute { generation ->
+                if (onLeavingPayment(generation)) {
+                    viewModel.consumeCheckoutExit()
+                    onCheckoutInterrupted(message)
+                }
             }
         }
     }
     val routeScope = rememberCoroutineScope()
-    val effectiveBack = if (state.payment?.status == PaymentStatus.SUCCESS) onBackAfterSuccess else onBack
+    val effectiveBack: () -> Unit = {
+        routeScope.launch {
+            viewModel.withCurrentRoute { generation ->
+                if (onLeavingPayment(generation)) {
+                    if (viewModel.state.value.payment?.status == PaymentStatus.SUCCESS) onBackAfterSuccess()
+                    else onBack()
+                }
+            }
+        }
+    }
     val effectiveOrderDetails: (Long) -> Unit = { orderId ->
         routeScope.launch {
-            viewModel.withCurrentRoute {
-                if (state.payment?.status == PaymentStatus.SUCCESS) onOrderDetailsAfterSuccess(orderId)
-                else onOrderDetails(orderId)
+            viewModel.withCurrentRoute { generation ->
+                if (onLeavingPayment(generation)) {
+                    if (viewModel.state.value.payment?.status == PaymentStatus.SUCCESS) onOrderDetailsAfterSuccess(orderId)
+                    else onOrderDetails(orderId)
+                }
             }
         }
     }
@@ -94,7 +111,7 @@ fun PaymentScreen(state: PaymentUiState, onBack: () -> Unit, onOrderDetails: (Lo
     onRazorpay: () -> Unit, razorpayAvailable: Boolean, sandboxPaymentAllowed: Boolean,
     bazaarillaChannel: OrderChannel? = null,
 ) {
-    BackHandler(enabled = state.payment?.status == PaymentStatus.SUCCESS, onBack = onBack)
+    BackHandler(onBack = onBack)
     val styled = bazaarillaChannel != null &&
         (state.payment == null || state.payment.status in setOf(PaymentStatus.PENDING, PaymentStatus.FAILED))
     BazaarillaTheme(enabled = styled) {
@@ -112,7 +129,9 @@ fun PaymentScreen(state: PaymentUiState, onBack: () -> Unit, onOrderDetails: (Lo
                     CircularProgressIndicator()
                     return@Column
                 }
-                if (razorpayAvailable && shouldOfferRazorpay(state.payment)) {
+                if (razorpayAvailable && (state.payment != null || !state.existingPaymentRequired) &&
+                    shouldOfferRazorpay(state.payment)
+                ) {
                     PaymentAction(
                         if (state.isVerifying) "Verifying payment…" else "Pay securely with Razorpay",
                         onRazorpay, styled, enabled = !state.isProcessing && !state.isVerifying && state.razorpayCheckout == null,

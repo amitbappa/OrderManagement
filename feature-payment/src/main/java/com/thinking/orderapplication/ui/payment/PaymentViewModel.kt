@@ -3,6 +3,7 @@ package com.thinking.orderapplication.ui.payment
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.data.local.PaymentSessionStore
 import com.thinking.orderapplication.domain.auth.AccountSession
 import com.thinking.orderapplication.domain.auth.SessionGeneration
@@ -10,6 +11,7 @@ import com.thinking.orderapplication.domain.channel.LegacyMarketScreenOrderChann
 import com.thinking.orderapplication.domain.channel.ORDER_CHANNEL_ROUTE_ARGUMENT
 import com.thinking.orderapplication.domain.channel.ScreenOrderChannelResolver
 import com.thinking.orderapplication.domain.common.ApiResult
+import com.thinking.orderapplication.domain.model.Order
 import com.thinking.orderapplication.domain.model.Payment
 import com.thinking.orderapplication.domain.model.PaymentStatus
 import com.thinking.orderapplication.domain.model.RazorpayCheckout
@@ -30,7 +32,7 @@ import kotlinx.coroutines.withContext
 
 @HiltViewModel
 class PaymentViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
     private val payments: PaymentRepository,
     private val orders: OrderRepository,
     private val store: PaymentSessionStore,
@@ -40,9 +42,11 @@ class PaymentViewModel @Inject constructor(
 ) : ViewModel() {
     private val channel = channelResolver.resolve(savedStateHandle[ORDER_CHANNEL_ROUTE_ARGUMENT])
     private val orderId: Long = checkNotNull(savedStateHandle[ORDER_ID_KEY])
-    private val recoveredPaymentId = savedStateHandle.get<Long>(RECOVERED_PAYMENT_ID_KEY)?.takeIf { it > 0 }
-    private val recovering = recoveredPaymentId != null || savedStateHandle.get<Boolean>(RECOVERED_KEY) == true
-    private val _state = MutableStateFlow(PaymentUiState())
+    private var expectedPaymentId = savedStateHandle.get<Long>(RECOVERED_PAYMENT_ID_KEY)?.takeIf { it > 0 }
+        ?: savedStateHandle.get<Long>(VERIFIED_PAYMENT_ID_KEY)
+    private val _state = MutableStateFlow(PaymentUiState(
+        existingPaymentRequired = expectedPaymentId != null || savedStateHandle.get<Boolean>(RECOVERED_KEY) == true,
+    ))
     val state: StateFlow<PaymentUiState> = _state.asStateFlow()
     private var orderValidated = false
     private var operation: Job? = null
@@ -98,9 +102,18 @@ class PaymentViewModel @Inject constructor(
     fun loadOrInitialize() = launchOperation { session ->
         if (!update(session) { it.copy(isLoading = true, isRefreshing = true, errorMessage = null) }) return@launchOperation
         if (!validateOrder(session)) return@launchOperation
+        val storedPayment = store.current(session)?.takeIf { it.orderId == orderId && it.channel == channel }
+        if (!accountSession.publishIfCurrent(session) {
+                if (expectedPaymentId == null && storedPayment != null) {
+                    expectedPaymentId = storedPayment.paymentId
+                    savedStateHandle[VERIFIED_PAYMENT_ID_KEY] = storedPayment.paymentId
+                    _state.update { it.copy(existingPaymentRequired = true) }
+                }
+            }
+        ) return@launchOperation
         when (val existing = payments.getForOrder(orderId)) {
             is ApiResult.Success -> accept(session, existing.data, confirmed = existing.data.status == PaymentStatus.SUCCESS)
-            is ApiResult.Error -> if (existing.statusCode == 404 && !recovering) {
+            is ApiResult.Error -> if (existing.statusCode == 404 && !_state.value.existingPaymentRequired) {
                 initialize(session)
             } else {
                 finishWithError(session, existing.message)
@@ -130,6 +143,7 @@ class PaymentViewModel @Inject constructor(
     }
 
     fun beginRazorpay() {
+        if (_state.value.existingPaymentRequired && _state.value.payment == null) return
         if (_state.value.isProcessing || _state.value.razorpayCheckout != null || !shouldOfferRazorpay(_state.value.payment)) return
         launchOperation { session ->
             if (!update(session) { it.copy(isProcessing = true, errorMessage = null) }) return@launchOperation
@@ -182,6 +196,10 @@ class PaymentViewModel @Inject constructor(
             is ApiResult.Success -> {
                 if (!accountSession.publishIfCurrent(session) {}) return
                 val order = orders.getOrderDetails(orderId, channel)
+                if (order is ApiResult.Success && !order.data.matchesRoute()) {
+                    rejectOrder(session)
+                    return
+                }
                 accept(session, result.data, confirmed = result.data.status == PaymentStatus.SUCCESS && order is ApiResult.Success)
             }
             is ApiResult.Error -> finishWithError(session, result.message)
@@ -201,13 +219,21 @@ class PaymentViewModel @Inject constructor(
     }
 
     private suspend fun accept(session: SessionGeneration, payment: Payment, confirmed: Boolean = false) {
-        if (payment.orderId != orderId || (recoveredPaymentId != null && recoveredPaymentId != payment.id)) {
-            finishWithError(session, "This payment is not available for the order.")
+        if (payment.orderId != orderId || (expectedPaymentId != null && expectedPaymentId != payment.id)) {
+            update(session) {
+                it.settled().copy(payment = null, orderConfirmed = false, errorMessage = "This payment is not available for the order.")
+            }
             return
         }
         if (payment.status == PaymentStatus.SUCCESS && confirmed) store.clear(session, payment.id, orderId, channel)
         else store.save(session, payment.id, orderId, channel)
-        update(session) { it.settled().copy(payment = payment, orderConfirmed = confirmed, errorMessage = null) }
+        accountSession.publishIfCurrent(session) {
+            expectedPaymentId = payment.id
+            savedStateHandle[VERIFIED_PAYMENT_ID_KEY] = payment.id
+            _state.update {
+                it.settled().copy(payment = payment, orderConfirmed = confirmed, errorMessage = null, existingPaymentRequired = true)
+            }
+        }
     }
 
     private suspend fun finishWithError(session: SessionGeneration, message: String?) {
@@ -222,7 +248,15 @@ class PaymentViewModel @Inject constructor(
     private suspend fun validateOrder(session: SessionGeneration): Boolean {
         if (orderValidated) return true
         return when (val result = orders.getOrderDetails(orderId, channel)) {
-            is ApiResult.Success -> accountSession.publishIfCurrent(session) { orderValidated = true }
+            is ApiResult.Success -> if (result.data.matchesRoute()) {
+                accountSession.publishIfCurrent(session) {
+                    orderValidated = true
+                    if (result.data.paymentStatus != null) _state.update { it.copy(existingPaymentRequired = true) }
+                }
+            } else {
+                rejectOrder(session)
+                false
+            }
             is ApiResult.Error -> {
                 update(session) {
                     it.settled().copy(
@@ -236,10 +270,22 @@ class PaymentViewModel @Inject constructor(
         }
     }
 
+    private fun Order.matchesRoute() = id == orderId &&
+        (orderChannel == OrderChannel.UNKNOWN || orderChannel == channel)
+
+    private suspend fun rejectOrder(session: SessionGeneration) {
+        update(session) {
+            it.settled().copy(
+                payment = null, orderConfirmed = false, errorMessage = "This order is not available in this application.",
+            )
+        }
+    }
+
     companion object {
         const val ORDER_ID_KEY = "orderId"
         const val RECOVERED_KEY = "recovered"
         const val RECOVERED_PAYMENT_ID_KEY = "recoveredPaymentId"
         private const val ROUTE_SESSION_KEY = "paymentSessionGeneration"
+        private const val VERIFIED_PAYMENT_ID_KEY = "verifiedPaymentId"
     }
 }

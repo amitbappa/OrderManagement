@@ -145,6 +145,7 @@ class PaymentViewModelTest {
     }
 
     @Test fun `missing Payment initializes once for the authoritative Order`() = runTest(dispatcher) {
+        coEvery { store.current(session) } returns null
         val pending = payment(PaymentStatus.PENDING)
         coEvery { payments.getForOrder(30) } returns ApiResult.Error("Payment not found", 404)
         coEvery { payments.initialize(30) } returns ApiResult.Success(pending)
@@ -158,6 +159,7 @@ class PaymentViewModelTest {
     }
 
     @Test fun `initialization failure has no false Payment success`() = runTest(dispatcher) {
+        coEvery { store.current(session) } returns null
         coEvery { payments.getForOrder(30) } returns ApiResult.Error("Payment not found", 404)
         coEvery { payments.initialize(30) } returns ApiResult.Error("Payment service unavailable", 500)
         val vm = viewModel()
@@ -166,6 +168,62 @@ class PaymentViewModelTest {
         Assert.assertNull(vm.state.value.payment)
         Assert.assertFalse(vm.state.value.orderConfirmed)
         Assert.assertEquals("Payment service unavailable", vm.state.value.errorMessage)
+    }
+
+    @Test fun `reopening a known payment checks the original identity without initializing`() = runTest(dispatcher) {
+        coEvery { payments.getForOrder(30) } returnsMany listOf(
+            ApiResult.Error("Payment not found", 404),
+            ApiResult.Success(payment(PaymentStatus.PENDING).copy(id = 11)),
+            ApiResult.Success(payment(PaymentStatus.FAILED)),
+        )
+        val vm = viewModel()
+        advanceUntilIdle()
+        Assert.assertTrue(vm.state.value.existingPaymentRequired)
+        Assert.assertEquals("Payment not found", vm.state.value.errorMessage)
+        vm.beginRazorpay()
+        vm.refresh()
+        advanceUntilIdle()
+        Assert.assertNull(vm.state.value.payment)
+        vm.refresh()
+        advanceUntilIdle()
+
+        Assert.assertEquals(10L, vm.state.value.payment?.id)
+        Assert.assertEquals(PaymentStatus.FAILED, vm.state.value.payment?.status)
+        coVerify(exactly = 1) { store.save(session, 10, 30, OrderChannel.MARKET, null) }
+        coVerify(exactly = 0) { store.clear(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { payments.initialize(any()) }
+        coVerify(exactly = 0) { payments.initializeRazorpay(any()) }
+        coVerify(exactly = 0) { payments.process(any(), any()) }
+        coVerify(exactly = 0) { payments.retry(any()) }
+    }
+
+    @Test fun `authoritative order with a payment cannot initialize a missing payment without local state`() = runTest(dispatcher) {
+        coEvery { store.current(session) } returns null
+        coEvery { orders.getOrderDetails(30, OrderChannel.MARKET) } returns
+            ApiResult.Success(order("CREATED").copy(paymentStatus = PaymentStatus.FAILED))
+        coEvery { payments.getForOrder(30) } returns ApiResult.Error("Payment unavailable", 404)
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        Assert.assertTrue(vm.state.value.existingPaymentRequired)
+        Assert.assertEquals("Payment unavailable", vm.state.value.errorMessage)
+        coVerify(exactly = 0) { payments.initialize(any()) }
+    }
+
+    @Test fun `order or channel mismatch on a successful order response prevents payment access`() = runTest(dispatcher) {
+        coEvery { orders.getOrderDetails(30, OrderChannel.MARKET) } returnsMany listOf(
+            ApiResult.Success(order("CREATED").copy(id = 31)),
+            ApiResult.Success(order("CREATED").copy(orderChannel = OrderChannel.FOOD)),
+        )
+        val vm = viewModel()
+        advanceUntilIdle()
+        Assert.assertEquals("This order is not available in this application.", vm.state.value.errorMessage)
+        vm.refresh()
+        advanceUntilIdle()
+        Assert.assertNull(vm.state.value.payment)
+        Assert.assertEquals("This order is not available in this application.", vm.state.value.errorMessage)
+        coVerify(exactly = 0) { payments.getForOrder(any()) }
+        coVerify(exactly = 0) { payments.initialize(any()) }
     }
 
     @Test fun `restored successful Payment is final clears recovery and never initializes or retries`() = runTest(dispatcher) {

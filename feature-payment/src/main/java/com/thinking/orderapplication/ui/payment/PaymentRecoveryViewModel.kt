@@ -31,6 +31,7 @@ class PaymentRecoveryViewModel @Inject constructor(
     private var observingSessions = false
     private var navigationGeneration: SessionGeneration? = null
     private val navigatedPayments = mutableSetOf<Pair<Long, Long>>()
+    private val departedOrders = mutableSetOf<Pair<Long, OrderChannel>>()
 
     // The root calls this on the main thread. One observer owns the retry budget across recompositions.
     fun observeLegacyRecovery(fixedChannel: OrderChannel? = null) {
@@ -89,13 +90,28 @@ class PaymentRecoveryViewModel @Inject constructor(
     }
 
     suspend fun navigateIfCurrent(context: SessionPendingPayment, navigate: () -> Unit) {
-        store.navigateIfCurrent(context) {
-            if (navigationGeneration != context.generation) {
-                navigationGeneration = context.generation
-                navigatedPayments.clear()
+        store.navigateIfCurrent(context) publish@{
+            useNavigationGeneration(context.generation)
+            val channel = context.ids.channel ?: return@publish
+            if ((context.ids.orderId to channel) !in departedOrders &&
+                navigatedPayments.add(context.ids.orderId to context.ids.paymentId)
+            ) {
+                navigate()
             }
-            if (navigatedPayments.add(context.ids.orderId to context.ids.paymentId)) navigate()
         }
+    }
+
+    /** Called inside the account publication lock. The persisted pending payment stays recoverable. */
+    fun paymentLeft(generation: SessionGeneration, orderId: Long, channel: OrderChannel) {
+        useNavigationGeneration(generation)
+        departedOrders.add(orderId to channel)
+    }
+
+    private fun useNavigationGeneration(generation: SessionGeneration) {
+        if (navigationGeneration == generation) return
+        navigationGeneration = generation
+        navigatedPayments.clear()
+        departedOrders.clear()
     }
 
     private companion object {

@@ -14,4 +14,5 @@ data class PaymentUiState(
     val razorpayCheckout: RazorpayCheckout? = null,
     val isVerifying: Boolean = false,
     val checkoutExitMessage: String? = null,
+    val existingPaymentRequired: Boolean = false,
 )
