@@ -588,6 +588,7 @@ fun CustomerNavHost(
                             else navController.returnToCheckout(message)
                         },
                         sandboxPaymentAllowed = config.sandboxPaymentAllowed,
+                        bazaarillaChannel = channel,
                     )
                 }
             }
@@ -600,6 +601,7 @@ fun CustomerNavHost(
                     OrderDetailsRoute(
                         onBack = { navController.navigateToOrigin(origin) },
                         showResumePayment = true,
+                        bazaarilla = true,
                         onResumePayment = { navController.navigateSingleTop(CustomerRoute.payment(channel, it)) },
                         onTracking = {
                             navController.navigateSingleTop(CustomerRoute.tracking(channel, orderId, origin))
@@ -622,7 +624,7 @@ fun CustomerNavHost(
                     OrderTrackingRoute(onBack = {
                         if (entry.isDirectTarget()) navController.navigateToOrigin(entry.requireOrigin())
                         else navController.popBackStack()
-                    })
+                    }, bazaarilla = true)
                 }
                 composable(CustomerRoute.RECEIPT, orderChildArguments()) {
                     OrderReceiptRoute(onBack = navController::popBackStack)

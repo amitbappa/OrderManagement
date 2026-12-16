@@ -23,6 +23,7 @@ android {
 dependencies {
     implementation(project(":core-model"))
     implementation(project(":core-domain"))
+    implementation(project(":core-ui"))
     implementation(project(":core-auth"))
     implementation(project(":core-network"))
     implementation(platform(libs.androidx.compose.bom))

@@ -1,6 +1,9 @@
 package com.thinking.orderapplication.ui.order.details
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,7 +44,13 @@ import com.thinking.orderapplication.domain.model.SupportCase
 import com.thinking.orderapplication.domain.model.SupportIssueType
 import com.thinking.orderapplication.domain.model.SupportRefund
 import com.thinking.orderapplication.domain.repository.SupportRepository
+import com.thinking.orderapplication.ui.common.BazaarillaBackAction
+import com.thinking.orderapplication.ui.common.BazaarillaPrimaryButton
+import com.thinking.orderapplication.ui.common.BazaarillaScreenHeader
 import com.thinking.orderapplication.ui.common.ErrorContent
+import com.thinking.orderapplication.ui.theme.BazaarillaDesign
+import com.thinking.orderapplication.ui.theme.BazaarillaTheme
+import androidx.compose.ui.semantics.semantics
 import com.thinking.orderapplication.ui.common.formatPrice
 import com.thinking.orderapplication.ui.common.paymentMethodLabel
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -54,34 +63,62 @@ import kotlinx.coroutines.flow.update
 @Composable
 fun OrderTrackingRoute(
     onBack: () -> Unit,
+    bazaarilla: Boolean = false,
     viewModel: OrderDetailsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    ChildScaffold("Tracking", onBack) {
+    OrderTrackingScreen(state, onBack, viewModel::refreshTracking, bazaarilla)
+}
+
+@Composable
+internal fun OrderTrackingScreen(
+    state: OrderDetailsUiState,
+    onBack: () -> Unit,
+    refresh: () -> Unit,
+    bazaarilla: Boolean = false,
+) = BazaarillaTheme(enabled = bazaarilla) {
+    ChildScaffold("Tracking", onBack, styled = bazaarilla) {
+        val order = state.order
         when {
             state.isLoading -> Loading()
-            state.order == null -> ChildError(state.errorMessage, viewModel::loadOrder)
+            order == null -> ChildError(state.errorMessage, refresh, styled = bazaarilla)
             else -> Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(if (bazaarilla) BazaarillaDesign.screenInset else 20.dp),
+                verticalArrangement = Arrangement.spacedBy(if (bazaarilla) BazaarillaDesign.spacingMedium else 10.dp),
             ) {
-                Text(state.order!!.orderNumber, style = MaterialTheme.typography.titleLarge)
-                state.tracking?.let { tracking ->
-                    Text("Carrier: ${tracking.carrier ?: "Not available"}")
-                    Text("Tracking number: ${tracking.trackingNumber ?: "Not available"}")
-                    tracking.shippedAt?.let { Text("Shipped: $it") }
-                    tracking.deliveredAt?.let { Text("Delivered: $it") }
-                } ?: Text(state.trackingMessage ?: "Tracking is not available yet.")
+                OrderJourneyGroup(bazaarilla, container = orderIdentitySurface(order.orderChannel)) {
+                    OrderJourneyHeading(order.orderNumber)
+                    state.tracking?.let { tracking ->
+                        Text("Carrier: ${tracking.carrier ?: "Not available"}")
+                        Text("Tracking number: ${tracking.trackingNumber ?: "Not available"}")
+                        tracking.shippedAt?.let { Text("Shipped: $it") }
+                        tracking.deliveredAt?.let { Text("Delivered: $it") }
+                    } ?: Text(state.trackingMessage ?: "Tracking is not available yet.")
+                }
                 if (state.history.isNotEmpty()) {
-                    HorizontalDivider()
-                    Text("Order timeline", style = MaterialTheme.typography.titleLarge)
-                    state.history.forEach { entry ->
-                        Text("${entry.status.name.replace('_', ' ')} · ${entry.createdAt ?: "Time unavailable"}")
+                    if (!bazaarilla) HorizontalDivider()
+                    OrderJourneyGroup(bazaarilla) {
+                        OrderJourneyHeading("Order timeline")
+                        state.history.forEach { entry ->
+                            val status = entry.status.name.replace('_', ' ')
+                            val timestamp = entry.createdAt ?: "Time unavailable"
+                            if (bazaarilla) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+                                    horizontalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingSmall),
+                                ) {
+                                    Box(Modifier.padding(top = 6.dp).size(10.dp).border(2.dp, MaterialTheme.colorScheme.primary, CircleShape))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(status)
+                                        Text(timestamp, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                            } else Text("$status · $timestamp")
+                        }
                     }
                 }
-                Button(onClick = viewModel::refreshTracking, modifier = Modifier.fillMaxWidth()) {
-                    Text("Refresh tracking")
-                }
+                if (bazaarilla) BazaarillaPrimaryButton(refresh, Modifier.fillMaxWidth()) { Text("Refresh tracking") }
+                else Button(onClick = refresh, modifier = Modifier.fillMaxWidth()) { Text("Refresh tracking") }
             }
         }
     }
@@ -490,9 +527,10 @@ fun RefundDetailsRoute(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ChildScaffold(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
+private fun ChildScaffold(title: String, onBack: () -> Unit, styled: Boolean = false, content: @Composable () -> Unit) {
     Scaffold(topBar = {
-        TopAppBar(
+        if (styled) BazaarillaScreenHeader(title, { BazaarillaBackAction("Back", onBack) }, reflowTitle = true, titleReflowWidth = 216.dp)
+        else TopAppBar(
             title = { Text(title) },
             navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
         )
@@ -505,14 +543,15 @@ private fun Loading() {
 }
 
 @Composable
-private fun ChildError(message: String?, retry: () -> Unit) {
+private fun ChildError(message: String?, retry: () -> Unit, styled: Boolean = false) {
     Column(
         Modifier.fillMaxSize().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         ErrorContent(message ?: "This information could not be loaded.")
-        Button(onClick = retry, modifier = Modifier.padding(top = 16.dp)) { Text("Retry") }
+        if (styled) BazaarillaPrimaryButton(retry, Modifier.padding(top = 16.dp)) { Text("Retry") }
+        else Button(onClick = retry, modifier = Modifier.padding(top = 16.dp)) { Text("Retry") }
     }
 }
 

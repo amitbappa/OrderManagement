@@ -104,11 +104,15 @@ fun BazaarillaFilterChip(label: String, selected: Boolean, onClick: () -> Unit) 
 }
 
 @Composable
-fun BazaarillaPanel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun BazaarillaPanel(
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+    content: @Composable () -> Unit,
+) {
     Surface(
         modifier = modifier,
         shape = BazaarillaDesign.cardShape,
-        color = MaterialTheme.colorScheme.surface,
+        color = containerColor,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         content = content,
     )

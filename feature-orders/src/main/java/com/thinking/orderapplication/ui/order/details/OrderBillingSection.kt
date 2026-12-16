@@ -29,34 +29,37 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 @Composable
-internal fun OrderBillingSection(orderId: Long, viewModel: OrderBillingViewModel = hiltViewModel()) {
+internal fun OrderBillingSection(orderId: Long, styled: Boolean = false, viewModel: OrderBillingViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(orderId) { viewModel.load(orderId) }
-    Text("Bills and invoices", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 16.dp))
-    Text("The operational order receipt is separate from these billing documents.")
-    if (state.loading) Text("Loading billing documents…")
-    state.error?.let {
-        Text(it, color = MaterialTheme.colorScheme.error)
-        TextButton(onClick = { viewModel.load(orderId) }) { Text("Retry billing") }
-    }
-    if (!state.loading && state.error == null && state.entries.isEmpty()) Text("No statutory billing documents are available for this order.")
-    for (entry in state.entries) {
-        val title = billingTypeLabel(entry.type) ?: continue
-        val details = entry.documentId?.let(state.documents::get)
-        Column(Modifier.padding(vertical = 8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            entry.number?.let { Text(it) }
-            if (entry.synthetic && entry.documentId != null) Text("Test document — not valid for tax purposes")
-            if (details != null) {
-                val issuer = details.frozen.legal.issuer
-                Text("Issued ${details.issuedOn} · ${issuer.name ?: issuer.legalName ?: entry.issuer}")
-                Text("Recorded document amount: ${details.frozen.totals.gross.formatPrice(details.frozen.legal.currency)}")
-                details.frozen.legal.originalDocumentNumber?.let { Text("Original invoice: $it") }
-            }
-            val id = entry.documentId
-            if (id == null) Text("Not issued")
-            else TextButton(enabled = !state.downloading, onClick = { viewModel.openPdf(orderId, id) }) {
-                Text(if (state.downloading) "Retrieving…" else "View PDF ${entry.number ?: title}")
+    OrderJourneyGroup(styled) {
+        OrderJourneyHeading("Bills and invoices")
+        Text("The operational order receipt is separate from these billing documents.")
+        if (state.loading) Text("Loading billing documents…")
+        state.error?.let {
+            Text(it, color = MaterialTheme.colorScheme.error)
+            OrderJourneyTextAction("Retry billing", styled, onClick = { viewModel.load(orderId) })
+        }
+        if (!state.loading && state.error == null && state.entries.isEmpty()) Text("No statutory billing documents are available for this order.")
+        for (entry in state.entries) {
+            val title = billingTypeLabel(entry.type) ?: continue
+            val details = entry.documentId?.let(state.documents::get)
+            Column(Modifier.padding(vertical = 8.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                entry.number?.let { Text(it) }
+                if (entry.synthetic && entry.documentId != null) Text("Test document — not valid for tax purposes")
+                if (details != null) {
+                    val issuer = details.frozen.legal.issuer
+                    Text("Issued ${details.issuedOn} · ${issuer.name ?: issuer.legalName ?: entry.issuer}")
+                    Text("Recorded document amount: ${details.frozen.totals.gross.formatPrice(details.frozen.legal.currency)}")
+                    details.frozen.legal.originalDocumentNumber?.let { Text("Original invoice: $it") }
+                }
+                val id = entry.documentId
+                if (id == null) Text("Not issued")
+                else OrderJourneyTextAction(
+                    if (state.downloading) "Retrieving…" else "View PDF ${entry.number ?: title}", styled,
+                    onClick = { viewModel.openPdf(orderId, id) }, enabled = !state.downloading,
+                )
             }
         }
     }

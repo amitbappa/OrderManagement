@@ -31,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.thinking.orderapplication.core.ui.R
 import com.thinking.orderapplication.ui.theme.BazaarillaDesign
@@ -41,14 +42,15 @@ fun BazaarillaScreenHeader(
     title: String,
     navigation: @Composable () -> Unit = {},
     reflowTitle: Boolean = false,
+    titleReflowWidth: Dp = 280.dp,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Column(Modifier.background(MaterialTheme.colorScheme.background).windowInsetsPadding(TopAppBarDefaults.windowInsets)) {
         if (reflowTitle) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val fontScale = LocalDensity.current.fontScale
-                // Reserve room for the Cart title and both text actions as type scales up.
-                val stackTitle = maxWidth < 280.dp * fontScale
+                // Reserve room for the title and its actions as type scales up.
+                val stackTitle = maxWidth < titleReflowWidth * fontScale
                 if (stackTitle) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = BazaarillaDesign.screenInset)) {
                         Row(
