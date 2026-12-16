@@ -1,9 +1,13 @@
 package com.thinking.orderapplication.ui.order.history
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.thinking.orderapplication.config.OrderChannel
@@ -108,5 +112,49 @@ class OrderHistoryScreenTest {
         composeRule.onNodeWithText("Payment failed").assertExists()
         composeRule.onNodeWithText("Paid").assertDoesNotExist()
         composeRule.onNodeWithText("Payment: Unavailable").assertDoesNotExist()
+    }
+
+    @Test
+    fun nextPageAndRefreshUseTheSameInFlightEligibilityAsTheViewModel() {
+        val ready = OrderHistoryUiState(
+            orders = listOf(OrderSummary(7, "ORD-7", "CREATED", BigDecimal.TEN, null)),
+            isLoading = false,
+            isLastPage = false,
+        )
+        val state = mutableStateOf(ready)
+        composeRule.setContent {
+            MaterialTheme {
+                OrderHistoryScreen(
+                    state = state.value,
+                    onBack = {},
+                    onOrderClick = {},
+                    onContinueShopping = {},
+                    onRetry = {},
+                    onRefresh = {},
+                    onLoadMore = {},
+                    customerRootStyle = true,
+                )
+            }
+        }
+        val refresh = composeRule.onNodeWithContentDescription("Refresh orders")
+        val nextPage = composeRule.onNodeWithText("Load more")
+        refresh.assertIsEnabled()
+        nextPage.assertIsEnabled()
+
+        composeRule.runOnIdle { state.value = ready.copy(isRefreshing = true) }
+        refresh.assertIsNotEnabled()
+        nextPage.assertIsNotEnabled()
+
+        composeRule.runOnIdle { state.value = ready.copy(isLoadingMore = true) }
+        refresh.assertIsNotEnabled()
+        composeRule.onNodeWithText("Loading more…").assertIsNotEnabled()
+
+        composeRule.runOnIdle { state.value = ready.copy(errorMessage = "More orders could not be loaded.") }
+        refresh.assertIsEnabled()
+        nextPage.assertIsEnabled()
+
+        composeRule.runOnIdle { state.value = ready.copy(isLoading = true, orders = emptyList()) }
+        refresh.assertIsNotEnabled()
+        nextPage.assertDoesNotExist()
     }
 }

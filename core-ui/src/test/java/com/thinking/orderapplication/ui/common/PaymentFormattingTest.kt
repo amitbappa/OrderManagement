@@ -27,4 +27,20 @@ class PaymentFormattingTest {
             paymentStatusLabel(PaymentMethod.CASH_ON_DELIVERY, PaymentStatus.PENDING, OrderStatus.CANCELLED),
         )
     }
+
+    @Test fun `delivery does not imply online payment success or a refund outcome`() {
+        val expected = mapOf(
+            PaymentStatus.PENDING to "Payment pending",
+            PaymentStatus.FAILED to "Payment failed",
+            PaymentStatus.SUCCESS to "Paid",
+            PaymentStatus.REFUND_PENDING to "Refund pending",
+            PaymentStatus.REFUNDED to "Refunded",
+            PaymentStatus.REFUND_FAILED to "Refund failed",
+            null to "Unavailable",
+        )
+        expected.forEach { (status, label) ->
+            assertEquals(label, paymentStatusLabel(PaymentMethod.RAZORPAY, status, OrderStatus.DELIVERED))
+        }
+        assertEquals("Unavailable", paymentMethodLabel(null))
+    }
 }

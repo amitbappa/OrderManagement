@@ -1,5 +1,6 @@
 package com.thinking.orderapplication.ui.order.history
 
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -11,7 +12,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Refresh
@@ -29,12 +32,20 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.thinking.orderapplication.ui.common.BazaarillaFilterChip
 import com.thinking.orderapplication.ui.common.BazaarillaPrimaryButton
 import com.thinking.orderapplication.ui.common.BazaarillaScreenHeader
@@ -43,6 +54,8 @@ import com.thinking.orderapplication.ui.common.CustomerChannelIcon
 import com.thinking.orderapplication.ui.theme.BazaarillaDesign
 import com.thinking.orderapplication.ui.theme.BazaarillaTheme
 import com.thinking.orderapplication.ui.common.ErrorContent
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 
 @Composable
 fun OrderHistoryRoute(
@@ -55,10 +68,32 @@ fun OrderHistoryRoute(
     viewModel: OrderHistoryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val filter = state.filter
+    val listState = remember(filter) { LazyListState() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val fontScale = LocalDensity.current.fontScale
+    val latestState by rememberUpdatedState(state)
+    LaunchedEffect(listState, lifecycle, state.orders.isNotEmpty(), fontScale) {
+        if (latestState.orders.isEmpty()) return@LaunchedEffect
+        // The exiting entry can still be measured while the shared bottom bar is being removed.
+        // Restore and capture the anchor only when this entry owns the settled Orders viewport.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val width = snapshotFlow { listState.layoutInfo.viewportSize.width }.first { it > 0 }
+            val current = latestState
+            val target = viewModel.scrollAnchor(filter)?.target(current.orders, width, fontScale)
+            if (target != null) {
+                val (index, offset) = target
+                listState.scrollToItem(index + if (current.errorMessage != null) 1 else 0, offset)
+            }
+            snapshotFlow { listState.historyAnchor(latestState, fontScale) }
+                .filterNotNull()
+                .collect { viewModel.saveScrollAnchor(filter, it) }
+        }
+    }
     OrderHistoryScreen(
         state = state,
         onBack = onBack,
-        onOrderClick = { viewModel.openOrder(it, onOrderClick) },
+        onOrderClick = { viewModel.openOrder(it, filter, listState.historyAnchor(state, fontScale), onOrderClick) },
         onContinueShopping = onContinueShopping,
         topLevelTitle = topLevelTitle,
         showTopLevelBack = showTopLevelBack,
@@ -67,6 +102,7 @@ fun OrderHistoryRoute(
         onRefresh = viewModel::refresh,
         onLoadMore = viewModel::loadNextPage,
         onFilterSelected = viewModel::selectFilter,
+        listState = listState,
     )
 }
 
@@ -84,8 +120,10 @@ fun OrderHistoryScreen(
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onFilterSelected: (OrderFilter) -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
 ) = BazaarillaTheme(enabled = customerRootStyle) {
     Scaffold(
+        modifier = if (customerRootStyle) Modifier.focusGroup() else Modifier,
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             if (customerRootStyle) {
@@ -97,7 +135,7 @@ fun OrderHistoryScreen(
                     actions = {
                         IconButton(
                             onClick = onRefresh,
-                            enabled = !state.isRefreshing && !state.isLoading,
+                            enabled = !state.isRequestActive,
                             modifier = Modifier.size(BazaarillaDesign.touchTarget),
                         ) {
                             Icon(Icons.Filled.Refresh, contentDescription = "Refresh orders")
@@ -119,7 +157,7 @@ fun OrderHistoryScreen(
                 actions = {
                     TextButton(
                         onClick = onRefresh,
-                        enabled = !state.isRefreshing && !state.isLoading,
+                        enabled = !state.isRequestActive,
                     ) {
                         Text(if (state.isRefreshing) "Refreshing…" else "Refresh")
                     }
@@ -152,12 +190,13 @@ fun OrderHistoryScreen(
                     styled = customerRootStyle,
                 )
                 else -> LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize().weight(1f),
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     state.errorMessage?.let { message ->
-                        item { ErrorContent(message) }
+                        item(key = "history-error") { ErrorContent(message) }
                     }
                     items(state.orders, key = { it.id }) { order ->
                         OrderHistoryCard(
@@ -167,9 +206,9 @@ fun OrderHistoryScreen(
                         )
                     }
                     if (!state.isLastPage) {
-                        item {
+                        item(key = "history-load-more") {
                             if (customerRootStyle) {
-                                BazaarillaSecondaryButton(onLoadMore, enabled = !state.isLoadingMore) {
+                                BazaarillaSecondaryButton(onLoadMore, enabled = state.canLoadMore) {
                                     if (state.isLoadingMore) {
                                         CircularProgressIndicator(Modifier.size(BazaarillaDesign.compactIconSize))
                                         Text("Loading more…", Modifier.padding(start = BazaarillaDesign.spacingSmall))
@@ -179,7 +218,7 @@ fun OrderHistoryScreen(
                                 }
                             } else Button(
                                 onClick = onLoadMore,
-                                enabled = !state.isLoadingMore,
+                                enabled = state.canLoadMore,
                             ) {
                                 if (state.isLoadingMore) {
                                     CircularProgressIndicator()

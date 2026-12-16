@@ -59,6 +59,7 @@ class OrderHistoryViewModelTest {
         val viewModel = viewModel(SavedStateHandle(mapOf(
             OrderHistoryViewModel.UNIFIED_ARGUMENT to true,
             "orderFilter" to "FOOD",
+            "orderRouteSessionGeneration" to account.generation!!.id,
         )))
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         assertEquals(OrderFilter.FOOD, viewModel.uiState.value.filter)
@@ -162,10 +163,14 @@ class OrderHistoryViewModelTest {
         runCurrent()
 
         assertTrue(viewModel.uiState.value.isLoadingMore)
+        assertFalse(viewModel.uiState.value.canLoadMore)
+        viewModel.refresh()
+        viewModel.retry()
         coVerify(exactly = 1) { repository.getMyOrders(com.thinking.orderapplication.config.OrderChannel.MARKET, 1, 20) }
         releasePage.complete(Unit)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         assertEquals(listOf(7L, 8L), viewModel.uiState.value.orders.map { it.id })
+        coVerify(exactly = 1) { repository.getMyOrders(OrderChannel.MARKET, 0, 20) }
     }
 
     @Test
@@ -188,6 +193,97 @@ class OrderHistoryViewModelTest {
         assertEquals(listOf(11L), viewModel.uiState.value.orders.map { it.id })
         account.replace(null)
         assertTrue(viewModel.uiState.value.orders.isEmpty())
+    }
+
+    @Test
+    fun `append stays disabled through refresh and failure restores the previous page cursor`() = runTest {
+        val refresh = CompletableDeferred<ApiResult<OrderPage>>()
+        var count = 0
+        coEvery { repository.getMyOrders(OrderChannel.MARKET, 0, 20) } coAnswers {
+            if (count++ == 0) ApiResult.Success(page(isLast = false)) else refresh.await()
+        }
+        coEvery { repository.getMyOrders(OrderChannel.MARKET, 1, 20) } returnsMany listOf(
+            ApiResult.Error("Page temporarily unavailable."),
+            ApiResult.Success(page(listOf(summary(8, "ORD-456")), 1)),
+        )
+        val model = viewModel()
+        runCurrent()
+        model.refresh()
+        model.loadNextPage()
+        runCurrent()
+        assertTrue(model.uiState.value.isRequestActive)
+        assertFalse(model.uiState.value.canLoadMore)
+        coVerify(exactly = 0) { repository.getMyOrders(OrderChannel.MARKET, 1, 20) }
+
+        refresh.complete(ApiResult.Error("Refresh temporarily unavailable."))
+        runCurrent()
+        assertTrue(model.uiState.value.canLoadMore)
+        assertEquals(1, model.uiState.value.nextPage)
+        model.loadNextPage()
+        runCurrent()
+        assertEquals("Page temporarily unavailable.", model.uiState.value.errorMessage)
+        assertTrue(model.uiState.value.canLoadMore)
+        model.loadNextPage()
+        runCurrent()
+        assertEquals(listOf(7L, 8L), model.uiState.value.orders.map { it.id })
+        assertFalse(model.uiState.value.canLoadMore)
+    }
+
+    @Test
+    fun `owned process state rehydrates saved page depth and resolves exact anchor by order id`() = runTest {
+        val filter = OrderFilter.FOOD
+        val first = summary(id = 7, orderChannel = OrderChannel.FOOD)
+        val last = summary(id = 8, orderChannel = OrderChannel.FOOD)
+        coEvery { repository.getMyOrders(filter.channel, 0, 20) } returns
+            ApiResult.Success(page(listOf(first), isLast = false))
+        coEvery { repository.getMyOrders(filter.channel, 1, 20) } returns
+            ApiResult.Success(page(listOf(first, last), pageNumber = 1))
+        val anchor = OrderHistoryScrollAnchor(last.id, 1, 53, 720, 1f, 2)
+        val handle = SavedStateHandle(mapOf(
+            OrderHistoryViewModel.UNIFIED_ARGUMENT to true,
+            "orderRouteSessionGeneration" to account.generation!!.id,
+            "orderFilter" to filter.name,
+            "orderHistoryScrollAnchor" to anchor.save(),
+        ))
+        val model = viewModel(handle)
+        runCurrent()
+
+        assertEquals(filter, model.uiState.value.filter)
+        assertEquals(listOf(first, last), model.uiState.value.orders)
+        assertEquals(anchor, model.scrollAnchor(filter))
+        assertEquals(1 to 53, model.scrollAnchor(filter)!!.target(model.uiState.value.orders, 720, 1f))
+        assertEquals(0 to 53, anchor.target(listOf(last, first), 720, 1f))
+        assertEquals(1 to 0, anchor.target(listOf(first, last), 630, 2f))
+        assertEquals(0 to 0, anchor.target(listOf(first), 720, 1f))
+        assertEquals(null, model.scrollAnchor(OrderFilter.MARKET))
+        coVerify(exactly = 1) { repository.getMyOrders(filter.channel, 1, 20) }
+    }
+
+    @Test
+    fun `same bearer replacement clears saved position and rejects obsolete restored route and navigation`() = runTest {
+        val order = summary()
+        val anchor = OrderHistoryScrollAnchor(order.id, 0, 25, 720, 1f, 1)
+        val handle = SavedStateHandle()
+        coEvery { repository.getMyOrders(OrderChannel.MARKET, 0, 20) } returns ApiResult.Success(page())
+        val model = viewModel(handle)
+        runCurrent()
+        model.saveScrollAnchor(OrderFilter.MARKET, anchor)
+        assertEquals(anchor, model.scrollAnchor(OrderFilter.MARKET))
+        val processState = SavedStateHandle(handle.keys().associateWith { handle.get<Any>(it) })
+
+        var opened = false
+        model.openOrder(order, OrderFilter.MARKET, anchor) { opened = true }
+        account.replace()
+        runCurrent()
+        assertFalse(opened)
+        assertTrue(model.uiState.value.orders.isEmpty())
+        assertFalse(handle.contains("orderHistoryScrollAnchor"))
+
+        val stale = viewModel(processState)
+        runCurrent()
+        assertTrue(stale.uiState.value.orders.isEmpty())
+        assertEquals(null, stale.scrollAnchor(OrderFilter.MARKET))
+        coVerify(exactly = 1) { repository.getMyOrders(OrderChannel.MARKET, 0, 20) }
     }
 
     private fun viewModel(state: SavedStateHandle = SavedStateHandle()) =
