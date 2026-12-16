@@ -40,6 +40,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -136,9 +138,11 @@ fun OrderHistoryScreen(
                         IconButton(
                             onClick = onRefresh,
                             enabled = !state.isRequestActive,
-                            modifier = Modifier.size(BazaarillaDesign.touchTarget),
+                            modifier = Modifier.size(BazaarillaDesign.touchTarget).semantics {
+                                contentDescription = "Refresh orders"
+                            },
                         ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = "Refresh orders")
+                            Icon(Icons.Filled.Refresh, contentDescription = null)
                         }
                     },
                 )
