@@ -130,6 +130,7 @@ fun CartScreen(
         topBar = {
             BazaarillaScreenHeader(
                 title = "Shopping cart",
+                reflowTitle = true,
                 navigation = {
                     TextButton(
                         onClick = onBack ?: onBackToProducts,

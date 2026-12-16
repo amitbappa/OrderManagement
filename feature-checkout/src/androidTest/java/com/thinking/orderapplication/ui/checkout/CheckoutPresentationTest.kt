@@ -65,6 +65,20 @@ class CheckoutPresentationTest {
         addresses = listOf(address), selectedAddressId = address.id,
     )
 
+    @Test fun subtotalIsProvisionalUntilBackendQuoteArrives() {
+        val state = mutableStateOf(ready.copy(preview = null, isPreviewLoading = true))
+        show(state)
+        compose.onNodeWithText("Cart subtotal: ${item.total.toPlainString()}").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Awaiting checkout quote").assertIsDisplayed()
+        compose.onNodeWithText("Place order").assertIsNotEnabled()
+        compose.runOnIdle { state.value = ready.copy(preview = null, previewError = "Quote failed") }
+        compose.onNodeWithText("Refresh checkout").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Place order").assertIsNotEnabled()
+        compose.runOnIdle { state.value = ready }
+        compose.onNodeWithText("Awaiting checkout quote").assertDoesNotExist()
+        compose.onNodeWithText("Total: 115 ₹").performScrollTo().assertIsDisplayed()
+    }
+
     @Test fun retainedTaxAndFeesUseTheBackendPayable() {
         show(mutableStateOf(ready))
         listOf(

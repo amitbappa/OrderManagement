@@ -32,7 +32,8 @@ fun OrderSummarySection(
                 Text("Item total: ${item.total.toPlainString()}")
             }
         }
-        CheckoutTotal("Final total: ${cart.totalAmount.toPlainString()}")
+        CheckoutTotal("Cart subtotal: ${cart.totalAmount.toPlainString()}")
+        Text("Awaiting checkout quote", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

@@ -2,6 +2,17 @@ package com.thinking.orderapplication.ui.cart
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -98,13 +109,40 @@ class CartScreenClearCartTest {
         composeRule.onNodeWithText("Checkout").assertHeightIsAtLeast(48.dp)
     }
 
+    @Test
+    fun cartHeadingKeepsWholeWordsAtDoubleFontScaleInNarrowRtlLayout() {
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f),
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+            ) {
+                Box(Modifier.width(360.dp)) {
+                    screen(CartUiState(isLoading = false, cart = cart()), onBack = {})
+                }
+            }
+        }
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule.onNodeWithText("Shopping cart").assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        val title = layout.layoutInput.text.text
+        val lines = (0 until layout.lineCount).map { line ->
+            title.substring(layout.getLineStart(line), layout.getLineEnd(line, visibleEnd = true))
+        }
+        assertEquals(listOf("Shopping", "cart"), lines.flatMap { it.split(' ') })
+        composeRule.onNodeWithText("Back").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithText("Clear cart").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+    }
+
     @Composable
     private fun screen(
         state: CartUiState,
+        onBack: (() -> Unit)? = null,
         onConfirm: () -> Unit = {},
         onDismiss: () -> Unit = {},
     ) = CartScreen(
         state = state,
+        onBack = onBack,
         onBackToProducts = {},
         onRetry = {},
         onQuantityChange = { _, _ -> },
