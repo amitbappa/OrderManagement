@@ -119,6 +119,31 @@ class PaymentViewModelTest {
         vm.viewModelScope.cancel()
     }
 
+    @Test fun `a recovered route never initializes when the payment read returns missing`() = runTest(dispatcher) {
+        coEvery { payments.getForOrder(30) } returns ApiResult.Error("Payment not found", 404)
+        val vm = viewModel(recoveredPaymentId = 10L)
+        advanceUntilIdle()
+
+        Assert.assertNull(vm.state.value.payment)
+        Assert.assertEquals("Payment not found", vm.state.value.errorMessage)
+        coVerify(exactly = 0) { payments.initialize(any()) }
+        coVerify(exactly = 0) { payments.initializeRazorpay(any()) }
+        coVerify(exactly = 0) { store.save(any(), any(), any(), any(), any()) }
+        vm.viewModelScope.cancel()
+    }
+
+    @Test fun `a recovered route rejects a different payment for the same order`() = runTest(dispatcher) {
+        coEvery { payments.getForOrder(30) } returns ApiResult.Success(payment(PaymentStatus.PENDING).copy(id = 11))
+        val vm = viewModel(recoveredPaymentId = 10L)
+        advanceUntilIdle()
+
+        Assert.assertNull(vm.state.value.payment)
+        Assert.assertEquals("This payment is not available for the order.", vm.state.value.errorMessage)
+        coVerify(exactly = 0) { store.save(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { payments.initialize(any()) }
+        vm.viewModelScope.cancel()
+    }
+
     @Test fun `missing Payment initializes once for the authoritative Order`() = runTest(dispatcher) {
         val pending = payment(PaymentStatus.PENDING)
         coEvery { payments.getForOrder(30) } returns ApiResult.Error("Payment not found", 404)
@@ -413,8 +438,8 @@ class PaymentViewModelTest {
         coVerify(exactly=0){payments.initializeRazorpay(any())}
     }
 
-    private fun viewModel() = PaymentViewModel(
-        SavedStateHandle(mapOf("orderId" to 30L)),
+    private fun viewModel(recoveredPaymentId: Long? = null) = PaymentViewModel(
+        SavedStateHandle(mapOf("orderId" to 30L, PaymentViewModel.RECOVERED_PAYMENT_ID_KEY to recoveredPaymentId)),
         payments,
         orders,
         store,

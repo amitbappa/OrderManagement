@@ -53,6 +53,7 @@ import com.thinking.orderapplication.ui.order.history.OrderHistoryRoute
 import com.thinking.orderapplication.ui.order.history.OrderHistoryViewModel
 import com.thinking.orderapplication.ui.payment.PaymentRecoveryViewModel
 import com.thinking.orderapplication.ui.payment.PaymentRoute
+import com.thinking.orderapplication.ui.payment.PaymentViewModel
 import com.thinking.orderapplication.ui.product.details.ProductDetailsRoute
 import com.thinking.orderapplication.ui.product.list.ProductListRoute
 import com.thinking.orderapplication.ui.profile.ProfileRoute
@@ -151,8 +152,8 @@ fun CustomerNavHost(
         }
     }
 
-    LaunchedEffect(sessionId) {
-        sessionId?.let { paymentRecoveryViewModel.restoreLegacy(it) }
+    LaunchedEffect(paymentRecoveryViewModel) {
+        paymentRecoveryViewModel.observeLegacyRecovery()
     }
 
     LaunchedEffect(sessionId, pendingPayment, currentRoute) {
@@ -161,7 +162,7 @@ fun CustomerNavHost(
         if (context.generation.id == sessionId && currentRoute != null) {
             paymentRecoveryViewModel.navigateIfCurrent(context) {
                 if (customerNeedsRecoveredPaymentNavigation(navController.currentDestination?.route)) {
-                    navController.navigate(CustomerRoute.payment(channel, context.ids.orderId, recovered = true)) {
+                    navController.navigate(CustomerRoute.payment(channel, context.ids.orderId, context.ids.paymentId)) {
                         popUpTo(CustomerRoute.HOME) { inclusive = false }
                         launchSingleTop = true
                     }
@@ -557,6 +558,10 @@ fun CustomerNavHost(
                     channelArguments() + listOf(
                         navArgument(CustomerRoute.ORDER_ID) { type = NavType.LongType },
                         navArgument(CustomerRoute.RECOVERED) { type = NavType.BoolType; defaultValue = false },
+                        navArgument(PaymentViewModel.RECOVERED_PAYMENT_ID_KEY) {
+                            type = NavType.LongType
+                            defaultValue = -1L
+                        },
                     ),
                 ) { entry ->
                     val channel = entry.requireChannel()
@@ -681,7 +686,8 @@ internal object CustomerRoute {
     const val ADDRESS_ID = "addressId"
     const val ORIGIN = "origin"
     const val DIRECT = "direct"
-    const val RECOVERED = "recovered"
+    const val RECOVERED = PaymentViewModel.RECOVERED_KEY
+    private const val RECOVERED_PAYMENT_ID = PaymentViewModel.RECOVERED_PAYMENT_ID_KEY
     const val ISSUE_ID = "issueId"
     const val REFUND_ID = "refundId"
     const val STORES = "customer/stores/{$ORDER_CHANNEL_ROUTE_ARGUMENT}"
@@ -697,7 +703,8 @@ internal object CustomerRoute {
     const val ISSUE_CREATE = "customer/order/{$ORDER_CHANNEL_ROUTE_ARGUMENT}/{$ORDER_ID}/issue/new?$ORIGIN={$ORIGIN}&$DIRECT={$DIRECT}"
     const val ISSUE_DETAILS = "customer/issue/{$ISSUE_ID}?$ORIGIN={$ORIGIN}&$DIRECT={$DIRECT}"
     const val REFUND_DETAILS = "customer/refund/{$REFUND_ID}?$ORIGIN={$ORIGIN}&$DIRECT={$DIRECT}"
-    const val PAYMENT = "customer/payment/{$ORDER_CHANNEL_ROUTE_ARGUMENT}/{$ORDER_ID}?$RECOVERED={$RECOVERED}"
+    const val PAYMENT = "customer/payment/{$ORDER_CHANNEL_ROUTE_ARGUMENT}/{$ORDER_ID}" +
+        "?$RECOVERED={$RECOVERED}&$RECOVERED_PAYMENT_ID={$RECOVERED_PAYMENT_ID}"
     const val PROFILE = "customer/profile"
     const val PROFILE_ADDRESSES = "customer/profile/addresses"
     const val PROFILE_ADDRESS_EDITOR = "customer/profile/address-editor?$ADDRESS_ID={$ADDRESS_ID}"
@@ -730,8 +737,9 @@ internal object CustomerRoute {
         "customer/issue/$id?$ORIGIN=${origin.name}&$DIRECT=$direct"
     fun refundDetails(id: Long, origin: CustomerNavigationOrigin, direct: Boolean = false) =
         "customer/refund/$id?$ORIGIN=${origin.name}&$DIRECT=$direct"
-    fun payment(channel: OrderChannel, id: Long, recovered: Boolean = false) =
-        "customer/payment/${channel.name}/$id?$RECOVERED=$recovered"
+    fun payment(channel: OrderChannel, id: Long, recoveredPaymentId: Long? = null) =
+        "customer/payment/${channel.name}/$id?$RECOVERED=${recoveredPaymentId != null}" +
+            (recoveredPaymentId?.let { "&$RECOVERED_PAYMENT_ID=$it" } ?: "")
     fun profileAddressEditor(id: Long = AddressEditorViewModel.NEW_ADDRESS_ID) =
         "customer/profile/address-editor?$ADDRESS_ID=$id"
     fun checkoutAddressEditor(id: Long = AddressEditorViewModel.NEW_ADDRESS_ID) =

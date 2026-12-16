@@ -40,6 +40,8 @@ class PaymentViewModel @Inject constructor(
 ) : ViewModel() {
     private val channel = channelResolver.resolve(savedStateHandle[ORDER_CHANNEL_ROUTE_ARGUMENT])
     private val orderId: Long = checkNotNull(savedStateHandle[ORDER_ID_KEY])
+    private val recoveredPaymentId = savedStateHandle.get<Long>(RECOVERED_PAYMENT_ID_KEY)?.takeIf { it > 0 }
+    private val recovering = recoveredPaymentId != null || savedStateHandle.get<Boolean>(RECOVERED_KEY) == true
     private val _state = MutableStateFlow(PaymentUiState())
     val state: StateFlow<PaymentUiState> = _state.asStateFlow()
     private var orderValidated = false
@@ -98,7 +100,11 @@ class PaymentViewModel @Inject constructor(
         if (!validateOrder(session)) return@launchOperation
         when (val existing = payments.getForOrder(orderId)) {
             is ApiResult.Success -> accept(session, existing.data, confirmed = existing.data.status == PaymentStatus.SUCCESS)
-            is ApiResult.Error -> if (existing.statusCode == 404) initialize(session) else finishWithError(session, existing.message)
+            is ApiResult.Error -> if (existing.statusCode == 404 && !recovering) {
+                initialize(session)
+            } else {
+                finishWithError(session, existing.message)
+            }
         }
     }
 
@@ -195,7 +201,7 @@ class PaymentViewModel @Inject constructor(
     }
 
     private suspend fun accept(session: SessionGeneration, payment: Payment, confirmed: Boolean = false) {
-        if (payment.orderId != orderId) {
+        if (payment.orderId != orderId || (recoveredPaymentId != null && recoveredPaymentId != payment.id)) {
             finishWithError(session, "This payment is not available for the order.")
             return
         }
@@ -232,6 +238,8 @@ class PaymentViewModel @Inject constructor(
 
     companion object {
         const val ORDER_ID_KEY = "orderId"
+        const val RECOVERED_KEY = "recovered"
+        const val RECOVERED_PAYMENT_ID_KEY = "recoveredPaymentId"
         private const val ROUTE_SESSION_KEY = "paymentSessionGeneration"
     }
 }

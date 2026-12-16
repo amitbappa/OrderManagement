@@ -18,6 +18,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 private val Context.paymentDataStore by preferencesDataStore("payment_session")
 
@@ -30,6 +31,12 @@ data class PendingPaymentIds(
 
 data class SessionPendingPayment(val generation: SessionGeneration, val ids: PendingPaymentIds)
 
+sealed interface LegacyPaymentVerification {
+    data class Verified(val channel: OrderChannel) : LegacyPaymentVerification
+    data object Retry : LegacyPaymentVerification
+    data object Rejected : LegacyPaymentVerification
+}
+
 @Singleton
 class PaymentSessionStore internal constructor(
     private val dataStore: DataStore<Preferences>,
@@ -39,8 +46,12 @@ class PaymentSessionStore internal constructor(
     constructor(@ApplicationContext context: Context, tokens: TokenManager) :
         this(context.paymentDataStore, tokens)
 
-    val pending = combine(dataStore.data, tokens.homeSession) { _, session ->
-        session.id?.let(::SessionGeneration)?.let { generation ->
+    val sessionGenerations = tokens.homeSession
+        .map { it.id?.let(::SessionGeneration) }
+        .distinctUntilChanged()
+
+    val pending = combine(dataStore.data, sessionGenerations) { _, session ->
+        session?.let { generation ->
             current(generation)?.let { SessionPendingPayment(generation, it) }
         }
     }.distinctUntilChanged()
@@ -84,19 +95,28 @@ class PaymentSessionStore internal constructor(
         dataStore.edit { it.removePending() }
     }
 
+    /** Returns true only when the same unverified record is still eligible for another attempt. */
     suspend fun migrateLegacy(
         generation: SessionGeneration,
-        verify: suspend (PendingPaymentIds) -> OrderChannel?,
-    ) {
+        verify: suspend (PendingPaymentIds) -> LegacyPaymentVerification,
+    ): Boolean {
         val candidate = tokens.withCurrentSession(generation) {
             dataStore.data.first().legacyPending()
-        } ?: return
-        val channel = verify(candidate) ?: return
-        tokens.withCurrentSession(generation) {
-            dataStore.edit { preferences ->
-                if (preferences.legacyPending() == candidate) {
-                    preferences.write(generation, candidate.copy(channel = channel))
+        } ?: return false
+        return when (val result = verify(candidate)) {
+            LegacyPaymentVerification.Rejected -> false
+            LegacyPaymentVerification.Retry -> tokens.withCurrentSession(generation) {
+                dataStore.data.first().legacyPending() == candidate
+            } == true
+            is LegacyPaymentVerification.Verified -> {
+                tokens.withCurrentSession(generation) {
+                    dataStore.edit { preferences ->
+                        if (preferences.legacyPending() == candidate) {
+                            preferences.write(generation, candidate.copy(channel = result.channel))
+                        }
+                    }
                 }
+                false
             }
         }
     }

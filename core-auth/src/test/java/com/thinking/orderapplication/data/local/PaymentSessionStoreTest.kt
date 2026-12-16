@@ -75,6 +75,33 @@ class PaymentSessionStoreTest {
         assertEquals(true, data.data.first().asMap().isEmpty())
     }
 
+    @Test fun `verification cannot replace a newer payment saved during the request`() = runTest {
+        val tokens = TokenManager(PreferenceDataStoreFactory.create(scope = backgroundScope) { folder.root.resolve("auth.preferences_pb") })
+        val data = PreferenceDataStoreFactory.create(scope = backgroundScope) { folder.root.resolve("payments.preferences_pb") }
+        val store = PaymentSessionStore(data, tokens)
+        tokens.replaceSession("synthetic-token") {}
+        val generation = checkNotNull(tokens.currentGeneration())
+        data.edit {
+            it[longPreferencesKey("payment_id")] = 10
+            it[longPreferencesKey("order_id")] = 30
+        }
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val migration = launch {
+            store.migrateLegacy(generation) {
+                started.complete(Unit)
+                release.await()
+                LegacyPaymentVerification.Verified(OrderChannel.FOOD)
+            }
+        }
+        started.await()
+        store.save(generation, 11, 31, OrderChannel.MARKET)
+        release.complete(Unit)
+        migration.join()
+
+        assertEquals(PendingPaymentIds(11, 31, OrderChannel.MARKET, null), store.current(generation))
+    }
+
     @Test fun `legacy payment stays private until verified and retains its provider handoff`() = runTest {
         val tokens = TokenManager(PreferenceDataStoreFactory.create(scope = backgroundScope) { folder.root.resolve("auth.preferences_pb") })
         val data = PreferenceDataStoreFactory.create(scope = backgroundScope) { folder.root.resolve("payments.preferences_pb") }
@@ -88,14 +115,15 @@ class PaymentSessionStoreTest {
         }
         val expected = PendingPaymentIds(10, 30, null, "fixture-provider")
         assertNull(store.current(generation))
-        store.migrateLegacy(generation) { candidate ->
+        val retry = store.migrateLegacy(generation) { candidate ->
             assertEquals(expected, candidate)
-            null
+            LegacyPaymentVerification.Retry
         }
+        assertEquals(true, retry)
         assertNull(store.current(generation))
         store.migrateLegacy(generation) { candidate ->
             assertEquals(expected, candidate)
-            OrderChannel.FOOD
+            LegacyPaymentVerification.Verified(OrderChannel.FOOD)
         }
         val saved = expected.copy(channel = OrderChannel.FOOD)
         assertEquals(saved, store.current(generation))

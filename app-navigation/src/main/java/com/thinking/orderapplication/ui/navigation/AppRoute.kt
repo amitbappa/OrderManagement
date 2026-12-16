@@ -3,6 +3,7 @@ package com.thinking.orderapplication.ui.navigation
 import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
+import com.thinking.orderapplication.ui.payment.PaymentViewModel
 
 internal object AppRoute {
     const val LOGIN = "login"
@@ -33,7 +34,8 @@ internal object AppRoute {
     const val ADDRESSES = "addresses"
     const val ADDRESS_ID_ARGUMENT = "addressId"
     const val ADDRESS_EDITOR = "address-editor?addressId={$ADDRESS_ID_ARGUMENT}"
-    const val PAYMENT = "test-payment/{$ORDER_ID_ARGUMENT}"
+    private const val RECOVERED_PAYMENT_ID = PaymentViewModel.RECOVERED_PAYMENT_ID_KEY
+    const val PAYMENT = "test-payment/{$ORDER_ID_ARGUMENT}?$RECOVERED_PAYMENT_ID={$RECOVERED_PAYMENT_ID}"
 
     fun productDetails(productId: Long, initialVariantId: Long? = null): String =
         "$PRODUCTS/$productId" + (initialVariantId?.let { "?initialVariantId=$it" } ?: "")
@@ -45,7 +47,8 @@ internal object AppRoute {
     fun issueDetails(issueId: Long): String = "issues/$issueId"
     fun refundDetails(refundId: Long): String = "refunds/$refundId"
     fun addressEditor(addressId: Long = -1): String = "address-editor?addressId=$addressId"
-    fun payment(orderId: Long): String = "test-payment/$orderId"
+    fun payment(orderId: Long, recoveredPaymentId: Long? = null): String =
+        "test-payment/$orderId" + (recoveredPaymentId?.let { "?$RECOVERED_PAYMENT_ID=$it" } ?: "")
 
     fun productDetailsArguments(): List<NamedNavArgument> = listOf(
         navArgument(PRODUCT_ID_ARGUMENT) {

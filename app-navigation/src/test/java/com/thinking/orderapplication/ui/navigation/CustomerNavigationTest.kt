@@ -164,4 +164,10 @@ class CustomerNavigationTest {
             customerCheckoutDestination(OrderChannel.FOOD, 42, PaymentMethod.RAZORPAY),
         )
     }
+    @Test
+    fun `combined recovery carries channel order and existing payment identity`() {
+        assertEquals("customer/payment/FOOD/42?recovered=true&recoveredPaymentId=17", CustomerRoute.payment(OrderChannel.FOOD, 42, 17))
+        assertEquals("customer/payment/MARKET/43?recovered=true&recoveredPaymentId=18", CustomerRoute.payment(OrderChannel.MARKET, 43, 18))
+    }
+
 }

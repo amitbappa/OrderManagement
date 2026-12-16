@@ -19,6 +19,10 @@ class AppRouteTest {
         assertEquals(AppRoute.ORDER_CONFIRMATION, checkoutSuccessDestination(30, PaymentMethod.CASH_ON_DELIVERY))
     }
 
+    @Test fun `fixed channel recovery carries the existing payment identity`() {
+        assertEquals("test-payment/30?recoveredPaymentId=17", AppRoute.payment(30, 17))
+    }
+
     @Test fun `cross feature callbacks resolve through root owned destinations`() {
         assertEquals("products/11", AppRoute.productDetails(11))
         assertEquals("cart", AppRoute.CART)

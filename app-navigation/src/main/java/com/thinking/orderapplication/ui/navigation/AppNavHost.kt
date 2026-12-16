@@ -42,6 +42,7 @@ import com.thinking.orderapplication.ui.address.AddressManagementRoute
 import com.thinking.orderapplication.ui.address.AddressEditorRoute
 import com.thinking.orderapplication.ui.address.AddressEditorViewModel
 import com.thinking.orderapplication.ui.payment.PaymentRoute
+import com.thinking.orderapplication.ui.payment.PaymentViewModel
 import com.thinking.orderapplication.ui.payment.PaymentRecoveryViewModel
 import com.thinking.orderapplication.ui.store.list.StoreListRoute
 import com.thinking.orderapplication.ui.store.catalog.StoreCatalogRoute
@@ -76,15 +77,19 @@ fun AppNavHost(
         }
     }
 
-    LaunchedEffect(sessionId) {
-        sessionId?.let { paymentRecoveryViewModel.restoreLegacy(it, config.channel) }
+    LaunchedEffect(paymentRecoveryViewModel, config.channel) {
+        paymentRecoveryViewModel.observeLegacyRecovery(config.channel)
     }
 
     LaunchedEffect(sessionId, recoverPayment) {
         val context = recoverPayment ?: return@LaunchedEffect
         if (context.generation.id == sessionId && context.ids.channel == config.channel) {
             paymentRecoveryViewModel.navigateIfCurrent(context) {
-                navController.navigate(AppRoute.payment(context.ids.orderId)) { launchSingleTop = true }
+                if (navController.currentDestination?.route != AppRoute.PAYMENT) {
+                    navController.navigate(AppRoute.payment(context.ids.orderId, context.ids.paymentId)) {
+                        launchSingleTop = true
+                    }
+                }
             }
         }
     }
@@ -265,7 +270,13 @@ fun AppNavHost(
         }
         composable(
             route = AppRoute.PAYMENT,
-            arguments = listOf(navArgument(AppRoute.ORDER_ID_ARGUMENT) { type = NavType.LongType }),
+            arguments = listOf(
+                navArgument(AppRoute.ORDER_ID_ARGUMENT) { type = NavType.LongType },
+                navArgument(PaymentViewModel.RECOVERED_PAYMENT_ID_KEY) {
+                    type = NavType.LongType
+                    defaultValue = -1L
+                },
+            ),
         ) {
             PaymentRoute(
                 onBack = navController::popBackStack,
