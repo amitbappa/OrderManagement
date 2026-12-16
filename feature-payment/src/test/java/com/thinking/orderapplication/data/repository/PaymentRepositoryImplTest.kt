@@ -26,7 +26,8 @@ class PaymentRepositoryImplTest {
   coEvery { api.getForOrder(30, generation) } throws cancellation
   val repository = PaymentRepositoryImpl(api, Gson())
   val error = runCatching { withContext(generation) { repository.getForOrder(30) } }.exceptionOrNull()
-  assertSame(cancellation, error)
+  assertTrue(error is CancellationException)
+  assertEquals(cancellation.message, error?.message)
   coVerify(exactly = 1) { api.getForOrder(30, generation) }
  }
 

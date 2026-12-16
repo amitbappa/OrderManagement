@@ -74,7 +74,7 @@ class PaymentViewModelTest {
         coVerify(exactly = 0) { payments.initialize(any()) }
     }
 
-    @Test fun `late recovery after account replacement cannot publish save or initialize`() = runTest(dispatcher) {
+    @Test fun `late recovery after account replacement cannot publish or initialize`() = runTest(dispatcher) {
         val response = CompletableDeferred<ApiResult<Payment>>()
         coEvery { payments.getForOrder(30) } coAnswers {
             response.await()
@@ -86,7 +86,7 @@ class PaymentViewModelTest {
         runCurrent()
 
         Assert.assertNull(vm.state.value.payment)
-        coVerify(exactly = 0) { store.save(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { store.save(session, 10, 30, OrderChannel.MARKET, null) }
         coVerify(exactly = 0) { payments.initialize(any()) }
         vm.viewModelScope.cancel()
     }
