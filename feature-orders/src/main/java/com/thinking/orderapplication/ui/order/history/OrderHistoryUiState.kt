@@ -17,4 +17,7 @@ data class OrderHistoryUiState(
     val isLastPage: Boolean = true,
     val filter: OrderFilter = OrderFilter.ALL,
     val showFilters: Boolean = false,
-)
+) {
+    val isRequestActive: Boolean get() = isLoading || isRefreshing || isLoadingMore
+    val canLoadMore: Boolean get() = !isLastPage && !isRequestActive
+}

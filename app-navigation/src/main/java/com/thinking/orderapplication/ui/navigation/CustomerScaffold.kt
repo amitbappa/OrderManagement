@@ -56,9 +56,10 @@ internal fun CustomerScaffold(
     onDestination: (CustomerBottomDestination) -> Unit,
     foodCartCount: Int? = null,
     onFoodCart: () -> Unit = {},
+    bazaarillaOrders: Boolean = false,
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    val bazaarilla = foodCartCount != null
+    val bazaarilla = foodCartCount != null || bazaarillaOrders
     Scaffold(
         containerColor = if (bazaarilla) BazaarillaDesign.background else MaterialTheme.colorScheme.background,
         bottomBar = {

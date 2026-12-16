@@ -10,11 +10,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.thinking.orderapplication.ui.common.BazaarillaPrimaryButton
+import com.thinking.orderapplication.ui.theme.BazaarillaDesign
 
 @Composable
 fun EmptyOrderHistoryContent(
     onContinueShopping: () -> Unit,
     modifier: Modifier = Modifier,
+    styled: Boolean = false,
 ) {
     Column(
         modifier = modifier
@@ -24,7 +27,11 @@ fun EmptyOrderHistoryContent(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text("You have not placed any orders yet.")
-        Button(
+        if (styled) {
+            BazaarillaPrimaryButton(onContinueShopping, Modifier.padding(top = BazaarillaDesign.screenInset)) {
+                Text("Continue shopping")
+            }
+        } else Button(
             onClick = onContinueShopping,
             modifier = Modifier.padding(top = 16.dp),
         ) {
