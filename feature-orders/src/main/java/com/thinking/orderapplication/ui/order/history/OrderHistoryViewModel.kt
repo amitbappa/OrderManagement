@@ -112,15 +112,17 @@ class OrderHistoryViewModel @Inject constructor(
     fun loadNextPage() {
         val state = _uiState.value
         if (!state.canLoadMore) return
-        _uiState.value = state.copy(isLoadingMore = true, errorMessage = null)
-        loadPage(page = state.nextPage, replace = false)
+        if (_uiState.compareAndSet(state, state.copy(isLoadingMore = true, errorMessage = null))) {
+            loadPage(page = state.nextPage, replace = false)
+        }
     }
 
     private fun loadFirstPage(isRefresh: Boolean) {
         val state = _uiState.value
         if (state.isRequestActive) return
-        _uiState.value = state.copy(isLoading = !isRefresh, isRefreshing = isRefresh, errorMessage = null)
-        loadPage(page = 0, replace = true)
+        val loading = state.copy(isLoading = !isRefresh, isRefreshing = isRefresh, errorMessage = null)
+        // Teardown can clear this route on a different dispatcher. Never copy its old rows back into it.
+        if (_uiState.compareAndSet(state, loading)) loadPage(page = 0, replace = true)
     }
 
     private fun loadPage(page: Int, replace: Boolean, restoring: Boolean = false) {
@@ -129,7 +131,11 @@ class OrderHistoryViewModel @Inject constructor(
             val state = _uiState.value
             val requestedFilter = state.filter
             // Reload only the page depth the same owner previously loaded. Summaries never enter saved state.
-            val pageLimit = if (restoring) readAnchor()?.loadedPages?.coerceAtLeast(1) ?: 1 else page + 1
+            var pageLimit = page + 1
+            if (restoring && !session.publish(generation) {
+                    pageLimit = readAnchor()?.loadedPages?.coerceAtLeast(1) ?: 1
+                }
+            ) return@launch
             val orders = (if (replace) emptyList() else state.orders).associateByTo(linkedMapOf()) { it.id }
             var nextPage = page
             var lastPage = state.isLastPage
