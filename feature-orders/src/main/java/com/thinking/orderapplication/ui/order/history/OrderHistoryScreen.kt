@@ -2,6 +2,9 @@ package com.thinking.orderapplication.ui.order.history
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +20,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,7 +35,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.thinking.orderapplication.ui.common.BazaarillaFilterChip
+import com.thinking.orderapplication.ui.common.BazaarillaPrimaryButton
+import com.thinking.orderapplication.ui.common.BazaarillaScreenHeader
+import com.thinking.orderapplication.ui.common.BazaarillaSecondaryButton
 import com.thinking.orderapplication.ui.common.CustomerChannelIcon
+import com.thinking.orderapplication.ui.theme.BazaarillaDesign
+import com.thinking.orderapplication.ui.theme.BazaarillaTheme
 import com.thinking.orderapplication.ui.common.ErrorContent
 
 @Composable
@@ -73,10 +84,27 @@ fun OrderHistoryScreen(
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onFilterSelected: (OrderFilter) -> Unit = {},
-) {
+) = BazaarillaTheme(enabled = customerRootStyle) {
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
+            if (customerRootStyle) {
+                BazaarillaScreenHeader(
+                    title = topLevelTitle,
+                    navigation = {
+                        if (showTopLevelBack) TextButton(onClick = onBack) { Text("Back") }
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = onRefresh,
+                            enabled = !state.isRefreshing && !state.isLoading,
+                            modifier = Modifier.size(BazaarillaDesign.touchTarget),
+                        ) {
+                            Icon(Icons.Filled.Refresh, contentDescription = "Refresh orders")
+                        }
+                    },
+                )
+            } else TopAppBar(
                 title = {
                     Column {
                         Text(topLevelTitle)
@@ -89,20 +117,11 @@ fun OrderHistoryScreen(
                     if (showTopLevelBack) TextButton(onClick = onBack) { Text("Back") }
                 },
                 actions = {
-                    if (customerRootStyle) {
-                        IconButton(
-                            onClick = onRefresh,
-                            enabled = !state.isRefreshing && !state.isLoading,
-                        ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = "Refresh orders")
-                        }
-                    } else {
-                        TextButton(
-                            onClick = onRefresh,
-                            enabled = !state.isRefreshing && !state.isLoading,
-                        ) {
-                            Text(if (state.isRefreshing) "Refreshing…" else "Refresh")
-                        }
+                    TextButton(
+                        onClick = onRefresh,
+                        enabled = !state.isRefreshing && !state.isLoading,
+                    ) {
+                        Text(if (state.isRefreshing) "Refreshing…" else "Refresh")
                     }
                 },
             )
@@ -110,11 +129,14 @@ fun OrderHistoryScreen(
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (customerRootStyle && state.showFilters) {
-                OrderFilters(
+                CustomerOrderFilters(
                     selected = state.filter,
                     onSelected = onFilterSelected,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 )
+            }
+            if (customerRootStyle && state.isRefreshing) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
             }
             when {
                 state.isLoading && state.orders.isEmpty() -> Loading(Modifier.weight(1f))
@@ -122,10 +144,12 @@ fun OrderHistoryScreen(
                     message = state.errorMessage,
                     onRetry = onRetry,
                     modifier = Modifier.weight(1f),
+                    styled = customerRootStyle,
                 )
                 state.orders.isEmpty() -> EmptyOrderHistoryContent(
                     onContinueShopping = onContinueShopping,
                     modifier = Modifier.weight(1f),
+                    styled = customerRootStyle,
                 )
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize().weight(1f),
@@ -144,7 +168,16 @@ fun OrderHistoryScreen(
                     }
                     if (!state.isLastPage) {
                         item {
-                            Button(
+                            if (customerRootStyle) {
+                                BazaarillaSecondaryButton(onLoadMore, enabled = !state.isLoadingMore) {
+                                    if (state.isLoadingMore) {
+                                        CircularProgressIndicator(Modifier.size(BazaarillaDesign.compactIconSize))
+                                        Text("Loading more…", Modifier.padding(start = BazaarillaDesign.spacingSmall))
+                                    } else {
+                                        Text("Load more")
+                                    }
+                                }
+                            } else Button(
                                 onClick = onLoadMore,
                                 enabled = !state.isLoadingMore,
                             ) {
@@ -158,6 +191,39 @@ fun OrderHistoryScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CustomerOrderFilters(
+    selected: OrderFilter,
+    onSelected: (OrderFilter) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FlowRow(
+        modifier,
+        horizontalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingSmall),
+        verticalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingExtraSmall),
+    ) {
+        OrderFilter.entries.forEach { filter ->
+            BazaarillaFilterChip(
+                label = filter.name.lowercase().replaceFirstChar(Char::uppercase),
+                selected = selected == filter,
+                onClick = { onSelected(filter) },
+                leadingIcon = {
+                    filter.channel?.let { channel ->
+                        CustomerChannelIcon(
+                            channel = channel, contentDescription = null,
+                            modifier = Modifier.size(BazaarillaDesign.compactIconSize),
+                        )
+                    } ?: Icon(
+                        Icons.AutoMirrored.Filled.List, contentDescription = null,
+                        modifier = Modifier.size(BazaarillaDesign.compactIconSize),
+                    )
+                },
+            )
         }
     }
 }
@@ -202,13 +268,18 @@ private fun ErrorState(
     message: String,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    styled: Boolean = false,
 ) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         androidx.compose.foundation.layout.Column(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             ErrorContent(message)
-            Button(onClick = onRetry, modifier = Modifier.padding(top = 16.dp)) {
+            if (styled) {
+                BazaarillaPrimaryButton(onRetry, Modifier.padding(top = BazaarillaDesign.screenInset)) {
+                    Text("Retry")
+                }
+            } else Button(onClick = onRetry, modifier = Modifier.padding(top = 16.dp)) {
                 Text("Retry")
             }
         }

@@ -81,11 +81,22 @@ fun BazaarillaSecondaryButton(
 
 @Composable
 fun BazaarillaFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    BazaarillaFilterChip(label, selected, onClick, leadingIcon = null)
+}
+
+@Composable
+fun BazaarillaFilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    leadingIcon: (@Composable () -> Unit)?,
+) {
     val colors = MaterialTheme.colorScheme
     FilterChip(
         selected = selected,
         onClick = onClick,
         label = { Text(label) },
+        leadingIcon = leadingIcon,
         modifier = Modifier.heightIn(min = BazaarillaDesign.touchTarget).widthIn(max = 280.dp),
         shape = BazaarillaDesign.controlShape,
         colors = FilterChipDefaults.filterChipColors(
@@ -113,6 +124,23 @@ fun BazaarillaPanel(
         modifier = modifier,
         shape = BazaarillaDesign.cardShape,
         color = containerColor,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        content = content,
+    )
+}
+
+@Composable
+fun BazaarillaPanel(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = BazaarillaDesign.cardShape,
+        color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         content = content,

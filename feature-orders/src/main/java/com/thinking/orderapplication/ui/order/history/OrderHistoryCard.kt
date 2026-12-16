@@ -2,7 +2,11 @@ package com.thinking.orderapplication.ui.order.history
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -14,16 +18,21 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import com.thinking.orderapplication.config.OrderChannel
+import com.thinking.orderapplication.ui.common.BazaarillaPanel
+import com.thinking.orderapplication.ui.theme.BazaarillaDesign
 import androidx.compose.ui.unit.dp
 import com.thinking.orderapplication.domain.model.OrderStatus
 import com.thinking.orderapplication.domain.model.OrderSummary
@@ -86,79 +95,97 @@ fun OrderHistoryCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CustomerOrderCard(
     order: OrderSummary,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MaterialTheme.colorScheme
     val statusLabel = formatOrderStatus(order.status)
     val statusVisual = order.mappedStatus.visual()
     val progress = customerDeliveryLabel(order.deliveryStatus)
         ?: customerFulfillmentLabel(order.storeFulfillmentStatus, order.mappedStatus)
-    Card(onClick = onClick, modifier = modifier.fillMaxWidth()) {
-        ListItem(
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            leadingContent = {
-                CustomerLeadingIcon(
-                    imageVector = statusVisual.icon,
-                    contentDescription = statusLabel,
-                    tint = statusVisual.tint,
-                    containerColor = statusVisual.container,
-                )
-            },
-            headlineContent = {
-                Row(
+    BazaarillaPanel(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth().semantics {
+            onClick(label = "Open ${order.orderNumber}", action = null)
+        },
+    ) {
+        Row(
+            Modifier.padding(BazaarillaDesign.spacingMedium),
+            horizontalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingSmall),
+        ) {
+            CustomerLeadingIcon(
+                imageVector = statusVisual.icon,
+                contentDescription = null,
+                tint = statusVisual.tint,
+                containerColor = statusVisual.container,
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingExtraSmall),
+            ) {
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingExtraSmall),
                 ) {
                     Text(
                         text = order.orderNumber,
                         style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.padding(end = BazaarillaDesign.spacingSmall),
                     )
                     Text(
                         text = order.payableAmount.formatPrice(order.currency),
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = BazaarillaDesign.priceSize,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
                     )
                 }
-            },
-            supportingContent = {
-                Column {
-                    Text(
-                        text = order.storeName ?: if (order.orderChannel == com.thinking.orderapplication.config.OrderChannel.FOOD) {
-                            "Food order"
-                        } else {
-                            "Market order"
-                        },
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = progress?.let { "$statusLabel · $it" } ?: statusLabel,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = statusVisual.tint,
-                    )
-                    formatOrderDate(order.createdAt)?.let { date ->
-                        Text(
-                            text = date,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            },
-            trailingContent = {
-                Icon(
-                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = "Open ${order.orderNumber}",
+                Text(
+                    text = order.storeName ?: if (order.orderChannel == OrderChannel.FOOD) {
+                        "Food order"
+                    } else {
+                        "Market order"
+                    },
+                    style = MaterialTheme.typography.titleMedium,
                 )
-            },
-        )
+                Text(
+                    text = buildAnnotatedString {
+                        withStyle(SpanStyle(color = statusVisual.tint, fontWeight = FontWeight.SemiBold)) {
+                            append(statusLabel)
+                        }
+                        progress?.let { append(" · $it") }
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                )
+                formatOrderDate(order.createdAt)?.let { date ->
+                    Text(date, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                }
+                if (order.paymentMethod != null || order.paymentStatus != null) {
+                    Text(
+                        "Payment: ${paymentMethodLabel(order.paymentMethod)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.onSurfaceVariant,
+                    )
+                    Text(
+                        paymentStatusLabel(order.paymentMethod, order.paymentStatus, order.mappedStatus),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+            }
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                modifier = Modifier.size(BazaarillaDesign.iconSize),
+                tint = colors.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -177,18 +204,18 @@ private fun OrderStatus.visual(): OrderStatusVisual = when (this) {
     )
     OrderStatus.SHIPPED -> OrderStatusVisual(
         Icons.AutoMirrored.Filled.Send,
-        MaterialTheme.colorScheme.tertiary,
-        MaterialTheme.colorScheme.tertiaryContainer,
+        MaterialTheme.colorScheme.primary,
+        MaterialTheme.colorScheme.primaryContainer,
     )
     OrderStatus.DELIVERED -> OrderStatusVisual(
         Icons.Filled.CheckCircle,
-        MaterialTheme.colorScheme.primary,
-        MaterialTheme.colorScheme.primaryContainer,
+        BazaarillaDesign.statusSuccess,
+        BazaarillaDesign.marketSupportingSurface,
     )
     OrderStatus.CANCELLED -> OrderStatusVisual(
         Icons.Filled.Close,
         MaterialTheme.colorScheme.error,
-        MaterialTheme.colorScheme.errorContainer,
+        MaterialTheme.colorScheme.surfaceVariant,
     )
     OrderStatus.UNKNOWN -> OrderStatusVisual(
         Icons.Filled.Info,

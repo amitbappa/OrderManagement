@@ -185,6 +185,7 @@ fun CustomerNavHost(
         selectedDestination = if (currentRoute == CustomerRoute.NOTIFICATIONS)
             CustomerBottomDestination.NOTIFICATIONS else selectedBottomDestination,
         foodCartCount = cartItemCount.takeIf { foodHome || connectedFood },
+        bazaarillaOrders = currentRoute == CustomerRoute.ACCOUNT_ORDERS,
         onFoodCart = {
             customerNavigationViewModel.activateCommerceChannel(OrderChannel.FOOD) {
                 navController.navigateSingleTop(CustomerRoute.cart(OrderChannel.FOOD))
