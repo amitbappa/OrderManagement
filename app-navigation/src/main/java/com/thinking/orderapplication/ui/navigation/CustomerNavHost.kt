@@ -49,6 +49,8 @@ import com.thinking.orderapplication.ui.order.details.OrderDetailsRoute
 import com.thinking.orderapplication.ui.order.details.OrderReceiptRoute
 import com.thinking.orderapplication.ui.order.details.OrderTrackingRoute
 import com.thinking.orderapplication.ui.order.details.RefundDetailsRoute
+import com.thinking.orderapplication.ui.order.details.REFUND_ISSUE_ID
+import com.thinking.orderapplication.ui.order.details.SUPPORT_ORDER_ID
 import com.thinking.orderapplication.ui.order.history.OrderHistoryRoute
 import com.thinking.orderapplication.ui.order.history.OrderHistoryViewModel
 import com.thinking.orderapplication.ui.payment.PaymentRecoveryViewModel
@@ -609,10 +611,10 @@ fun CustomerNavHost(
                             navController.navigateSingleTop(CustomerRoute.issueCreation(channel, orderId, origin))
                         },
                         onIssueDetails = {
-                            navController.navigateSingleTop(CustomerRoute.issueDetails(it, origin))
+                            navController.navigateSingleTop(CustomerRoute.issueDetails(it, origin, orderId = orderId))
                         },
                         onRefundDetails = {
-                            navController.navigateSingleTop(CustomerRoute.refundDetails(it, origin))
+                            navController.navigateSingleTop(CustomerRoute.refundDetails(it, origin, orderId = orderId))
                         },
                     )
                 }
@@ -630,7 +632,7 @@ fun CustomerNavHost(
                     IssueCreationRoute(
                         onBack = navController::popBackStack,
                         onCreated = { issueId ->
-                            navController.navigate(CustomerRoute.issueDetails(issueId, origin)) {
+                            navController.navigate(CustomerRoute.issueDetails(issueId, origin, orderId = entry.requireOrderId())) {
                                 popUpTo(CustomerRoute.ISSUE_CREATE) { inclusive = true }
                                 launchSingleTop = true
                             }
@@ -645,7 +647,10 @@ fun CustomerNavHost(
                             else navController.popBackStack()
                         },
                         onRefund = {
-                            navController.navigateSingleTop(CustomerRoute.refundDetails(it, origin))
+                            navController.navigateSingleTop(CustomerRoute.refundDetails(
+                                it, origin, orderId = entry.arguments?.getLong(SUPPORT_ORDER_ID)?.takeIf { id -> id > 0 },
+                                issueId = entry.arguments?.getLong(CustomerRoute.ISSUE_ID),
+                            ))
                         },
                     )
                 }
@@ -701,8 +706,9 @@ internal object CustomerRoute {
     const val TRACKING = "customer/order/{$ORDER_CHANNEL_ROUTE_ARGUMENT}/{$ORDER_ID}/tracking?$ORIGIN={$ORIGIN}&$DIRECT={$DIRECT}"
     const val RECEIPT = "customer/order/{$ORDER_CHANNEL_ROUTE_ARGUMENT}/{$ORDER_ID}/receipt?$ORIGIN={$ORIGIN}&$DIRECT={$DIRECT}"
     const val ISSUE_CREATE = "customer/order/{$ORDER_CHANNEL_ROUTE_ARGUMENT}/{$ORDER_ID}/issue/new?$ORIGIN={$ORIGIN}&$DIRECT={$DIRECT}"
-    const val ISSUE_DETAILS = "customer/issue/{$ISSUE_ID}?$ORIGIN={$ORIGIN}&$DIRECT={$DIRECT}"
-    const val REFUND_DETAILS = "customer/refund/{$REFUND_ID}?$ORIGIN={$ORIGIN}&$DIRECT={$DIRECT}"
+    const val ISSUE_DETAILS = "customer/issue/{$ISSUE_ID}?$ORIGIN={$ORIGIN}&$DIRECT={$DIRECT}&$SUPPORT_ORDER_ID={$SUPPORT_ORDER_ID}"
+    const val REFUND_DETAILS = "customer/refund/{$REFUND_ID}?$ORIGIN={$ORIGIN}&$DIRECT={$DIRECT}" +
+        "&$SUPPORT_ORDER_ID={$SUPPORT_ORDER_ID}&$REFUND_ISSUE_ID={$REFUND_ISSUE_ID}"
     const val PAYMENT = "customer/payment/{$ORDER_CHANNEL_ROUTE_ARGUMENT}/{$ORDER_ID}" +
         "?$RECOVERED={$RECOVERED}&$RECOVERED_PAYMENT_ID={$RECOVERED_PAYMENT_ID}"
     const val PROFILE = "customer/profile"
@@ -733,10 +739,11 @@ internal object CustomerRoute {
         "customer/order/${channel.name}/$id/receipt?$ORIGIN=${origin.name}&$DIRECT=false"
     fun issueCreation(channel: OrderChannel, id: Long, origin: CustomerNavigationOrigin) =
         "customer/order/${channel.name}/$id/issue/new?$ORIGIN=${origin.name}&$DIRECT=false"
-    fun issueDetails(id: Long, origin: CustomerNavigationOrigin, direct: Boolean = false) =
-        "customer/issue/$id?$ORIGIN=${origin.name}&$DIRECT=$direct"
-    fun refundDetails(id: Long, origin: CustomerNavigationOrigin, direct: Boolean = false) =
-        "customer/refund/$id?$ORIGIN=${origin.name}&$DIRECT=$direct"
+    fun issueDetails(id: Long, origin: CustomerNavigationOrigin, direct: Boolean = false, orderId: Long? = null) =
+        "customer/issue/$id?$ORIGIN=${origin.name}&$DIRECT=$direct" + (orderId?.let { "&$SUPPORT_ORDER_ID=$it" } ?: "")
+    fun refundDetails(id: Long, origin: CustomerNavigationOrigin, direct: Boolean = false, orderId: Long? = null, issueId: Long? = null) =
+        "customer/refund/$id?$ORIGIN=${origin.name}&$DIRECT=$direct" +
+            (orderId?.let { "&$SUPPORT_ORDER_ID=$it" } ?: "") + (issueId?.let { "&$REFUND_ISSUE_ID=$it" } ?: "")
     fun payment(channel: OrderChannel, id: Long, recoveredPaymentId: Long? = null) =
         "customer/payment/${channel.name}/$id?$RECOVERED=${recoveredPaymentId != null}" +
             (recoveredPaymentId?.let { "&$RECOVERED_PAYMENT_ID=$it" } ?: "")
@@ -771,6 +778,7 @@ private fun issueArguments() = listOf(
         defaultValue = CustomerNavigationOrigin.ORDERS.name
     },
     navArgument(CustomerRoute.DIRECT) { type = NavType.BoolType; defaultValue = false },
+    navArgument(SUPPORT_ORDER_ID) { type = NavType.LongType; defaultValue = -1L },
 )
 
 private fun refundArguments() = listOf(
@@ -780,6 +788,8 @@ private fun refundArguments() = listOf(
         defaultValue = CustomerNavigationOrigin.ORDERS.name
     },
     navArgument(CustomerRoute.DIRECT) { type = NavType.BoolType; defaultValue = false },
+    navArgument(SUPPORT_ORDER_ID) { type = NavType.LongType; defaultValue = -1L },
+    navArgument(REFUND_ISSUE_ID) { type = NavType.LongType; defaultValue = -1L },
 )
 
 private fun NavBackStackEntry?.isFoodConnectedDestination(): Boolean =

@@ -4,6 +4,8 @@ import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import com.thinking.orderapplication.ui.payment.PaymentViewModel
+import com.thinking.orderapplication.ui.order.details.REFUND_ISSUE_ID
+import com.thinking.orderapplication.ui.order.details.SUPPORT_ORDER_ID
 
 internal object AppRoute {
     const val LOGIN = "login"
@@ -26,9 +28,9 @@ internal object AppRoute {
     const val ORDER_RECEIPT = "$ORDERS/{$ORDER_ID_ARGUMENT}/receipt"
     const val ISSUE_CREATE = "$ORDERS/{$ORDER_ID_ARGUMENT}/issue/new"
     const val ISSUE_ID_ARGUMENT = "issueId"
-    const val ISSUE_DETAILS = "issues/{$ISSUE_ID_ARGUMENT}"
+    const val ISSUE_DETAILS = "issues/{$ISSUE_ID_ARGUMENT}?$SUPPORT_ORDER_ID={$SUPPORT_ORDER_ID}"
     const val REFUND_ID_ARGUMENT = "refundId"
-    const val REFUND_DETAILS = "refunds/{$REFUND_ID_ARGUMENT}"
+    const val REFUND_DETAILS = "refunds/{$REFUND_ID_ARGUMENT}?$SUPPORT_ORDER_ID={$SUPPORT_ORDER_ID}&$REFUND_ISSUE_ID={$REFUND_ISSUE_ID}"
     const val WISHLIST = "wishlist"
     const val PROFILE = "profile"
     const val ADDRESSES = "addresses"
@@ -44,8 +46,11 @@ internal object AppRoute {
     fun orderTracking(orderId: Long): String = "$ORDERS/$orderId/tracking"
     fun orderReceipt(orderId: Long): String = "$ORDERS/$orderId/receipt"
     fun issueCreation(orderId: Long): String = "$ORDERS/$orderId/issue/new"
-    fun issueDetails(issueId: Long): String = "issues/$issueId"
-    fun refundDetails(refundId: Long): String = "refunds/$refundId"
+    fun issueDetails(issueId: Long, orderId: Long? = null): String =
+        "issues/$issueId" + (orderId?.let { "?$SUPPORT_ORDER_ID=$it" } ?: "")
+    fun refundDetails(refundId: Long, orderId: Long? = null, issueId: Long? = null): String =
+        "refunds/$refundId" + (orderId?.let { "?$SUPPORT_ORDER_ID=$it" } ?: "") +
+            (issueId?.let { "${if (orderId == null) "?" else "&"}$REFUND_ISSUE_ID=$it" } ?: "")
     fun addressEditor(addressId: Long = -1): String = "address-editor?addressId=$addressId"
     fun payment(orderId: Long, recoveredPaymentId: Long? = null): String =
         "test-payment/$orderId" + (recoveredPaymentId?.let { "?$RECOVERED_PAYMENT_ID=$it" } ?: "")

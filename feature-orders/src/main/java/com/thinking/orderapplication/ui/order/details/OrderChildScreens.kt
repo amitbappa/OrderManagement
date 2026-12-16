@@ -31,7 +31,12 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.thinking.orderapplication.domain.auth.AccountScopedStateRegistry
+import com.thinking.orderapplication.domain.auth.AccountSession
 import com.thinking.orderapplication.domain.common.ApiResult
+import com.thinking.orderapplication.domain.model.Order
+import com.thinking.orderapplication.ui.order.OrderRouteSession
+import kotlinx.coroutines.Job
 import com.thinking.orderapplication.domain.model.SupportCase
 import com.thinking.orderapplication.domain.model.SupportIssueType
 import com.thinking.orderapplication.domain.model.SupportRefund
@@ -45,7 +50,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 
 @Composable
 fun OrderTrackingRoute(
@@ -136,65 +140,89 @@ data class IssueDraftUiState(
 class IssueDraftViewModel @Inject constructor(
     private val support: SupportRepository,
     private val savedStateHandle: SavedStateHandle,
+    accountSession: AccountSession,
+    registry: AccountScopedStateRegistry,
 ) : ViewModel() {
     private val orderId = checkNotNull(savedStateHandle.get<Long>(ORDER_ID_KEY))
-    private val _state = MutableStateFlow(IssueDraftUiState(
-        type = savedStateHandle.get<String>(TYPE_KEY)?.let {
-            runCatching { SupportIssueType.valueOf(it) }.getOrNull()
-        } ?: SupportIssueType.MISSING_ITEM,
-        itemId = savedStateHandle[ITEM_KEY],
-        description = savedStateHandle[DESCRIPTION_KEY] ?: "",
-        requestedAmount = savedStateHandle[REQUESTED_KEY] ?: "",
-    ))
+    private val _state = MutableStateFlow(IssueDraftUiState())
     val state: StateFlow<IssueDraftUiState> = _state.asStateFlow()
+    private val session = OrderRouteSession(viewModelScope, accountSession, registry, savedStateHandle,
+        clear = { _state.value = IssueDraftUiState() },
+        restore = { owned ->
+            if (owned) {
+                _state.value = IssueDraftUiState(
+                    type = savedStateHandle.get<String>(TYPE_KEY)?.let {
+                        runCatching { SupportIssueType.valueOf(it) }.getOrNull()
+                    } ?: SupportIssueType.MISSING_ITEM,
+                    itemId = savedStateHandle[ITEM_KEY],
+                    description = savedStateHandle[DESCRIPTION_KEY] ?: "",
+                    requestedAmount = savedStateHandle[REQUESTED_KEY] ?: "",
+                )
+            } else {
+                listOf(TYPE_KEY, ITEM_KEY, DESCRIPTION_KEY, REQUESTED_KEY).forEach { savedStateHandle.remove<Any>(it) }
+            }
+        },
+    )
 
-    fun selectType(value: SupportIssueType) {
-        val item = if (value.isItemIssue()) _state.value.itemId else null
-        savedStateHandle[TYPE_KEY] = value.name
-        savedStateHandle[ITEM_KEY] = item
-        _state.update { it.copy(type = value, itemId = item, errorMessage = null) }
+    fun selectType(value: SupportIssueType) = edit {
+        it.copy(type = value, itemId = it.itemId?.takeIf { value.isItemIssue() })
     }
 
-    fun selectItem(value: Long) {
-        savedStateHandle[ITEM_KEY] = value
-        _state.update { it.copy(itemId = value, errorMessage = null) }
-    }
+    fun selectItem(value: Long) = edit { it.copy(itemId = value) }
 
     fun updateDescription(value: String) {
-        if (value.length > 2000) return
-        savedStateHandle[DESCRIPTION_KEY] = value
-        _state.update { it.copy(description = value, errorMessage = null) }
+        if (value.length <= 2000) edit { it.copy(description = value) }
     }
 
-    fun updateRequestedAmount(value: String) {
-        val normalized = value.filter { it.isDigit() || it == '.' }.take(20)
-        savedStateHandle[REQUESTED_KEY] = normalized
-        _state.update { it.copy(requestedAmount = normalized, errorMessage = null) }
+    fun updateRequestedAmount(value: String) = edit {
+        it.copy(requestedAmount = value.filter { char -> char.isDigit() || char == '.' }.take(20))
     }
 
-    fun submit() {
-        val state = _state.value
-        if (state.isSubmitting || state.description.isBlank()) return
-        if (state.type.isItemIssue() && state.itemId == null) {
-            _state.update { it.copy(errorMessage = "Select the affected item.") }
-            return
-        }
-        val amount = state.requestedAmount.toBigDecimalOrNull()
-        if (state.requestedAmount.isNotBlank() && amount?.signum() != 1) {
-            _state.update { it.copy(errorMessage = "Requested amount must be greater than zero.") }
-            return
-        }
-        _state.update { it.copy(isSubmitting = true, errorMessage = null) }
-        viewModelScope.launch {
-            when (val result = support.create(orderId, state.type, state.itemId, state.description, amount)) {
-                is ApiResult.Success -> _state.update { it.copy(isSubmitting = false, createdIssueId = result.data.id) }
-                is ApiResult.Error -> _state.update { it.copy(isSubmitting = false, errorMessage = result.message) }
+    private fun edit(transform: (IssueDraftUiState) -> IssueDraftUiState) {
+        session.launch { generation ->
+            session.publish(generation) {
+                val next = transform(_state.value).copy(errorMessage = null)
+                savedStateHandle[TYPE_KEY] = next.type.name
+                savedStateHandle[ITEM_KEY] = next.itemId
+                savedStateHandle[DESCRIPTION_KEY] = next.description
+                savedStateHandle[REQUESTED_KEY] = next.requestedAmount
+                _state.value = next
             }
         }
     }
 
-    fun consumeCreatedIssue() {
-        _state.update { it.copy(createdIssueId = null) }
+    fun submit(order: Order) {
+        if (order.id != orderId) return
+        session.launch { generation ->
+            val draft = _state.value
+            if (draft.isSubmitting || draft.createdIssueId != null || draft.description.isBlank()) return@launch
+            val amount = draft.requestedAmount.toBigDecimalOrNull()
+            val error = when {
+                draft.type.isItemIssue() && order.items.none { it.id != null && it.id == draft.itemId } -> "Select the affected item."
+                draft.requestedAmount.isNotBlank() && amount?.signum() != 1 -> "Requested amount must be greater than zero."
+                else -> null
+            }
+            if (!session.publish(generation) {
+                    _state.value = draft.copy(isSubmitting = error == null, errorMessage = error)
+                } || error != null
+            ) return@launch
+            val result = support.create(orderId, draft.type, draft.itemId, draft.description, amount)
+            session.publish(generation) {
+                val issueId = (result as? ApiResult.Success)?.data?.takeIf { it.orderId == orderId }?.id
+                _state.update {
+                    it.copy(isSubmitting = false, createdIssueId = issueId, errorMessage =
+                        if (issueId != null) null else (result as? ApiResult.Error)?.message ?: "This support case is not available.")
+                }
+            }
+        }
+    }
+
+    suspend fun navigateCreatedIssue(navigate: (Long) -> Unit) {
+        session.withCurrent {
+            val issueId = _state.value.createdIssueId ?: return@withCurrent
+            _state.update { it.copy(createdIssueId = null) }
+            navigate(issueId)
+        }
     }
 
     private companion object {
@@ -216,10 +244,7 @@ fun IssueCreationRoute(
     val orderState by orderViewModel.uiState.collectAsStateWithLifecycle()
     val draft by draftViewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(draft.createdIssueId) {
-        draft.createdIssueId?.let {
-            onCreated(it)
-            draftViewModel.consumeCreatedIssue()
-        }
+        if (draft.createdIssueId != null) draftViewModel.navigateCreatedIssue(onCreated)
     }
     ChildScaffold("Report an issue", onBack) {
         when {
@@ -271,7 +296,7 @@ private fun IssueDraftContent(
         )
         state.errorMessage?.let { ErrorContent(it) }
         Button(
-            onClick = viewModel::submit,
+            onClick = { viewModel.submit(order) },
             enabled = !state.isSubmitting && state.description.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
         ) { Text(if (state.isSubmitting) "Submitting…" else "Submit issue") }
@@ -288,19 +313,39 @@ data class IssueDetailsUiState(
 class IssueDetailsViewModel @Inject constructor(
     private val support: SupportRepository,
     savedStateHandle: SavedStateHandle,
+    accountSession: AccountSession,
+    registry: AccountScopedStateRegistry,
 ) : ViewModel() {
     private val issueId = checkNotNull(savedStateHandle.get<Long>(ISSUE_ID_KEY))
+    private val expectedOrder = savedStateHandle.get<Long>(SUPPORT_ORDER_ID)?.takeIf { it > 0L }
     private val _state = MutableStateFlow(IssueDetailsUiState())
     val state: StateFlow<IssueDetailsUiState> = _state.asStateFlow()
+    private val session = OrderRouteSession(viewModelScope, accountSession, registry, savedStateHandle, clear = {
+        _state.value = IssueDetailsUiState()
+    })
+    private var request: Job? = null
 
     init { load() }
 
     fun load() {
-        viewModelScope.launch {
-            _state.value = IssueDetailsUiState(isLoading = true)
-            when (val result = support.get(issueId)) {
-                is ApiResult.Success -> _state.value = IssueDetailsUiState(isLoading = false, issue = result.data)
-                is ApiResult.Error -> _state.value = IssueDetailsUiState(isLoading = false, errorMessage = result.message)
+        request?.cancel()
+        request = session.launch { generation ->
+            if (!session.publish(generation) { _state.value = IssueDetailsUiState() }) return@launch
+            val result = support.get(issueId)
+            val issue = (result as? ApiResult.Success)?.data?.takeIf {
+                it.id == issueId && (expectedOrder == null || it.orderId == expectedOrder)
+            }
+            session.publish(generation) {
+                _state.value = IssueDetailsUiState(isLoading = false, issue = issue,
+                    errorMessage = if (issue != null) null else (result as? ApiResult.Error)?.message ?: "This support case is not available.")
+            }
+        }
+    }
+
+    fun openRefund(refundId: Long, navigate: (Long) -> Unit) {
+        session.launch { generation ->
+            session.publish(generation) {
+                if (_state.value.issue?.refunds?.any { it.id == refundId } == true) navigate(refundId)
             }
         }
     }
@@ -319,7 +364,7 @@ fun IssueDetailsRoute(
         when {
             state.isLoading -> Loading()
             state.issue == null -> ChildError(state.errorMessage, viewModel::load)
-            else -> IssueDetailsContent(state.issue!!, onRefund)
+            else -> IssueDetailsContent(state.issue!!) { viewModel.openRefund(it, onRefund) }
         }
     }
 }
@@ -353,38 +398,59 @@ data class RefundDetailsUiState(
     val errorMessage: String? = null,
 )
 
+const val SUPPORT_ORDER_ID = "supportOrderId"
+const val REFUND_ISSUE_ID = "refundIssueId"
+
 @HiltViewModel
 class RefundDetailsViewModel @Inject constructor(
     private val support: SupportRepository,
     savedStateHandle: SavedStateHandle,
+    accountSession: AccountSession,
+    registry: AccountScopedStateRegistry,
 ) : ViewModel() {
     private val refundId = checkNotNull(savedStateHandle.get<Long>(REFUND_ID_KEY))
+    private val expectedOrder = savedStateHandle.get<Long>(SUPPORT_ORDER_ID)?.takeIf { it > 0L }
+    private val expectedIssue = savedStateHandle.get<Long>(REFUND_ISSUE_ID)?.takeIf { it > 0L }
     private val _state = MutableStateFlow(RefundDetailsUiState())
     val state: StateFlow<RefundDetailsUiState> = _state.asStateFlow()
+    private val session = OrderRouteSession(viewModelScope, accountSession, registry, savedStateHandle, clear = {
+        _state.value = RefundDetailsUiState()
+    })
+    private var request: Job? = null
 
     init { load() }
 
     fun load() {
-        viewModelScope.launch {
-            _state.value = RefundDetailsUiState(isLoading = true)
+        request?.cancel()
+        request = session.launch { generation ->
+            if (!session.publish(generation) { _state.value = RefundDetailsUiState() }) return@launch
             for (page in 0 until MAX_PAGES) {
                 when (val result = support.mine(page, PAGE_SIZE)) {
                     is ApiResult.Error -> {
-                        _state.value = RefundDetailsUiState(isLoading = false, errorMessage = result.message)
+                        session.publish(generation) {
+                            _state.value = RefundDetailsUiState(isLoading = false, errorMessage = result.message)
+                        }
                         return@launch
                     }
                     is ApiResult.Success -> {
-                        result.data.forEach { issue ->
-                            issue.refunds.firstOrNull { it.id == refundId }?.let { refund ->
-                                _state.value = RefundDetailsUiState(isLoading = false, refund = refund, issue = issue)
-                                return@launch
-                            }
+                        val issue = result.data.firstOrNull {
+                            (expectedOrder == null || it.orderId == expectedOrder) &&
+                                (expectedIssue == null || it.id == expectedIssue) && it.refunds.any { refund -> refund.id == refundId }
                         }
-                        if (result.data.size < PAGE_SIZE) break
+                        if (issue != null) {
+                            val refund = issue.refunds.first { it.id == refundId }
+                            session.publish(generation) {
+                                _state.value = RefundDetailsUiState(isLoading = false, refund = refund, issue = issue)
+                            }
+                            return@launch
+                        }
+                        if (result.data.size < PAGE_SIZE || !session.publish(generation) {}) break
                     }
                 }
             }
-            _state.value = RefundDetailsUiState(isLoading = false, errorMessage = "This refund is not available.")
+            session.publish(generation) {
+                _state.value = RefundDetailsUiState(isLoading = false, errorMessage = "This refund is not available.")
+            }
         }
     }
 

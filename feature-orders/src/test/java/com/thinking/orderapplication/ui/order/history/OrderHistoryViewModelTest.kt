@@ -1,6 +1,9 @@
 package com.thinking.orderapplication.ui.order.history
 
 import com.thinking.orderapplication.MainDispatcherRule
+import com.thinking.orderapplication.OrderTestAccount
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import com.thinking.orderapplication.domain.model.OrderPage
 import com.thinking.orderapplication.domain.model.OrderSummary
 import com.thinking.orderapplication.domain.repository.OrderRepository
@@ -26,6 +29,7 @@ class OrderHistoryViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
+    private val account = OrderTestAccount()
     private val repository: OrderRepository = mockk()
 
     @Test
@@ -34,7 +38,7 @@ class OrderHistoryViewModelTest {
             coEvery { repository.getMyOrders(filter.channel, 0, 20) } returns ApiResult.Success(page(orders = listOf(summary(orderChannel = filter.channel ?: OrderChannel.FOOD))))
         }
         val state = SavedStateHandle(mapOf(OrderHistoryViewModel.UNIFIED_ARGUMENT to true))
-        val viewModel = OrderHistoryViewModel(repository, state)
+        val viewModel = viewModel(state)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         coVerify { repository.getMyOrders(null, 0, 20) }
 
@@ -52,7 +56,7 @@ class OrderHistoryViewModelTest {
     @Test
     fun `unified order filter restores independently from commerce channel`() = runTest {
         coEvery { repository.getMyOrders(OrderChannel.FOOD, 0, 20) } returns ApiResult.Success(page())
-        val viewModel = OrderHistoryViewModel(repository, SavedStateHandle(mapOf(
+        val viewModel = viewModel(SavedStateHandle(mapOf(
             OrderHistoryViewModel.UNIFIED_ARGUMENT to true,
             "orderFilter" to "FOOD",
         )))
@@ -64,7 +68,7 @@ class OrderHistoryViewModelTest {
     fun `initial loading becomes successful history`() = runTest {
         coEvery { repository.getMyOrders(com.thinking.orderapplication.config.OrderChannel.MARKET, 0, 20) } returns ApiResult.Success(page())
 
-        val viewModel = OrderHistoryViewModel(repository)
+        val viewModel = viewModel()
         assertTrue(viewModel.uiState.value.isLoading)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
@@ -80,8 +84,7 @@ class OrderHistoryViewModelTest {
         )
         coEvery { repository.getMyOrders(null, 0, 20) } returns ApiResult.Success(page(orders = active))
 
-        val viewModel = OrderHistoryViewModel(
-            repository,
+        val viewModel = viewModel(
             SavedStateHandle(mapOf(OrderHistoryViewModel.UNIFIED_ARGUMENT to true)),
         )
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
@@ -94,7 +97,7 @@ class OrderHistoryViewModelTest {
         coEvery { repository.getMyOrders(com.thinking.orderapplication.config.OrderChannel.MARKET, 0, 20) } returns
             ApiResult.Success(page(orders = emptyList(), isLast = true))
 
-        val viewModel = OrderHistoryViewModel(repository)
+        val viewModel = viewModel()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
         assertTrue(viewModel.uiState.value.orders.isEmpty())
@@ -108,7 +111,7 @@ class OrderHistoryViewModelTest {
             ApiResult.Error("Unable to reach the server."),
             ApiResult.Success(page()),
         )
-        val viewModel = OrderHistoryViewModel(repository)
+        val viewModel = viewModel()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         assertEquals("Unable to reach the server.", viewModel.uiState.value.errorMessage)
 
@@ -126,7 +129,7 @@ class OrderHistoryViewModelTest {
             ApiResult.Success(page()),
             ApiResult.Success(page(orders = listOf(replacement))),
         )
-        val viewModel = OrderHistoryViewModel(repository)
+        val viewModel = viewModel()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
         viewModel.refresh()
@@ -151,7 +154,7 @@ class OrderHistoryViewModelTest {
                 ),
             )
         }
-        val viewModel = OrderHistoryViewModel(repository)
+        val viewModel = viewModel()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
         viewModel.loadNextPage()
@@ -164,6 +167,31 @@ class OrderHistoryViewModelTest {
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         assertEquals(listOf(7L, 8L), viewModel.uiState.value.orders.map { it.id })
     }
+
+    @Test
+    fun `retired page cannot replace a new filter or leave account data after logout`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { repository.getMyOrders(null, 0, 20) } returns ApiResult.Success(page(isLast = false))
+        coEvery { repository.getMyOrders(null, 1, 20) } coAnswers {
+            withContext(NonCancellable) { gate.await() }
+            ApiResult.Success(page(listOf(summary(99)), 1))
+        }
+        coEvery { repository.getMyOrders(OrderChannel.FOOD, 0, 20) } returns ApiResult.Success(page(listOf(summary(11, orderChannel = OrderChannel.FOOD))))
+        val viewModel = viewModel(SavedStateHandle(mapOf(OrderHistoryViewModel.UNIFIED_ARGUMENT to true)))
+        runCurrent()
+        viewModel.loadNextPage()
+        runCurrent()
+        viewModel.selectFilter(OrderFilter.FOOD)
+        runCurrent()
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(11L), viewModel.uiState.value.orders.map { it.id })
+        account.replace(null)
+        assertTrue(viewModel.uiState.value.orders.isEmpty())
+    }
+
+    private fun viewModel(state: SavedStateHandle = SavedStateHandle()) =
+        OrderHistoryViewModel(repository, state, accountSession = account, registry = account.registry)
 
     private fun page(
         orders: List<OrderSummary> = listOf(summary()),

@@ -1,7 +1,5 @@
 package com.thinking.orderapplication.ui.order.details
 
-import android.content.ClipData
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
@@ -22,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.thinking.orderapplication.ui.common.formatPrice
@@ -63,12 +60,14 @@ internal fun OrderBillingSection(orderId: Long, viewModel: OrderBillingViewModel
             }
         }
     }
-    state.file?.let { BillingPdfDialog(it, viewModel::closePdf) }
+    val context = LocalContext.current
+    state.file?.let { file ->
+        BillingPdfDialog(file, viewModel::closePdf) { viewModel.sharePdf(file, context::startActivity) }
+    }
 }
 
 @Composable
-private fun BillingPdfDialog(file: File, onClose: () -> Unit) {
-    val context = LocalContext.current
+private fun BillingPdfDialog(file: File, onClose: () -> Unit, share: () -> Unit) {
     var index by remember(file) { mutableIntStateOf(0) }
     var count by remember(file) { mutableIntStateOf(0) }
     var bitmap by remember(file) { mutableStateOf<Bitmap?>(null) }
@@ -112,15 +111,6 @@ private fun BillingPdfDialog(file: File, onClose: () -> Unit) {
         },
         confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
         dismissButton = {
-            TextButton(onClick = {
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.billingfiles", file)
-                val send = Intent(Intent.ACTION_SEND).apply {
-                    type = "application/pdf"
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    clipData = ClipData.newUri(context.contentResolver, "Billing PDF", uri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                context.startActivity(Intent.createChooser(send, "Share or save PDF"))
-            }) { Text("Share PDF") }
+            TextButton(onClick = share) { Text("Share PDF") }
         })
 }

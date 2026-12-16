@@ -55,7 +55,7 @@ class OrderRepositoryImpl @Inject constructor(
     )
 
     override suspend fun getMyOrders(channel: OrderChannel?, page: Int, size: Int) = execute(
-        request = { orderApi.getMyOrders(page, size, ORDER_SORT, channel?.backendValue) },
+        request = { orderApi.getMyOrders(page, size, ORDER_SORT, channel?.backendValue, coroutineContext[SessionGeneration]) },
         transform = { dto ->
             dto.toDomain().also { result ->
                 if (channel != null) result.orders.forEach { it.requireChannel(channel) }
@@ -70,7 +70,7 @@ class OrderRepositoryImpl @Inject constructor(
     )
 
     override suspend fun getSupplyRefunds(orderId: Long) = execute(
-        request = { orderApi.getSupplyRefunds(orderId) },
+        request = { orderApi.getSupplyRefunds(orderId, coroutineContext[SessionGeneration]) },
         transform = { dto -> SupplyRefundSummary(dto.confirmedByLifecycleAmount,
             dto.refunds.map { CustomerSupplyRefund(it.id, it.status, it.gross, it.currency) },
             dto.historicalRefundUnderReview) },
@@ -78,18 +78,18 @@ class OrderRepositoryImpl @Inject constructor(
     )
 
     override suspend fun getOrderHistory(orderId: Long, channel: OrderChannel?) = execute(
-        request = { orderApi.getOrderHistory(orderId, channel?.backendValue) },
+        request = { orderApi.getOrderHistory(orderId, channel?.backendValue, coroutineContext[SessionGeneration]) },
         transform = { list -> list.map { it.toDomain() } }, defaultMessage = ::detailsDefaultMessage,
     )
 
     override suspend fun getTracking(orderId: Long, channel: OrderChannel?) = execute(
-        request = { orderApi.getTracking(orderId, channel?.backendValue) },
+        request = { orderApi.getTracking(orderId, channel?.backendValue, coroutineContext[SessionGeneration]) },
         transform = { it.toDomain() },
         defaultMessage = { code -> if (code == 404) TRACKING_UNAVAILABLE else detailsDefaultMessage(code) },
     )
 
     override suspend fun cancelOrder(orderId: Long, channel: OrderChannel?) = execute(
-        request = { orderApi.cancelOrder(orderId, channel?.backendValue) },
+        request = { orderApi.cancelOrder(orderId, channel?.backendValue, coroutineContext[SessionGeneration]) },
         transform = { dto -> dto.toDomain().also { if (channel != null) it.requireChannel(channel) } },
         defaultMessage = ::detailsDefaultMessage,
     )

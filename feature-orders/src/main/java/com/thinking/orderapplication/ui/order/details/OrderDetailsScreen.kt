@@ -51,13 +51,13 @@ fun OrderDetailsRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     OrderDetailsScreen(
-        state, onBack, viewModel::loadOrder, showResumePayment, onResumePayment,
+        state, onBack, viewModel::loadOrder, showResumePayment, { id -> viewModel.navigate { onResumePayment(id) } },
         onCancel = viewModel::cancelOrder,
-        onTracking = onTracking,
-        onReceipt = onReceipt,
-        onReportIssue = onReportIssue,
-        onIssueDetails = onIssueDetails,
-        onRefundDetails = onRefundDetails,
+        onTracking = { id -> viewModel.navigate { onTracking(id) } },
+        onReceipt = { id -> viewModel.navigate { onReceipt(id) } },
+        onReportIssue = { id -> viewModel.navigate { onReportIssue(id) } },
+        onIssueDetails = { id -> viewModel.navigate { onIssueDetails(id) } },
+        onRefundDetails = { id -> viewModel.navigate { onRefundDetails(id) } },
         onCancelIssue = viewModel::cancelIssue,
         billing = { OrderBillingSection(it) },
     )

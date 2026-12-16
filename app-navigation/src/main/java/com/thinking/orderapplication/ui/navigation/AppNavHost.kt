@@ -31,6 +31,8 @@ import com.thinking.orderapplication.ui.order.details.OrderReceiptRoute
 import com.thinking.orderapplication.ui.order.details.IssueCreationRoute
 import com.thinking.orderapplication.ui.order.details.IssueDetailsRoute
 import com.thinking.orderapplication.ui.order.details.RefundDetailsRoute
+import com.thinking.orderapplication.ui.order.details.REFUND_ISSUE_ID
+import com.thinking.orderapplication.ui.order.details.SUPPORT_ORDER_ID
 import com.thinking.orderapplication.ui.order.history.OrderHistoryRoute
 import com.thinking.orderapplication.ui.product.details.ProductDetailsRoute
 import com.thinking.orderapplication.ui.review.ReviewsSectionRoute
@@ -231,7 +233,8 @@ fun AppNavHost(
                     type = NavType.LongType
                 },
             ),
-        ) {
+        ) { entry ->
+            val orderId = checkNotNull(entry.arguments).getLong(AppRoute.ORDER_ID_ARGUMENT)
             OrderDetailsRoute(
                 onBack = navController::popBackStack,
                 showResumePayment = true,
@@ -239,8 +242,8 @@ fun AppNavHost(
                 onTracking = { navController.navigate(AppRoute.orderTracking(it)) },
                 onReceipt = { navController.navigate(AppRoute.orderReceipt(it)) },
                 onReportIssue = { navController.navigate(AppRoute.issueCreation(it)) },
-                onIssueDetails = { navController.navigate(AppRoute.issueDetails(it)) },
-                onRefundDetails = { navController.navigate(AppRoute.refundDetails(it)) },
+                onIssueDetails = { navController.navigate(AppRoute.issueDetails(it, orderId)) },
+                onRefundDetails = { navController.navigate(AppRoute.refundDetails(it, orderId)) },
             )
         }
         composable(AppRoute.ORDER_TRACKING,
@@ -252,20 +255,25 @@ fun AppNavHost(
             OrderReceiptRoute(onBack = navController::popBackStack)
         }
         composable(AppRoute.ISSUE_CREATE,
-            listOf(navArgument(AppRoute.ORDER_ID_ARGUMENT) { type = NavType.LongType })) {
+            listOf(navArgument(AppRoute.ORDER_ID_ARGUMENT) { type = NavType.LongType })) { entry ->
+            val orderId = checkNotNull(entry.arguments).getLong(AppRoute.ORDER_ID_ARGUMENT)
             IssueCreationRoute(onBack = navController::popBackStack, onCreated = { issueId ->
-                navController.navigate(AppRoute.issueDetails(issueId)) {
+                navController.navigate(AppRoute.issueDetails(issueId, orderId)) {
                     popUpTo(AppRoute.ISSUE_CREATE) { inclusive = true }
                 }
             })
         }
         composable(AppRoute.ISSUE_DETAILS,
-            listOf(navArgument(AppRoute.ISSUE_ID_ARGUMENT) { type = NavType.LongType })) {
+            listOf(navArgument(AppRoute.ISSUE_ID_ARGUMENT) { type = NavType.LongType },
+                navArgument(SUPPORT_ORDER_ID) { type = NavType.LongType; defaultValue = -1L })) { entry ->
+            val args = checkNotNull(entry.arguments)
             IssueDetailsRoute(onBack = navController::popBackStack,
-                onRefund = { navController.navigate(AppRoute.refundDetails(it)) })
+                onRefund = { navController.navigate(AppRoute.refundDetails(it, args.getLong(SUPPORT_ORDER_ID), args.getLong(AppRoute.ISSUE_ID_ARGUMENT))) })
         }
         composable(AppRoute.REFUND_DETAILS,
-            listOf(navArgument(AppRoute.REFUND_ID_ARGUMENT) { type = NavType.LongType })) {
+            listOf(navArgument(AppRoute.REFUND_ID_ARGUMENT) { type = NavType.LongType },
+                navArgument(SUPPORT_ORDER_ID) { type = NavType.LongType; defaultValue = -1L },
+                navArgument(REFUND_ISSUE_ID) { type = NavType.LongType; defaultValue = -1L })) {
             RefundDetailsRoute(onBack = navController::popBackStack)
         }
         composable(
