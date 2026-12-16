@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,7 +40,7 @@ internal fun OrderJourneyGroup(
             Column(
                 Modifier.fillMaxWidth().padding(BazaarillaDesign.screenInset),
                 verticalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingSmall),
-                content = { content() },
+                content = { ProvideTextStyle(MaterialTheme.typography.bodyMedium, content) },
             )
         }
     } else {

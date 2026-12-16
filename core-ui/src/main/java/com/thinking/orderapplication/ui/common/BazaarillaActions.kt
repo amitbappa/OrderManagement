@@ -113,6 +113,7 @@ fun BazaarillaPanel(
         modifier = modifier,
         shape = BazaarillaDesign.cardShape,
         color = containerColor,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         content = content,
     )

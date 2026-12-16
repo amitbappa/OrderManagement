@@ -125,7 +125,9 @@ fun PaymentScreen(state: PaymentUiState, onBack: () -> Unit, onOrderDetails: (Lo
                             else MaterialTheme.colorScheme.primaryContainer
                         BazaarillaPanel(Modifier.fillMaxWidth(), containerColor = container) {
                             Column(Modifier.padding(BazaarillaDesign.screenInset), verticalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingSmall)) {
-                                PaymentSummary(payment, styled = true)
+                                ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
+                                    PaymentSummary(payment, styled = true)
+                                }
                             }
                         }
                     } else PaymentSummary(payment, styled = false)
