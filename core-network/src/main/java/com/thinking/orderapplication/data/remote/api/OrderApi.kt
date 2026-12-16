@@ -18,16 +18,27 @@ import retrofit2.http.Query
 
 interface OrderApi {
     @GET("api/orders/{id}/billing")
-    suspend fun getBillingDocuments(@Path("id") orderId: Long):
+    suspend fun getBillingDocuments(
+        @Path("id") orderId: Long,
+        @Tag generation: SessionGeneration? = null,
+    ):
         Response<List<com.thinking.orderapplication.data.remote.dto.BillingMetadataDto>>
 
     @GET("api/orders/{id}/billing/{documentId}")
-    suspend fun getBillingDocument(@Path("id") orderId: Long, @Path("documentId") documentId: Long):
+    suspend fun getBillingDocument(
+        @Path("id") orderId: Long,
+        @Path("documentId") documentId: Long,
+        @Tag generation: SessionGeneration? = null,
+    ):
         Response<com.thinking.orderapplication.data.remote.dto.BillingDocumentDto>
 
     @retrofit2.http.Streaming
     @GET("api/orders/{id}/billing/{documentId}/pdf")
-    suspend fun getBillingPdf(@Path("id") orderId: Long, @Path("documentId") documentId: Long):
+    suspend fun getBillingPdf(
+        @Path("id") orderId: Long,
+        @Path("documentId") documentId: Long,
+        @Tag generation: SessionGeneration? = null,
+    ):
         Response<okhttp3.ResponseBody>
 
     @POST("api/checkout/preview")
@@ -50,6 +61,7 @@ interface OrderApi {
         @Query("size") size: Int,
         @Query("sort") sort: String,
         @Query("channel") channel: String?,
+        @Tag generation: SessionGeneration? = null,
     ): Response<OrderPageResponseDto>
 
     @GET("api/orders/{id}")
@@ -60,24 +72,30 @@ interface OrderApi {
     ): Response<OrderDetailsResponseDto>
 
     @GET("api/orders/{id}/supply-refunds")
-    suspend fun getSupplyRefunds(@Path("id") orderId: Long):
+    suspend fun getSupplyRefunds(
+        @Path("id") orderId: Long,
+        @Tag generation: SessionGeneration? = null,
+    ):
         Response<com.thinking.orderapplication.data.remote.dto.SupplyRefundSummaryDto>
 
     @GET("api/orders/{id}/history")
     suspend fun getOrderHistory(
         @Path("id") orderId: Long,
         @Query("channel") channel: String?,
+        @Tag generation: SessionGeneration? = null,
     ): Response<List<OrderStatusHistoryResponseDto>>
 
     @GET("api/orders/{id}/tracking")
     suspend fun getTracking(
         @Path("id") orderId: Long,
         @Query("channel") channel: String?,
+        @Tag generation: SessionGeneration? = null,
     ): Response<ShipmentResponseDto>
 
     @retrofit2.http.PUT("api/orders/{id}/cancel")
     suspend fun cancelOrder(
         @Path("id") orderId: Long,
         @Query("channel") channel: String?,
+        @Tag generation: SessionGeneration? = null,
     ): Response<OrderResponseDto>
 }

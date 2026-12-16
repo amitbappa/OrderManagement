@@ -2,6 +2,13 @@ package com.thinking.orderapplication.ui.order.details
 
 import androidx.lifecycle.SavedStateHandle
 import com.thinking.orderapplication.MainDispatcherRule
+import com.thinking.orderapplication.OrderTestAccount
+import com.thinking.orderapplication.domain.auth.SessionGeneration
+import com.thinking.orderapplication.domain.model.Payment
+import com.thinking.orderapplication.domain.model.ShipmentTracking
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
 import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.model.Order
 import com.thinking.orderapplication.domain.model.OrderItem
@@ -34,6 +41,7 @@ class OrderDetailsViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
+    private val account = OrderTestAccount()
     private val repository: OrderRepository = mockk()
     private val paymentRepository: PaymentRepository = mockk()
     private val supportRepository: SupportRepository = mockk()
@@ -113,6 +121,7 @@ class OrderDetailsViewModelTest {
             SavedStateHandle(mapOf(OrderDetailsViewModel.ORDER_ID_KEY to 7L)),
             repository,
             paymentRepository,
+            accountSession = account, registry = account.registry,
         )
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
@@ -187,7 +196,7 @@ class OrderDetailsViewModelTest {
         coEvery { paymentRepository.getForOrder(7) } returns ApiResult.Error("Missing", 404)
         coEvery { supportRepository.forOrder(7) } returnsMany listOf(ApiResult.Success(emptyList()), ApiResult.Success(listOf(issue)))
         coEvery { supportRepository.create(7, SupportIssueType.OTHER, null, "Need help", null) } returns ApiResult.Success(issue)
-        val viewModel = OrderDetailsViewModel(SavedStateHandle(mapOf(OrderDetailsViewModel.ORDER_ID_KEY to 7L)), repository, paymentRepository, supportRepository)
+        val viewModel = OrderDetailsViewModel(SavedStateHandle(mapOf(OrderDetailsViewModel.ORDER_ID_KEY to 7L)), repository, paymentRepository, supportRepository, accountSession = account, registry = account.registry)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         viewModel.reportIssue(SupportIssueType.OTHER, null, "Need help", null)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
@@ -204,11 +213,107 @@ class OrderDetailsViewModelTest {
         coEvery { paymentRepository.getForOrder(7) } returns ApiResult.Error("Missing", 404)
         coEvery { supportRepository.forOrder(7) } returns ApiResult.Success(emptyList())
         coEvery { supportRepository.create(7, SupportIssueType.MISSING_ITEM, 12, "Missing", BigDecimal("20")) } returns ApiResult.Error("An active issue already exists.", 409)
-        val viewModel = OrderDetailsViewModel(SavedStateHandle(mapOf(OrderDetailsViewModel.ORDER_ID_KEY to 7L)), repository, paymentRepository, supportRepository)
+        val viewModel = OrderDetailsViewModel(SavedStateHandle(mapOf(OrderDetailsViewModel.ORDER_ID_KEY to 7L)), repository, paymentRepository, supportRepository, accountSession = account, registry = account.registry)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         viewModel.reportIssue(SupportIssueType.MISSING_ITEM, 12, "Missing", BigDecimal("20"))
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         assertEquals("An active issue already exists.", viewModel.uiState.value.supportMessage)
+    }
+
+    @Test
+    fun `request retained across account replacement cannot publish old Order`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { repository.getOrderDetails(7, OrderChannel.MARKET) } coAnswers {
+            assertEquals(account.generation, currentCoroutineContext()[SessionGeneration])
+            withContext(NonCancellable) { gate.await() }
+            ApiResult.Success(order())
+        }
+        val viewModel = createViewModel()
+        runCurrent()
+        coVerify(exactly = 1) { repository.getOrderDetails(7, OrderChannel.MARKET) }
+        val bearer = account.bearer
+        val generation = account.generation
+        account.replace(bearer)
+        assertEquals(bearer, account.bearer)
+        assertTrue(generation != account.generation)
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(null, viewModel.uiState.value.order)
+    }
+
+    @Test
+    fun `logout discards even a delayed failing tracking and clears displayed order`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val viewModel = createViewModel()
+        coEvery { repository.getOrderDetails(7, OrderChannel.MARKET) } returns ApiResult.Success(order())
+        coEvery { repository.getTracking(7, OrderChannel.MARKET) } coAnswers {
+            withContext(NonCancellable) { gate.await() }
+            ApiResult.Error("Old account tracking failure", 503)
+        }
+        runCurrent()
+        assertEquals(order(), viewModel.uiState.value.order)
+        account.replace(null)
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(OrderDetailsUiState(), viewModel.uiState.value)
+        coVerify(exactly = 0) { paymentRepository.getForOrder(7) }
+    }
+
+    @Test
+    fun `wrong order channel tracking and payment identities cannot populate a route`() = runTest {
+        val viewModel = createViewModel()
+        coEvery { repository.getOrderDetails(7, OrderChannel.MARKET) } returnsMany listOf(
+            ApiResult.Success(order().copy(id = 9)),
+            ApiResult.Success(order().copy(orderChannel = OrderChannel.FOOD)),
+            ApiResult.Success(order()),
+        )
+        coEvery { repository.getTracking(7, OrderChannel.MARKET) } returns ApiResult.Success(
+            ShipmentTracking(21, 9, "OTHER", "Carrier", null, null),
+        )
+        val payment = mockk<Payment> { io.mockk.every { orderId } returns 9 }
+        coEvery { paymentRepository.getForOrder(7) } returns ApiResult.Success(payment)
+        runCurrent()
+        assertEquals(404, viewModel.uiState.value.statusCode)
+        viewModel.loadOrder()
+        runCurrent()
+        assertEquals(404, viewModel.uiState.value.statusCode)
+        viewModel.loadOrder()
+        runCurrent()
+        assertEquals(order(), viewModel.uiState.value.order)
+        assertEquals(null, viewModel.uiState.value.tracking)
+        assertEquals(null, viewModel.uiState.value.payment)
+    }
+
+    @Test
+    fun `cancellation wins over a queued refresh and never repeats after replacement`() = runTest {
+        val readGate = CompletableDeferred<Unit>()
+        val cancelGate = CompletableDeferred<Unit>()
+        val viewModel = createViewModel()
+        coEvery { repository.getOrderDetails(7, OrderChannel.MARKET) } returns ApiResult.Success(order())
+        runCurrent()
+        coEvery { repository.getOrderDetails(7, OrderChannel.MARKET) } coAnswers {
+            withContext(NonCancellable) { readGate.await() }
+            ApiResult.Success(order())
+        }
+        coEvery { repository.cancelOrder(7, OrderChannel.MARKET) } coAnswers {
+            assertEquals(account.generation, currentCoroutineContext()[SessionGeneration])
+            withContext(NonCancellable) { cancelGate.await() }
+            ApiResult.Success(order().copy(status = "CANCELLED", mappedStatus = OrderStatus.CANCELLED))
+        }
+        viewModel.refreshTracking()
+        runCurrent()
+        viewModel.cancelOrder()
+        runCurrent()
+        viewModel.cancelOrder()
+        viewModel.refreshTracking()
+        readGate.complete(Unit)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isCancelling)
+        account.replace()
+        cancelGate.complete(Unit)
+        runCurrent()
+        assertEquals(OrderDetailsUiState(), viewModel.uiState.value)
+        coVerify(exactly = 1) { repository.cancelOrder(7, OrderChannel.MARKET) }
     }
 
     private fun createViewModel(): OrderDetailsViewModel {
@@ -219,6 +324,7 @@ class OrderDetailsViewModelTest {
             SavedStateHandle(mapOf(OrderDetailsViewModel.ORDER_ID_KEY to 7L)),
             repository,
             paymentRepository,
+            accountSession = account, registry = account.registry,
         )
     }
 

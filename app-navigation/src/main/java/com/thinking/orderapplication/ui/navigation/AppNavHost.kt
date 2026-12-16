@@ -6,12 +6,16 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -31,6 +35,8 @@ import com.thinking.orderapplication.ui.order.details.OrderReceiptRoute
 import com.thinking.orderapplication.ui.order.details.IssueCreationRoute
 import com.thinking.orderapplication.ui.order.details.IssueDetailsRoute
 import com.thinking.orderapplication.ui.order.details.RefundDetailsRoute
+import com.thinking.orderapplication.ui.order.details.REFUND_ISSUE_ID
+import com.thinking.orderapplication.ui.order.details.SUPPORT_ORDER_ID
 import com.thinking.orderapplication.ui.order.history.OrderHistoryRoute
 import com.thinking.orderapplication.ui.product.details.ProductDetailsRoute
 import com.thinking.orderapplication.ui.review.ReviewsSectionRoute
@@ -67,13 +73,14 @@ fun AppNavHost(
     val sessionState = if (sessionId == null) SessionState.SignedOut else SessionState.SignedIn
     val recoverPayment by paymentRecoveryViewModel.pending.collectAsStateWithLifecycle()
 
+    var observedSession by rememberSaveable { mutableStateOf(sessionId) }
     LaunchedEffect(sessionId) {
-        val destination = sessionState.rootDestination()
-        navController.navigate(destination) {
-            popUpTo(navController.graph.findStartDestination().id) {
-                inclusive = true
+        if (observedSession != sessionId) {
+            navController.navigate(sessionState.rootDestination()) {
+                popUpTo(0) { inclusive = true }
+                launchSingleTop = true
             }
-            launchSingleTop = true
+            observedSession = sessionId
         }
     }
 
@@ -231,7 +238,8 @@ fun AppNavHost(
                     type = NavType.LongType
                 },
             ),
-        ) {
+        ) { entry ->
+            val orderId = checkNotNull(entry.arguments).getLong(AppRoute.ORDER_ID_ARGUMENT)
             OrderDetailsRoute(
                 onBack = navController::popBackStack,
                 showResumePayment = true,
@@ -239,8 +247,8 @@ fun AppNavHost(
                 onTracking = { navController.navigate(AppRoute.orderTracking(it)) },
                 onReceipt = { navController.navigate(AppRoute.orderReceipt(it)) },
                 onReportIssue = { navController.navigate(AppRoute.issueCreation(it)) },
-                onIssueDetails = { navController.navigate(AppRoute.issueDetails(it)) },
-                onRefundDetails = { navController.navigate(AppRoute.refundDetails(it)) },
+                onIssueDetails = { navController.navigate(AppRoute.issueDetails(it, orderId)) },
+                onRefundDetails = { navController.navigate(AppRoute.refundDetails(it, orderId)) },
             )
         }
         composable(AppRoute.ORDER_TRACKING,
@@ -252,20 +260,25 @@ fun AppNavHost(
             OrderReceiptRoute(onBack = navController::popBackStack)
         }
         composable(AppRoute.ISSUE_CREATE,
-            listOf(navArgument(AppRoute.ORDER_ID_ARGUMENT) { type = NavType.LongType })) {
+            listOf(navArgument(AppRoute.ORDER_ID_ARGUMENT) { type = NavType.LongType })) { entry ->
+            val orderId = checkNotNull(entry.arguments).getLong(AppRoute.ORDER_ID_ARGUMENT)
             IssueCreationRoute(onBack = navController::popBackStack, onCreated = { issueId ->
-                navController.navigate(AppRoute.issueDetails(issueId)) {
+                navController.navigate(AppRoute.issueDetails(issueId, orderId)) {
                     popUpTo(AppRoute.ISSUE_CREATE) { inclusive = true }
                 }
             })
         }
         composable(AppRoute.ISSUE_DETAILS,
-            listOf(navArgument(AppRoute.ISSUE_ID_ARGUMENT) { type = NavType.LongType })) {
+            listOf(navArgument(AppRoute.ISSUE_ID_ARGUMENT) { type = NavType.LongType },
+                navArgument(SUPPORT_ORDER_ID) { type = NavType.LongType; defaultValue = -1L })) { entry ->
+            val args = checkNotNull(entry.arguments)
             IssueDetailsRoute(onBack = navController::popBackStack,
-                onRefund = { navController.navigate(AppRoute.refundDetails(it)) })
+                onRefund = { navController.navigate(AppRoute.refundDetails(it, args.getLong(SUPPORT_ORDER_ID), args.getLong(AppRoute.ISSUE_ID_ARGUMENT))) })
         }
         composable(AppRoute.REFUND_DETAILS,
-            listOf(navArgument(AppRoute.REFUND_ID_ARGUMENT) { type = NavType.LongType })) {
+            listOf(navArgument(AppRoute.REFUND_ID_ARGUMENT) { type = NavType.LongType },
+                navArgument(SUPPORT_ORDER_ID) { type = NavType.LongType; defaultValue = -1L },
+                navArgument(REFUND_ISSUE_ID) { type = NavType.LongType; defaultValue = -1L })) {
             RefundDetailsRoute(onBack = navController::popBackStack)
         }
         composable(
@@ -277,13 +290,23 @@ fun AppNavHost(
                     defaultValue = -1L
                 },
             ),
-        ) {
+        ) { entry ->
             PaymentRoute(
-                onBack = navController::popBackStack,
+                onBack = { navController.leaveFixedChannelPayment(entry) },
                 onBackAfterSuccess = { navController.openOrdersAfterPayment() },
                 onOrderDetails = { navController.navigate(AppRoute.orderDetails(it)) },
                 onOrderDetailsAfterSuccess = { navController.trackOrderAfterPayment(it) },
                 onSuccess = { navController.trackOrderAfterPayment(it) },
+                onCheckoutInterrupted = { navController.leaveFixedChannelPayment(entry) },
+                onLeavingPayment = { generation ->
+                    if (navController.currentBackStackEntry != entry) false
+                    else {
+                        paymentRecoveryViewModel.paymentLeft(
+                            generation, requireNotNull(entry.arguments).getLong(AppRoute.ORDER_ID_ARGUMENT), config.channel,
+                        )
+                        true
+                    }
+                },
                 sandboxPaymentAllowed = config.sandboxPaymentAllowed,
             )
         }
@@ -346,14 +369,27 @@ internal fun checkoutSuccessDestination(orderId: Long, paymentMethod: PaymentMet
         AppRoute.payment(orderId)
     }
 
-private fun androidx.navigation.NavHostController.openOrdersAfterPayment() {
+internal fun NavHostController.leaveFixedChannelPayment(paymentEntry: NavBackStackEntry) {
+    if (currentBackStackEntry != paymentEntry) return
+    val recovered = (paymentEntry.arguments?.getLong(PaymentViewModel.RECOVERED_PAYMENT_ID_KEY) ?: -1L) > 0
+    if (!recovered) {
+        val origin = previousBackStackEntry
+        val returnsToDetails = origin?.destination?.route == AppRoute.ORDER_DETAILS &&
+            origin.arguments?.getLong(AppRoute.ORDER_ID_ARGUMENT) ==
+            paymentEntry.arguments?.getLong(AppRoute.ORDER_ID_ARGUMENT)
+        if ((returnsToDetails || origin?.destination?.route == AppRoute.CHECKOUT) && popBackStack()) return
+    }
+    openOrdersAfterPayment()
+}
+
+private fun NavHostController.openOrdersAfterPayment() {
     navigate(AppRoute.ORDERS) {
         popUpTo(AppRoute.STORES) { inclusive = false }
         launchSingleTop = true
     }
 }
 
-private fun androidx.navigation.NavHostController.trackOrderAfterPayment(orderId: Long) {
+private fun NavHostController.trackOrderAfterPayment(orderId: Long) {
     openOrdersAfterPayment()
     navigate(AppRoute.orderDetails(orderId)) { launchSingleTop = true }
 }

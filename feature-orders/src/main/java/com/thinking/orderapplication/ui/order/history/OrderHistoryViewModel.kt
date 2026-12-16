@@ -8,12 +8,15 @@ import com.thinking.orderapplication.domain.channel.LegacyMarketScreenOrderChann
 import com.thinking.orderapplication.domain.channel.ORDER_CHANNEL_ROUTE_ARGUMENT
 import com.thinking.orderapplication.domain.repository.OrderRepository
 import com.thinking.orderapplication.domain.common.ApiResult
+import com.thinking.orderapplication.domain.auth.AccountSession
+import com.thinking.orderapplication.domain.auth.AccountScopedStateRegistry
+import com.thinking.orderapplication.domain.model.OrderSummary
+import com.thinking.orderapplication.ui.order.OrderRouteSession
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import javax.inject.Inject
 
@@ -22,6 +25,8 @@ class OrderHistoryViewModel @Inject constructor(
     private val orderRepository: OrderRepository,
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
     channelResolver: ScreenOrderChannelResolver = LegacyMarketScreenOrderChannelResolver,
+    accountSession: AccountSession,
+    registry: AccountScopedStateRegistry,
 ) : ViewModel() {
     private val unified = savedStateHandle[UNIFIED_ARGUMENT] ?: false
     private val channel = if (unified) null else channelResolver.resolve(savedStateHandle[ORDER_CHANNEL_ROUTE_ARGUMENT])
@@ -31,6 +36,9 @@ class OrderHistoryViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(OrderHistoryUiState(filter = initialFilter, showFilters = unified))
     val uiState: StateFlow<OrderHistoryUiState> = _uiState.asStateFlow()
     private var loadJob: Job? = null
+    private val session = OrderRouteSession(viewModelScope, accountSession, registry, savedStateHandle, clear = {
+        _uiState.value = OrderHistoryUiState(showFilters = unified)
+    })
 
     init {
         loadFirstPage(isRefresh = false)
@@ -41,11 +49,26 @@ class OrderHistoryViewModel @Inject constructor(
     fun refresh() = loadFirstPage(isRefresh = true)
 
     fun selectFilter(filter: OrderFilter) {
-        if (!unified || filter == _uiState.value.filter) return
-        savedStateHandle[FILTER_KEY] = filter.name
-        loadJob?.cancel()
-        _uiState.value = OrderHistoryUiState(filter = filter, showFilters = true)
-        loadFirstPage(isRefresh = false)
+        session.launch { generation ->
+            var changed = false
+            session.publish(generation) {
+                if (unified && filter != _uiState.value.filter) {
+                    changed = true
+                    savedStateHandle[FILTER_KEY] = filter.name
+                    loadJob?.cancel()
+                    _uiState.value = OrderHistoryUiState(filter = filter, showFilters = true)
+                }
+            }
+            if (changed) loadFirstPage(isRefresh = false)
+        }
+    }
+
+    fun openOrder(order: OrderSummary, navigate: (OrderSummary) -> Unit) {
+        session.launch { generation ->
+            session.publish(generation) {
+                if (_uiState.value.orders.any { it.id == order.id && it.orderChannel == order.orderChannel }) navigate(order)
+            }
+        }
     }
 
     fun loadNextPage() {
@@ -74,35 +97,26 @@ class OrderHistoryViewModel @Inject constructor(
     }
 
     private fun loadPage(page: Int, replace: Boolean) {
-        loadJob = viewModelScope.launch {
-            val requestedFilter = _uiState.value.filter
-            when (val result = orderRepository.getMyOrders(requestedFilter.channel, page, PAGE_SIZE)) {
-                is ApiResult.Success -> _uiState.update { state ->
+        val requestedFilter = _uiState.value.filter
+        loadJob?.cancel()
+        loadJob = session.launch { generation ->
+            val result = orderRepository.getMyOrders(requestedFilter.channel, page, PAGE_SIZE)
+            session.publish(generation) {
+                _uiState.update { state ->
                     if (state.filter != requestedFilter) return@update state
-                    val orders = if (replace) {
-                        result.data.orders
-                    } else {
-                        state.orders + result.data.orders
+                    when (result) {
+                        is ApiResult.Success -> {
+                            val orders = if (replace) result.data.orders else state.orders + result.data.orders
+                            state.copy(
+                                orders = orders.distinctBy { it.id }, isLoading = false, isRefreshing = false,
+                                isLoadingMore = false, errorMessage = null, nextPage = result.data.page + 1,
+                                isLastPage = result.data.isLast,
+                            )
+                        }
+                        is ApiResult.Error -> state.copy(
+                            isLoading = false, isRefreshing = false, isLoadingMore = false, errorMessage = result.message,
+                        )
                     }
-                    state.copy(
-                        orders = orders.distinctBy { it.id },
-                        isLoading = false,
-                        isRefreshing = false,
-                        isLoadingMore = false,
-                        errorMessage = null,
-                        nextPage = result.data.page + 1,
-                        isLastPage = result.data.isLast,
-                    )
-                }
-
-                is ApiResult.Error -> _uiState.update {
-                    if (it.filter != requestedFilter) return@update it
-                    it.copy(
-                        isLoading = false,
-                        isRefreshing = false,
-                        isLoadingMore = false,
-                        errorMessage = result.message,
-                    )
                 }
             }
         }

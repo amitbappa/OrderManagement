@@ -247,6 +247,48 @@ class PaymentRecoveryViewModelTest {
     }
 
     @Test
+    fun `leaving payment before delayed recovery suppresses navigation but preserves a future startup`() = runTest(dispatcher) {
+        val response = CompletableDeferred<Payment>()
+        coEvery { payments.getForOrder(30) } coAnswers { ApiResult.Success(response.await()) }
+        vm.observeLegacyRecovery()
+        runCurrent()
+        vm.paymentLeft(signedIn, legacy.orderId, FOOD)
+        response.complete(payment())
+        advanceUntilIdle()
+
+        val recovered = checkNotNull(vm.pending.value)
+        assertEquals(legacy, recovered.ids)
+        vm.navigateIfCurrent(recovered) { error("Payment reopened after Back") }
+
+        val restarted = PaymentRecoveryViewModel(store, orders, payments)
+        var navigations = 0
+        restarted.navigateIfCurrent(recovered) { navigations++ }
+        restarted.navigateIfCurrent(recovered) { navigations++ }
+        assertEquals(1, navigations)
+        restarted.viewModelScope.cancel()
+        verifyNoMutations()
+    }
+
+    @Test
+    fun `departure is scoped to the order channel and session generation`() = runTest(dispatcher) {
+        vm.paymentLeft(signedIn, legacy.orderId, MARKET)
+        val recovered = SessionPendingPayment(signedIn, legacy)
+        pending.value = recovered
+        var navigations = 0
+        vm.navigateIfCurrent(recovered) { navigations++ }
+        vm.paymentLeft(signedIn, legacy.orderId, FOOD)
+
+        val replacement = SessionGeneration("replacement")
+        sessions.value = replacement
+        val newContext = recovered.copy(generation = replacement)
+        pending.value = newContext
+        vm.navigateIfCurrent(recovered) { error("Obsolete account navigated") }
+        vm.navigateIfCurrent(newContext) { navigations++ }
+        assertEquals(2, navigations)
+        verifyNoMutations()
+    }
+
+    @Test
     fun `combined app obtains an unknown legacy channel from the owned order`() = runTest(dispatcher) {
         candidate = legacy.copy(channel = null)
         coEvery { orders.getOrderDetails(30, null) } returns ApiResult.Success(order(MARKET))

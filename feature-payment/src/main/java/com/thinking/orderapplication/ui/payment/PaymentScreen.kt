@@ -10,7 +10,19 @@ import androidx.compose.ui.*
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.thinking.orderapplication.domain.auth.SessionGeneration
 import com.thinking.orderapplication.domain.model.*
+import com.thinking.orderapplication.config.OrderChannel
+import com.thinking.orderapplication.ui.common.BazaarillaBackAction
+import com.thinking.orderapplication.ui.common.BazaarillaPanel
+import com.thinking.orderapplication.ui.common.BazaarillaPrimaryButton
+import com.thinking.orderapplication.ui.common.BazaarillaScreenHeader
+import com.thinking.orderapplication.ui.common.BazaarillaSecondaryButton
+import com.thinking.orderapplication.ui.theme.BazaarillaDesign
+import com.thinking.orderapplication.ui.theme.BazaarillaTheme
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import org.json.JSONObject
 import kotlinx.coroutines.launch
@@ -23,28 +35,45 @@ fun PaymentRoute(
     onOrderDetails: (Long) -> Unit,
     onOrderDetailsAfterSuccess: (Long) -> Unit,
     onCheckoutInterrupted: (String) -> Unit = {},
+    onLeavingPayment: (SessionGeneration) -> Boolean = { true },
     sandboxPaymentAllowed: Boolean = false,
+    bazaarillaChannel: OrderChannel? = null,
     viewModel: PaymentViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(state.orderConfirmed) {
-        if (state.orderConfirmed) viewModel.withCurrentRoute { state.payment?.orderId?.let(onSuccess) }
+        if (state.orderConfirmed) viewModel.withCurrentRoute { generation ->
+            if (onLeavingPayment(generation)) state.payment?.orderId?.let(onSuccess)
+        }
     }
     LaunchedEffect(state.checkoutExitMessage) {
         state.checkoutExitMessage?.let { message ->
-            viewModel.withCurrentRoute {
-                viewModel.consumeCheckoutExit()
-                onCheckoutInterrupted(message)
+            viewModel.withCurrentRoute { generation ->
+                if (onLeavingPayment(generation)) {
+                    viewModel.consumeCheckoutExit()
+                    onCheckoutInterrupted(message)
+                }
             }
         }
     }
     val routeScope = rememberCoroutineScope()
-    val effectiveBack = if (state.payment?.status == PaymentStatus.SUCCESS) onBackAfterSuccess else onBack
+    val effectiveBack: () -> Unit = {
+        routeScope.launch {
+            viewModel.withCurrentRoute { generation ->
+                if (onLeavingPayment(generation)) {
+                    if (viewModel.state.value.payment?.status == PaymentStatus.SUCCESS) onBackAfterSuccess()
+                    else onBack()
+                }
+            }
+        }
+    }
     val effectiveOrderDetails: (Long) -> Unit = { orderId ->
         routeScope.launch {
-            viewModel.withCurrentRoute {
-                if (state.payment?.status == PaymentStatus.SUCCESS) onOrderDetailsAfterSuccess(orderId)
-                else onOrderDetails(orderId)
+            viewModel.withCurrentRoute { generation ->
+                if (onLeavingPayment(generation)) {
+                    if (viewModel.state.value.payment?.status == PaymentStatus.SUCCESS) onOrderDetailsAfterSuccess(orderId)
+                    else onOrderDetails(orderId)
+                }
             }
         }
     }
@@ -71,7 +100,7 @@ fun PaymentRoute(
     PaymentScreen(
         state, effectiveBack, effectiveOrderDetails, viewModel::select, viewModel::process,
         viewModel::refresh, viewModel::retry, viewModel::beginRazorpay,
-        host != null, sandboxPaymentAllowed,
+        host != null, sandboxPaymentAllowed, bazaarillaChannel,
     )
 }
 
@@ -79,68 +108,117 @@ fun PaymentRoute(
 @Composable
 fun PaymentScreen(state: PaymentUiState, onBack: () -> Unit, onOrderDetails: (Long) -> Unit,
     onSelect: (SandboxPaymentScenario) -> Unit, onProcess: () -> Unit, onRefresh: () -> Unit, onRetry: () -> Unit,
-    onRazorpay: () -> Unit, razorpayAvailable: Boolean, sandboxPaymentAllowed: Boolean) {
-    BackHandler(enabled = state.payment?.status == PaymentStatus.SUCCESS, onBack = onBack)
-    Scaffold(topBar = { TopAppBar(title = { Text("Payment") }, navigationIcon = { TextButton(onClick = onBack) { Text("Back") } }) }) { pad ->
-        Column(
-            Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState())
-                .navigationBarsPadding().padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (sandboxPaymentAllowed) {
-                Text("Development sandbox controls", color = MaterialTheme.colorScheme.error)
-            }
-            if (state.isLoading && state.payment == null) { CircularProgressIndicator(); return@Column }
-            if (razorpayAvailable && shouldOfferRazorpay(state.payment)) {
-                Button(
-                    onClick = onRazorpay,
-                    enabled = !state.isProcessing && !state.isVerifying && state.razorpayCheckout == null,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(if (state.isVerifying) "Verifying payment…" else "Pay securely with Razorpay")
+    onRazorpay: () -> Unit, razorpayAvailable: Boolean, sandboxPaymentAllowed: Boolean,
+    bazaarillaChannel: OrderChannel? = null,
+) {
+    BackHandler(onBack = onBack)
+    val styled = bazaarillaChannel != null &&
+        (state.payment == null || state.payment.status in setOf(PaymentStatus.PENDING, PaymentStatus.FAILED))
+    BazaarillaTheme(enabled = styled) {
+        Scaffold(topBar = {
+            if (styled) BazaarillaScreenHeader("Payment", { BazaarillaBackAction("Back", onBack) }, reflowTitle = true, titleReflowWidth = 216.dp)
+            else TopAppBar(title = { Text("Payment") }, navigationIcon = { TextButton(onClick = onBack) { Text("Back") } })
+        }) { pad ->
+            Column(
+                Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState())
+                    .navigationBarsPadding().padding(if (styled) BazaarillaDesign.screenInset else 20.dp),
+                verticalArrangement = Arrangement.spacedBy(if (styled) BazaarillaDesign.spacingMedium else 12.dp),
+            ) {
+                if (sandboxPaymentAllowed) Text("Development sandbox controls", color = MaterialTheme.colorScheme.error)
+                if (state.isLoading && state.payment == null) {
+                    CircularProgressIndicator()
+                    return@Column
                 }
-            }
-            state.payment?.let { p ->
-                Text("Order: ${p.orderNumber} (#${p.orderId})", style = MaterialTheme.typography.titleLarge)
-                Text("Reference: ${p.paymentReference}")
-                Text("Amount: ${p.amount.toPlainString()} ${p.currency}", style = MaterialTheme.typography.headlineSmall)
-                Text("Method: ${p.method.name}")
-                Text(paymentStatusLabel(p.status), color = MaterialTheme.colorScheme.primary)
-                if (p.status == PaymentStatus.PENDING && sandboxPaymentAllowed) {
-                    ScenarioRow("Successful test payment", SandboxPaymentScenario.SANDBOX_SUCCESS, state, onSelect)
-                    ScenarioRow("Failed test payment", SandboxPaymentScenario.SANDBOX_FAILURE, state, onSelect)
-                    Button(
-                        onClick = onProcess,
-                        enabled = isRunTestPaymentEnabled(state),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        if (state.isProcessing) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                            Spacer(Modifier.width(8.dp))
+                if (razorpayAvailable && (state.payment != null || !state.existingPaymentRequired) &&
+                    shouldOfferRazorpay(state.payment)
+                ) {
+                    PaymentAction(
+                        if (state.isVerifying) "Verifying payment…" else "Pay securely with Razorpay",
+                        onRazorpay, styled, enabled = !state.isProcessing && !state.isVerifying && state.razorpayCheckout == null,
+                        modifier = Modifier.fillMaxWidth(), primary = true,
+                    )
+                }
+                state.payment?.let { payment ->
+                    if (styled) {
+                        val container = if (bazaarillaChannel == OrderChannel.MARKET) BazaarillaDesign.marketSupportingSurface
+                            else MaterialTheme.colorScheme.primaryContainer
+                        BazaarillaPanel(Modifier.fillMaxWidth(), containerColor = container) {
+                            Column(Modifier.padding(BazaarillaDesign.screenInset), verticalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingSmall)) {
+                                ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
+                                    PaymentSummary(payment, styled = true)
+                                }
+                            }
                         }
-                        Text(if (state.isProcessing) "Running Test Payment…" else "Run Test Payment")
+                    } else PaymentSummary(payment, styled = false)
+                    if (payment.status == PaymentStatus.PENDING && sandboxPaymentAllowed) {
+                        ScenarioRow("Successful test payment", SandboxPaymentScenario.SANDBOX_SUCCESS, state, onSelect)
+                        ScenarioRow("Failed test payment", SandboxPaymentScenario.SANDBOX_FAILURE, state, onSelect)
+                        Button(onClick = onProcess, enabled = isRunTestPaymentEnabled(state), modifier = Modifier.fillMaxWidth()) {
+                            if (state.isProcessing) {
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Text(if (state.isProcessing) "Running Test Payment…" else "Run Test Payment")
+                        }
+                    }
+                    if (payment.status == PaymentStatus.FAILED) {
+                        PaymentAction("Retry this payment", onRetry, styled, enabled = !state.isProcessing, primary = true)
+                    }
+                    if (!shouldShowPaymentRefresh(payment.status)) {
+                        Button(onClick = { onOrderDetails(payment.orderId) }, modifier = Modifier.fillMaxWidth()) { Text("Track order") }
+                        OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Back to orders") }
+                    } else {
+                        PaymentAction("Refresh status", onRefresh, styled, enabled = !state.isProcessing && !state.isRefreshing)
+                        TextButton(
+                            onClick = { onOrderDetails(payment.orderId) },
+                            modifier = if (styled) Modifier.heightIn(min = BazaarillaDesign.touchTarget) else Modifier,
+                        ) { Text("View order details") }
                     }
                 }
-                if (p.status == PaymentStatus.FAILED) Button(onClick = onRetry, enabled = !state.isProcessing) { Text("Retry this payment") }
-                if (!shouldShowPaymentRefresh(p.status)) {
-                    Button(onClick = { onOrderDetails(p.orderId) }, modifier = Modifier.fillMaxWidth()) { Text("Track order") }
-                    OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Back to orders") }
-                } else {
-                    OutlinedButton(onClick = onRefresh, enabled = !state.isProcessing && !state.isRefreshing) { Text("Refresh status") }
-                    TextButton(onClick = { onOrderDetails(p.orderId) }) { Text("View order details") }
-                }
-            }
-            state.errorMessage?.let { message ->
-                Text(message, color = MaterialTheme.colorScheme.error)
-                OutlinedButton(
-                    onClick = {
+                state.errorMessage?.let { message ->
+                    Text(message, color = MaterialTheme.colorScheme.error)
+                    PaymentAction("Retry", {
                         if (state.payment?.status == PaymentStatus.PENDING && state.selectedScenario != null) onProcess()
                         else onRefresh()
-                    },
-                    enabled = !state.isProcessing && !state.isRefreshing,
-                ) { Text("Retry") }
+                    }, styled, enabled = !state.isProcessing && !state.isRefreshing)
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun PaymentSummary(payment: Payment, styled: Boolean) {
+    Text("Order: ${payment.orderNumber} (#${payment.orderId})", style = MaterialTheme.typography.titleLarge)
+    Text("Reference: ${payment.paymentReference}")
+    Text("Amount: ${payment.amount.toPlainString()} ${payment.currency}", style = MaterialTheme.typography.headlineSmall)
+    Text("Method: ${payment.method.name}")
+    Text(
+        paymentStatusLabel(payment.status),
+        color = when {
+            !styled -> MaterialTheme.colorScheme.primary
+            payment.status == PaymentStatus.FAILED -> MaterialTheme.colorScheme.error
+            else -> MaterialTheme.colorScheme.onSurface
+        },
+        style = if (styled) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyLarge,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
+}
+
+@Composable
+private fun PaymentAction(
+    label: String,
+    onClick: () -> Unit,
+    styled: Boolean,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    primary: Boolean = false,
+) {
+    when {
+        styled && primary -> BazaarillaPrimaryButton(onClick, modifier, enabled) { Text(label) }
+        styled -> BazaarillaSecondaryButton(onClick, modifier, enabled) { Text(label) }
+        primary -> Button(onClick, modifier, enabled) { Text(label) }
+        else -> OutlinedButton(onClick, modifier, enabled) { Text(label) }
     }
 }
 

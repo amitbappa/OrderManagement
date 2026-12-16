@@ -4,6 +4,9 @@ import com.google.gson.Gson
 import com.thinking.orderapplication.data.remote.api.SupportApi
 import com.thinking.orderapplication.data.remote.dto.*
 import com.thinking.orderapplication.domain.common.ApiResult
+import com.thinking.orderapplication.domain.auth.SessionGeneration
+import kotlinx.coroutines.CancellationException
+import kotlin.coroutines.coroutineContext
 import com.thinking.orderapplication.domain.model.*
 import com.thinking.orderapplication.domain.repository.SupportRepository
 import java.io.IOException
@@ -11,15 +14,15 @@ import java.math.BigDecimal
 import javax.inject.Inject
 
 class SupportRepositoryImpl @Inject constructor(private val api: SupportApi, private val gson: Gson) : SupportRepository {
-    override suspend fun forOrder(orderId: Long) = execute({ api.forOrder(orderId) }) { it.map(SupportIssueDto::domain) }
-    override suspend fun get(issueId: Long) = execute({ api.get(issueId) }) { it.domain() }
-    override suspend fun mine(page: Int, size: Int) = execute({ api.mine(page, size) }) { response ->
+    override suspend fun forOrder(orderId: Long) = execute({ api.forOrder(orderId, coroutineContext[SessionGeneration]) }) { it.map(SupportIssueDto::domain) }
+    override suspend fun get(issueId: Long) = execute({ api.get(issueId, coroutineContext[SessionGeneration]) }) { it.domain() }
+    override suspend fun mine(page: Int, size: Int) = execute({ api.mine(page, size, generation = coroutineContext[SessionGeneration]) }) { response ->
         response.content.map(SupportIssueDto::domain)
     }
     override suspend fun create(orderId: Long, type: SupportIssueType, orderItemId: Long?, description: String, requestedAmount: BigDecimal?) = execute({
-        api.create(orderId, CreateSupportIssueRequestDto(type.name, orderItemId, description.trim(), requestedAmount))
+        api.create(orderId, CreateSupportIssueRequestDto(type.name, orderItemId, description.trim(), requestedAmount), coroutineContext[SessionGeneration])
     }) { it.domain() }
-    override suspend fun cancel(issueId: Long) = execute({ api.cancel(issueId) }) { it.domain() }
+    override suspend fun cancel(issueId: Long) = execute({ api.cancel(issueId, coroutineContext[SessionGeneration]) }) { it.domain() }
 
     private suspend fun <D : Any, R> execute(call: suspend () -> retrofit2.Response<D>, map: (D) -> R): ApiResult<R> = try {
         val response = call(); val body = response.body()
@@ -28,6 +31,7 @@ class SupportRepositoryImpl @Inject constructor(private val api: SupportApi, pri
             response.isSuccessful -> ApiResult.Error("The server returned an empty response.", response.code())
             else -> ApiResult.Error(backendMessage(response.errorBody()?.string()) ?: defaultMessage(response.code()), response.code())
         }
+    } catch (cancelled: CancellationException) { throw cancelled
     } catch (_: IOException) { ApiResult.Error("Unable to reach the server. Check your connection and try again.")
     } catch (_: Exception) { ApiResult.Error("Something went wrong. Please try again.") }
 

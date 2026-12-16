@@ -47,7 +47,7 @@ fun OrderHistoryRoute(
     OrderHistoryScreen(
         state = state,
         onBack = onBack,
-        onOrderClick = onOrderClick,
+        onOrderClick = { viewModel.openOrder(it, onOrderClick) },
         onContinueShopping = onContinueShopping,
         topLevelTitle = topLevelTitle,
         showTopLevelBack = showTopLevelBack,

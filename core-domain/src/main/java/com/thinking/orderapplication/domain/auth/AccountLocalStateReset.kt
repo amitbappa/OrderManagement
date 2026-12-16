@@ -9,7 +9,7 @@ fun interface AccountLocalStateReset {
 
 suspend fun AccountLocalStateReset.clearAccountState() = clearAccountState(false)
 
-/** Contributed by singleton repositories that retain customer-specific state in memory. */
+/** Clears customer-specific state during the synchronized account teardown. */
 fun interface AccountScopedStateCleaner {
     fun clearForAccountSwitch()
 }
@@ -23,6 +23,10 @@ class AccountScopedStateRegistry {
 
     fun register(cleaner: AccountScopedStateCleaner) {
         cleaners += cleaner
+    }
+
+    fun unregister(cleaner: AccountScopedStateCleaner) {
+        cleaners -= cleaner
     }
 
     fun clearForAccountSwitch() {

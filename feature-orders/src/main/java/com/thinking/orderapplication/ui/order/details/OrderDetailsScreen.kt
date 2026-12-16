@@ -11,7 +11,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import com.thinking.orderapplication.domain.model.OrderStatus
+import com.thinking.orderapplication.domain.model.PaymentMethod
+import com.thinking.orderapplication.domain.model.PaymentStatus
+import com.thinking.orderapplication.ui.common.BazaarillaBackAction
+import com.thinking.orderapplication.ui.common.BazaarillaPrimaryButton
+import com.thinking.orderapplication.ui.common.BazaarillaScreenHeader
+import com.thinking.orderapplication.ui.common.BazaarillaSecondaryButton
+import com.thinking.orderapplication.ui.theme.BazaarillaDesign
+import com.thinking.orderapplication.ui.theme.BazaarillaTheme
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -47,19 +58,21 @@ fun OrderDetailsRoute(
     onReportIssue: (Long) -> Unit = {},
     onIssueDetails: (Long) -> Unit = {},
     onRefundDetails: (Long) -> Unit = {},
+    bazaarilla: Boolean = false,
     viewModel: OrderDetailsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     OrderDetailsScreen(
-        state, onBack, viewModel::loadOrder, showResumePayment, onResumePayment,
+        state, onBack, viewModel::loadOrder, showResumePayment, { id -> viewModel.navigate { onResumePayment(id) } },
         onCancel = viewModel::cancelOrder,
-        onTracking = onTracking,
-        onReceipt = onReceipt,
-        onReportIssue = onReportIssue,
-        onIssueDetails = onIssueDetails,
-        onRefundDetails = onRefundDetails,
+        onTracking = { id -> viewModel.navigate { onTracking(id) } },
+        onReceipt = { id -> viewModel.navigate { onReceipt(id) } },
+        onReportIssue = { id -> viewModel.navigate { onReportIssue(id) } },
+        onIssueDetails = { id -> viewModel.navigate { onIssueDetails(id) } },
+        onRefundDetails = { id -> viewModel.navigate { onRefundDetails(id) } },
         onCancelIssue = viewModel::cancelIssue,
-        billing = { OrderBillingSection(it) },
+        billing = { OrderBillingSection(it, styled = bazaarilla) },
+        bazaarilla = bazaarilla,
     )
 }
 
@@ -79,10 +92,13 @@ fun OrderDetailsScreen(
     onRefundDetails: (Long) -> Unit = {},
     onCancelIssue: (Long) -> Unit = {},
     billing: @Composable (Long) -> Unit = {},
-) {
+    bazaarilla: Boolean = false,
+) = BazaarillaTheme(enabled = bazaarilla) {
     Scaffold(
         topBar = {
-            TopAppBar(
+            if (bazaarilla) BazaarillaScreenHeader(
+                title = "Order details", reflowTitle = true, titleReflowWidth = 216.dp, navigation = { BazaarillaBackAction("Back", onBack) },
+            ) else TopAppBar(
                 title = { Text("Order details") },
                 navigationIcon = {
                     TextButton(onClick = onBack) { Text("Back") }
@@ -110,6 +126,7 @@ fun OrderDetailsScreen(
                 onRefundDetails = onRefundDetails,
                 onCancelIssue = onCancelIssue,
                 billing = billing,
+                styled = bazaarilla,
             )
             else -> Column(
                 modifier = Modifier
@@ -120,9 +137,8 @@ fun OrderDetailsScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 ErrorContent(state.errorMessage ?: "The order could not be loaded.")
-                Button(onClick = onRetry, modifier = Modifier.padding(top = 16.dp)) {
-                    Text("Retry")
-                }
+                if (bazaarilla) BazaarillaPrimaryButton(onRetry, Modifier.padding(top = 16.dp)) { Text("Retry") }
+                else Button(onClick = onRetry, modifier = Modifier.padding(top = 16.dp)) { Text("Retry") }
             }
         }
     }
@@ -142,128 +158,151 @@ private fun OrderContent(
     onRefundDetails: (Long) -> Unit = {},
     onCancelIssue: (Long) -> Unit = {},
     billing: @Composable (Long) -> Unit = {},
+    styled: Boolean = false,
 ) {
     val order = checkNotNull(state.order)
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(20.dp),
+        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(if (styled) BazaarillaDesign.screenInset else 20.dp),
+        verticalArrangement = Arrangement.spacedBy(if (styled) BazaarillaDesign.spacingMedium else 0.dp),
     ) {
-        Text(order.orderNumber, style = MaterialTheme.typography.headlineSmall)
-        Text("Order ID: ${order.id}", modifier = Modifier.padding(top = 8.dp))
-        order.storeName?.let { Text("Store: $it", modifier = Modifier.padding(top = 6.dp)) }
-        order.deliveryMethod?.let {
-            val label = when (it) { "SELLER" -> "Delivered by the Store"; "THIRD_PARTY" -> "Delivered by a delivery partner"; else -> "Delivered by Bazaarilla" }
-            Text(label, modifier = Modifier.padding(top = 6.dp))
-        }
-        Text(
-            "Status: ${formatOrderStatus(order.status)}",
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(top = 6.dp),
-        )
-        customerFulfillmentLabel(order.storeFulfillmentStatus, order.mappedStatus)?.let {
-            HorizontalDivider(Modifier.padding(vertical = 20.dp))
-            Text("Store progress", style = MaterialTheme.typography.titleLarge)
-            storeFulfillmentSteps(order.storeFulfillmentStatus).forEach { step ->
-                Text(step, modifier = Modifier.padding(top = 8.dp))
+        OrderJourneyGroup(styled, container = orderIdentitySurface(order.orderChannel)) {
+            Text(order.orderNumber, style = MaterialTheme.typography.headlineSmall)
+            Text("Order ID: ${order.id}", modifier = Modifier.padding(top = if (styled) 0.dp else 8.dp))
+            order.storeName?.let { Text("Store: $it") }
+            order.deliveryMethod?.let {
+                val label = when (it) {
+                    "SELLER" -> "Delivered by the Store"
+                    "THIRD_PARTY" -> "Delivered by a delivery partner"
+                    else -> "Delivered by Bazaarilla"
+                }
+                Text(label)
             }
-        }
-        if (order.deliveryStatus.isCustomerVisible) {
-            HorizontalDivider(Modifier.padding(vertical = 20.dp))
-            Text("Delivery progress", style = MaterialTheme.typography.titleLarge)
-            riderDeliverySteps(order.deliveryStatus).forEach { step ->
-                Text(step, modifier = Modifier.padding(top = 8.dp))
-            }
-        }
-        deliveryPinForDisplay(order)?.let { pin ->
-            HorizontalDivider(Modifier.padding(vertical = 20.dp))
-            Text("Delivery PIN", style = MaterialTheme.typography.titleLarge)
-            Text(pin, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(top = 8.dp))
             Text(
-                "Share this PIN only with your Rider when the order reaches you.",
-                modifier = Modifier.padding(top = 8.dp),
+                "Status: ${formatOrderStatus(order.status)}",
+                color = when {
+                    !styled -> MaterialTheme.colorScheme.primary
+                    order.mappedStatus == OrderStatus.CANCELLED -> MaterialTheme.colorScheme.error
+                    order.mappedStatus == OrderStatus.DELIVERED -> BazaarillaDesign.statusSuccess
+                    else -> MaterialTheme.colorScheme.onSurface
+                },
+                style = if (styled) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
+        customerFulfillmentLabel(order.storeFulfillmentStatus, order.mappedStatus)?.let {
+            OrderProgress("Store progress", storeFulfillmentSteps(order.storeFulfillmentStatus), styled)
+        }
+        if (order.deliveryStatus.isCustomerVisible) {
+            OrderProgress("Delivery progress", riderDeliverySteps(order.deliveryStatus), styled)
+        }
+        deliveryPinForDisplay(order)?.let { pin ->
+            OrderJourneyGroup(styled, divider = true) {
+                OrderJourneyHeading("Delivery PIN")
+                Text(pin, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(top = if (styled) 0.dp else 8.dp))
+                Text("Share this PIN only with your Rider when the order reaches you.")
+            }
+        }
         formatOrderDate(order.createdAt)?.let {
-            Text("Created: $it", modifier = Modifier.padding(top = 6.dp))
+            Text("Created: $it", modifier = Modifier.padding(top = if (styled) 0.dp else 6.dp),
+                style = if (styled) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyLarge)
         }
-        HorizontalDivider(Modifier.padding(vertical = 20.dp))
-        Text("Items", style = MaterialTheme.typography.titleLarge)
-        order.items.forEach { item ->
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 14.dp),
-            ) {
-                Text(item.productName, style = MaterialTheme.typography.titleMedium)
-                Text("Quantity: ${item.quantity}")
-                Text("Unit price: ${item.price.toPlainString()}")
-                item.variantName?.let { Text("Variant: $it") }
-                Text("Line total: ${item.lineTotal.toPlainString()}")
+        OrderJourneyGroup(styled, divider = true) {
+            OrderJourneyHeading("Items")
+            order.items.forEach { item ->
+                Column(Modifier.fillMaxWidth().padding(top = if (styled) BazaarillaDesign.spacingExtraSmall else 14.dp)) {
+                    Text(item.productName, style = MaterialTheme.typography.titleMedium)
+                    Text("Quantity: ${item.quantity}")
+                    Text("Unit price: ${item.price.toPlainString()}")
+                    item.variantName?.let { Text("Variant: $it") }
+                    Text("Line total: ${item.lineTotal.toPlainString()}")
+                }
             }
         }
-        HorizontalDivider(Modifier.padding(vertical = 20.dp))
-        val price = order.priceBreakdown
-        Text("Items subtotal: ${(order.originalSubtotal ?: price?.itemTotal ?: order.totalAmount).formatPrice(order.currency)}")
-        order.appliedPromotion?.let { promotion ->
-            Text("Promo ${promotion.code}: -${promotion.discountAmount.formatPrice(order.currency)}")
-        }
-        price?.let {
-            Text("Discounted subtotal: ${it.discountedMerchandiseSubtotal.formatPrice(order.currency)}")
-            val taxLabel = if (order.taxName == "Supply tax") "Recorded supply tax" else order.taxName
-            Text("$taxLabel: ${it.tax.formatPrice(order.currency)}")
-            Text("Delivery fee: ${it.deliveryFee.formatPrice(order.currency)}")
-            Text("Platform fee: ${it.platformFee.formatPrice(order.currency)}")
-            if (it.handlingFee.signum() > 0) {
-                Text("Legacy handling fee: ${it.handlingFee.formatPrice(order.currency)}")
+        OrderJourneyGroup(styled, divider = true) {
+            val price = order.priceBreakdown
+            OrderAmountRow("Items subtotal", (order.originalSubtotal ?: price?.itemTotal ?: order.totalAmount).formatPrice(order.currency), styled)
+            order.appliedPromotion?.let { promotion ->
+                OrderAmountRow("Promo ${promotion.code}", "-${promotion.discountAmount.formatPrice(order.currency)}", styled)
             }
-        }
-        Text("Total: ${(price?.payableAmount ?: order.totalAmount).formatPrice(order.currency)}",
-            style = MaterialTheme.typography.headlineSmall)
-        order.receiptNumber?.let { receiptNumber ->
-            TextButton(onClick = { onReceipt(order.id) }) { Text("View operational receipt $receiptNumber") }
+            price?.let {
+                OrderAmountRow("Discounted subtotal", it.discountedMerchandiseSubtotal.formatPrice(order.currency), styled)
+                val taxLabel = if (order.taxName == "Supply tax") "Recorded supply tax" else order.taxName
+                OrderAmountRow(taxLabel, it.tax.formatPrice(order.currency), styled)
+                OrderAmountRow("Delivery fee", it.deliveryFee.formatPrice(order.currency), styled)
+                OrderAmountRow("Platform fee", it.platformFee.formatPrice(order.currency), styled)
+                if (it.handlingFee.signum() > 0) OrderAmountRow("Legacy handling fee", it.handlingFee.formatPrice(order.currency), styled)
+            }
+            OrderAmountRow("Total", (price?.payableAmount ?: order.totalAmount).formatPrice(order.currency), styled, total = true)
+            order.receiptNumber?.let { number ->
+                OrderJourneyTextAction("View operational receipt $number", styled, onClick = { onReceipt(order.id) })
+            }
         }
         billing(order.id)
         order.shippingAddress?.let { address ->
-            HorizontalDivider(Modifier.padding(vertical = 20.dp))
-            Text("Shipping address", style = MaterialTheme.typography.titleLarge)
-            Text(listOfNotNull(address.fullName, address.addressLine1, address.addressLine2, address.city, address.state, address.postalCode, address.country).joinToString(", "))
-            address.phone?.let { Text(it) }
-        }
-        if ((order.mappedStatus == com.thinking.orderapplication.domain.model.OrderStatus.CREATED ||
-            order.mappedStatus == com.thinking.orderapplication.domain.model.OrderStatus.CONFIRMED) &&
-            (order.storeFulfillmentStatus == StoreFulfillmentStatus.LEGACY_UNTRACKED ||
-                order.storeFulfillmentStatus == StoreFulfillmentStatus.PENDING_ACCEPTANCE)) {
-            Button(
-                onClick = onCancel,
-                enabled = !state.isCancelling,
-                modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
-            ) {
-                Text(if (state.isCancelling) "Cancelling…" else "Cancel order")
+            OrderJourneyGroup(styled, divider = true) {
+                OrderJourneyHeading("Shipping address")
+                Text(listOfNotNull(address.fullName, address.addressLine1, address.addressLine2, address.city, address.state, address.postalCode, address.country).joinToString(", "))
+                address.phone?.let { Text(it) }
             }
         }
-        TextButton(onClick = { onTracking(order.id) }, modifier = Modifier.fillMaxWidth()) {
-            Text("View tracking and timeline")
+        if (order.mappedStatus in setOf(OrderStatus.CREATED, OrderStatus.CONFIRMED) &&
+            order.storeFulfillmentStatus in setOf(StoreFulfillmentStatus.LEGACY_UNTRACKED, StoreFulfillmentStatus.PENDING_ACCEPTANCE)) {
+            val label = if (state.isCancelling) "Cancelling…" else "Cancel order"
+            if (styled) BazaarillaSecondaryButton(onCancel, Modifier.fillMaxWidth(), enabled = !state.isCancelling) {
+                Text(label, color = if (state.isCancelling) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
+            } else Button(onCancel, Modifier.fillMaxWidth().padding(top = 20.dp), enabled = !state.isCancelling) { Text(label) }
         }
-        state.payment?.let { payment ->
-            HorizontalDivider(Modifier.padding(vertical = 20.dp))
-            Text("Payment", style = MaterialTheme.typography.titleLarge)
-            Text("Method: ${paymentMethodLabel(payment.method)}")
-            Text("Status: ${paymentStatusLabel(payment, order.mappedStatus)}")
-            Text("Amount: ${payment.amount.formatPrice(payment.currency)}")
-            if (state.supplyRefunds?.refunds.isNullOrEmpty() && payment.status == com.thinking.orderapplication.domain.model.PaymentStatus.REFUNDED) {
-                payment.refundAmount?.takeIf { it.signum() > 0 }?.let {
-                    Text("Refunded amount: ${it.formatPrice(payment.currency)}")
+        if (styled) BazaarillaSecondaryButton({ onTracking(order.id) }, Modifier.fillMaxWidth()) { Text("View tracking and timeline") }
+        else TextButton(onClick = { onTracking(order.id) }, modifier = Modifier.fillMaxWidth()) { Text("View tracking and timeline") }
+        OrderPaymentSummary(state, order, styled)
+        if (order.mappedStatus in setOf(OrderStatus.CONFIRMED, OrderStatus.SHIPPED, OrderStatus.DELIVERED)) {
+            OrderJourneyGroup(styled, divider = true) {
+                SupportSection(state, order, onReportIssue, onIssueDetails, onRefundDetails, onCancelIssue, styled)
+            }
+        }
+        state.operationMessage?.let { ErrorContent(it, Modifier.padding(top = if (styled) 0.dp else 12.dp)) }
+        if (showResumePayment && order.status == "CREATED" && order.paymentMethod != PaymentMethod.CASH_ON_DELIVERY) {
+            if (styled) BazaarillaPrimaryButton({ onResumePayment(order.id) }, Modifier.fillMaxWidth()) { Text("Resume payment") }
+            else Button(onClick = { onResumePayment(order.id) }, modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) { Text("Resume payment") }
+        }
+    }
+}
+
+@Composable
+private fun OrderProgress(title: String, steps: List<String>, styled: Boolean) {
+    OrderJourneyGroup(styled, divider = true) {
+        OrderJourneyHeading(title)
+        steps.forEach { step ->
+            Text(step, modifier = Modifier.padding(top = if (styled) 0.dp else 8.dp),
+                color = if (styled && step.startsWith("✓")) BazaarillaDesign.statusSuccess else MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
+
+@Composable
+private fun OrderPaymentSummary(state: OrderDetailsUiState, order: Order, styled: Boolean) {
+    val payment = state.payment
+    val supply = state.supplyRefunds
+    if (payment == null && supply == null && state.supplyRefundMessage == null) return
+    OrderJourneyGroup(styled, divider = payment != null) {
+        payment?.let {
+            OrderJourneyHeading("Payment")
+            Text("Method: ${paymentMethodLabel(it.method)}")
+            Text("Status: ${paymentStatusLabel(it, order.mappedStatus)}")
+            Text("Amount: ${it.amount.formatPrice(it.currency)}")
+            if (supply?.refunds.isNullOrEmpty() && it.status == PaymentStatus.REFUNDED) {
+                it.refundAmount?.takeIf { amount -> amount.signum() > 0 }?.let { amount ->
+                    Text("Refunded amount: ${amount.formatPrice(it.currency)}")
                 }
             }
         }
         state.supplyRefundMessage?.let { Text(it) }
-        if (state.supplyRefunds?.historicalRefundUnderReview == true) Text("Refund under review")
-        state.supplyRefunds?.takeIf { it.refunds.isNotEmpty() }?.let { refunds ->
-            Text("Refund activity", style = MaterialTheme.typography.titleLarge)
-            Text("Confirmed refunds: ${refunds.confirmedAmount.formatPrice(order.currency)}")
-            refunds.refunds.forEach { refund ->
+        if (supply?.historicalRefundUnderReview == true) Text("Refund under review")
+        if (supply != null && supply.refunds.isNotEmpty()) {
+            OrderJourneyHeading("Refund activity")
+            Text("Confirmed refunds: ${supply.confirmedAmount.formatPrice(order.currency)}")
+            supply.refunds.forEach { refund ->
                 val label = when (refund.status) {
                     "FUNDING_REVIEW" -> "Refund under review"
                     "APPROVED", "SUBMITTING", "PROVIDER_PENDING" -> "Refund pending"
@@ -273,21 +312,6 @@ private fun OrderContent(
                     else -> "Refund status unavailable"
                 }
                 Text("$label · ${refund.gross.formatPrice(refund.currency)}")
-            }
-        }
-        if (order.mappedStatus in setOf(
-                com.thinking.orderapplication.domain.model.OrderStatus.CONFIRMED,
-                com.thinking.orderapplication.domain.model.OrderStatus.SHIPPED,
-                com.thinking.orderapplication.domain.model.OrderStatus.DELIVERED,
-            )) {
-            HorizontalDivider(Modifier.padding(vertical = 20.dp))
-            SupportSection(state, order, onReportIssue, onIssueDetails, onRefundDetails, onCancelIssue)
-        }
-        state.operationMessage?.let { ErrorContent(it, Modifier.padding(top = 12.dp)) }
-        if (showResumePayment && order.status == "CREATED" &&
-            order.paymentMethod != com.thinking.orderapplication.domain.model.PaymentMethod.CASH_ON_DELIVERY) {
-            Button(onClick = { onResumePayment(order.id) }, modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) {
-                Text("Resume payment")
             }
         }
     }
@@ -305,8 +329,9 @@ private fun SupportSection(
     onIssueDetails: (Long) -> Unit,
     onRefundDetails: (Long) -> Unit,
     onCancelIssue: (Long) -> Unit,
+    styled: Boolean,
 ) {
-    Text("Support / Issues", style = MaterialTheme.typography.titleLarge)
+    OrderJourneyHeading("Support / Issues")
     state.supportCases.forEach { issue ->
         Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
             Text(issue.caseNumber, style = MaterialTheme.typography.titleMedium)
@@ -318,14 +343,14 @@ private fun SupportSection(
             issue.history.forEach { entry ->
                 Text("${entry.status.name.replace('_', ' ')}: ${entry.note ?: "Status updated"}")
             }
-            TextButton(onClick = { onIssueDetails(issue.id) }) { Text("View issue details") }
+            OrderJourneyTextAction("View issue details", styled, onClick = { onIssueDetails(issue.id) })
             issue.refunds.forEach { refund ->
-                TextButton(onClick = { onRefundDetails(refund.id) }) { Text("View refund ${refund.refundNumber}") }
+                OrderJourneyTextAction("View refund ${refund.refundNumber}", styled, onClick = { onRefundDetails(refund.id) })
             }
-            if (issue.status == SupportIssueStatus.OPEN) TextButton(enabled = !state.supportSubmitting, onClick = { onCancelIssue(issue.id) }) { Text("Cancel issue") }
+            if (issue.status == SupportIssueStatus.OPEN) OrderJourneyTextAction("Cancel issue", styled, onClick = { onCancelIssue(issue.id) }, enabled = !state.supportSubmitting)
         }
     }
     if (state.supportLoading) Text("Loading support cases…")
     state.supportMessage?.let { ErrorContent(it, Modifier.padding(top = 8.dp)) }
-    TextButton(onClick = { onReportIssue(order.id) }) { Text("Report an issue") }
+    OrderJourneyTextAction("Report an issue", styled, onClick = { onReportIssue(order.id) })
 }
