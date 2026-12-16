@@ -51,7 +51,7 @@ class PaymentSessionStoreTest {
             tokens.replaceSession("same-synthetic-token") {
                 clearing.complete(Unit)
                 released.await()
-                store.clearForAccountSwitch()
+                store.clear()
             }
         }
         clearing.await()
@@ -69,7 +69,7 @@ class PaymentSessionStoreTest {
         store.save(current, 12, 32, OrderChannel.MARKET)
         store.clear(current, 10, 30, OrderChannel.FOOD)
         assertNotNull(store.current(current))
-        tokens.clearSession { store.clearForAccountSwitch() }
+        tokens.clearSession { store.clear() }
         store.save(current, 12, 32, OrderChannel.MARKET)
         assertNull(store.current(current))
         assertEquals(true, data.data.first().asMap().isEmpty())

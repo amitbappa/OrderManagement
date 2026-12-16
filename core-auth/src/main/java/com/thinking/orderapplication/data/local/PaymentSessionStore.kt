@@ -80,7 +80,7 @@ class PaymentSessionStore internal constructor(
         }
     }
 
-    internal suspend fun clearForAccountSwitch() {
+    internal suspend fun clear() {
         dataStore.edit { it.removePending() }
     }
 

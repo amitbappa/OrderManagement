@@ -37,7 +37,7 @@ class AccountLocalStateResetImpl @Inject constructor(
 
     private suspend fun clearLocalState(preserveNotificationHandoff: Boolean) {
         accountStateRegistry.clearForAccountSwitch()
-        paymentSessionStore.clearForAccountSwitch()
+        paymentSessionStore.clear()
         activeOrderChannel.clear()
         if (!preserveNotificationHandoff) {
             notificationDevices.clearDeviceId()
