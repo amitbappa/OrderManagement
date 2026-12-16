@@ -14,6 +14,8 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -58,10 +60,13 @@ class TokenManager internal constructor(
         withSignedInSession { SessionGeneration(it) }
 
     override suspend fun publishIfCurrent(generation: SessionGeneration, update: () -> Unit): Boolean =
+        withCurrentSession(generation) { update() } != null
+
+    internal suspend fun <T> withCurrentSession(generation: SessionGeneration, action: suspend () -> T): T? =
         sessionMutex.withLock {
-            if (dataStore.data.first().sessionId() != generation.id) return@withLock false
-            update()
-            true
+            if (dataStore.data.first().sessionId() != generation.id) return@withLock null
+            currentCoroutineContext().ensureActive()
+            action()
         }
 
     suspend fun saveHomePreview(sessionId: String, channel: OrderChannel, onlyIfMissing: Boolean = false) {

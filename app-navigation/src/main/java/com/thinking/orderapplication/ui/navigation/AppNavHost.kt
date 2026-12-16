@@ -23,6 +23,7 @@ import com.thinking.orderapplication.ui.cart.CartRoute
 import com.thinking.orderapplication.ui.checkout.CheckoutRoute
 import com.thinking.orderapplication.ui.checkout.CheckoutViewModel
 import com.thinking.orderapplication.ui.checkout.OrderConfirmationRoute
+import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.model.PaymentMethod
 import com.thinking.orderapplication.ui.order.details.OrderDetailsRoute
 import com.thinking.orderapplication.ui.order.details.OrderTrackingRoute
@@ -51,8 +52,9 @@ fun AppNavHost(
     sessionViewModel: SessionViewModel = hiltViewModel(),
     paymentRecoveryViewModel: PaymentRecoveryViewModel = hiltViewModel(),
 ) {
-    val sessionState by sessionViewModel.sessionState.collectAsStateWithLifecycle()
-    if (sessionState == SessionState.Loading) {
+    val restoredSession by sessionViewModel.homeSession.collectAsStateWithLifecycle()
+    val homeSession = restoredSession
+    if (homeSession == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
@@ -60,10 +62,11 @@ fun AppNavHost(
     }
 
     val navController = rememberNavController()
-    val authenticated = sessionState == SessionState.SignedIn
+    val sessionId = homeSession.id
+    val sessionState = if (sessionId == null) SessionState.SignedOut else SessionState.SignedIn
     val recoverPayment by paymentRecoveryViewModel.pending.collectAsStateWithLifecycle()
 
-    LaunchedEffect(authenticated) {
+    LaunchedEffect(sessionId) {
         val destination = sessionState.rootDestination()
         navController.navigate(destination) {
             popUpTo(navController.graph.findStartDestination().id) {
@@ -73,11 +76,16 @@ fun AppNavHost(
         }
     }
 
-    LaunchedEffect(authenticated, recoverPayment) {
-        val context = paymentRecoveryViewModel.next(recoverPayment)
-        if (authenticated && context != null) {
-            navController.navigate(AppRoute.payment(context.orderId)) { launchSingleTop = true }
-            paymentRecoveryViewModel.consumed(context)
+    LaunchedEffect(sessionId) {
+        sessionId?.let { paymentRecoveryViewModel.restoreLegacy(it, config.channel) }
+    }
+
+    LaunchedEffect(sessionId, recoverPayment) {
+        val context = recoverPayment ?: return@LaunchedEffect
+        if (context.generation.id == sessionId && context.ids.channel == config.channel) {
+            paymentRecoveryViewModel.navigateIfCurrent(context) {
+                navController.navigate(AppRoute.payment(context.ids.orderId)) { launchSingleTop = true }
+            }
         }
     }
 
@@ -317,6 +325,7 @@ fun AppNavHost(
 data class AppNavigationConfig(
     val apiBaseUrl: String,
     val sandboxPaymentAllowed: Boolean,
+    val channel: OrderChannel,
 )
 
 internal fun checkoutSuccessDestination(orderId: Long, paymentMethod: PaymentMethod): String =

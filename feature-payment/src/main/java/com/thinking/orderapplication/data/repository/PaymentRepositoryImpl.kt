@@ -1,6 +1,9 @@
 package com.thinking.orderapplication.data.repository
 
 import com.google.gson.Gson
+import com.thinking.orderapplication.domain.auth.SessionGeneration
+import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.CancellationException
 import com.thinking.orderapplication.data.remote.api.PaymentApi
 import com.thinking.orderapplication.data.remote.dto.*
 import com.thinking.orderapplication.data.remote.mapper.toDomain
@@ -13,19 +16,21 @@ import javax.inject.Inject
 class PaymentRepositoryImpl @Inject constructor(private val api: PaymentApi, private val gson: Gson,
     @javax.inject.Named("syntheticSupplyCheckout") private val supplyTaxQa: Boolean = false,
 ) : PaymentRepository {
-    override suspend fun initialize(orderId: Long) = if (supplyTaxQa) ApiResult.Error("Synthetic payment was not created.") else execute { api.initialize(orderId, InitializePaymentRequestDto()) }
+    override suspend fun initialize(orderId: Long) = if (supplyTaxQa) ApiResult.Error("Synthetic payment was not created.") else execute { api.initialize(orderId, InitializePaymentRequestDto(), coroutineContext[SessionGeneration]) }
     override suspend fun process(paymentId: Long, scenario: SandboxPaymentScenario) = execute {
         val body = SandboxPaymentRequestDto(scenario.name)
-        if (supplyTaxQa) api.processSupply(paymentId, body) else api.process(paymentId, body)
+        if (supplyTaxQa) api.processSupply(paymentId, body, coroutineContext[SessionGeneration])
+        else api.process(paymentId, body, coroutineContext[SessionGeneration])
     }
-    override suspend fun getForOrder(orderId: Long) = execute { api.getForOrder(orderId) }
-    override suspend fun retry(paymentId: Long) = execute { if (supplyTaxQa) api.retrySupply(paymentId) else api.retry(paymentId) }
+    override suspend fun getForOrder(orderId: Long) = execute { api.getForOrder(orderId, coroutineContext[SessionGeneration]) }
+    override suspend fun retry(paymentId: Long) = execute { if (supplyTaxQa) api.retrySupply(paymentId, coroutineContext[SessionGeneration]) else api.retry(paymentId, coroutineContext[SessionGeneration]) }
     override suspend fun initializeRazorpay(orderId: Long) = if (supplyTaxQa)
         ApiResult.Error("Live payment is unavailable in supply tax QA.") else try {
-        val response = api.initializeRazorpay(orderId); val body = response.body()
+        val response = api.initializeRazorpay(orderId, coroutineContext[SessionGeneration]); val body = response.body()
         if (response.isSuccessful && body != null) ApiResult.Success(body.toDomain()) else ApiResult.Error("Razorpay checkout could not be initialized.", response.code())
-    } catch (_: Exception) { ApiResult.Error("Unable to initialize Razorpay checkout. Refresh before retrying.") }
-    override suspend fun verifyRazorpay(orderId: Long, paymentId: String, providerOrderId: String, signature: String) = if (supplyTaxQa) ApiResult.Error("Live payment is unavailable in supply tax QA.") else execute { api.verifyRazorpay(orderId, RazorpayVerificationRequestDto(paymentId, providerOrderId, signature)) }
+    } catch (cancelled: CancellationException) { throw cancelled }
+      catch (_: Exception) { ApiResult.Error("Unable to initialize Razorpay checkout. Refresh before retrying.") }
+    override suspend fun verifyRazorpay(orderId: Long, paymentId: String, providerOrderId: String, signature: String) = if (supplyTaxQa) ApiResult.Error("Live payment is unavailable in supply tax QA.") else execute { api.verifyRazorpay(orderId, RazorpayVerificationRequestDto(paymentId, providerOrderId, signature), coroutineContext[SessionGeneration]) }
 
     private suspend fun execute(call: suspend () -> retrofit2.Response<PaymentResponseDto>): ApiResult<Payment> = try {
         val response = call(); val body = response.body()
@@ -33,7 +38,8 @@ class PaymentRepositoryImpl @Inject constructor(private val api: PaymentApi, pri
         else if (response.isSuccessful) ApiResult.Error("The server returned an empty payment response.", response.code())
         else ApiResult.Error(runCatching { gson.fromJson(response.errorBody()?.string(), ErrorResponseDto::class.java).message }.getOrNull()
             ?.takeIf { it.isNotBlank() } ?: defaultMessage(response.code()), response.code())
-    } catch (_: IOException) { ApiResult.Error("Unable to reach the server. Refresh payment status before trying again.") }
+    } catch (cancelled: CancellationException) { throw cancelled }
+      catch (_: IOException) { ApiResult.Error("Unable to reach the server. Refresh payment status before trying again.") }
       catch (_: Exception) { ApiResult.Error("The payment response could not be processed.") }
 
     private fun defaultMessage(code: Int) = when (code) {

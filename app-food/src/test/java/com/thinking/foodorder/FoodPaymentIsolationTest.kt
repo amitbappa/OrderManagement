@@ -7,6 +7,8 @@ import com.thinking.orderapplication.domain.repository.OrderRepository
 import com.thinking.orderapplication.domain.repository.PaymentRepository
 import com.thinking.orderapplication.domain.common.ApiResult
 import com.thinking.orderapplication.domain.auth.AccountScopedStateRegistry
+import com.thinking.orderapplication.domain.auth.AccountSession
+import com.thinking.orderapplication.domain.auth.SessionGeneration
 import com.thinking.orderapplication.ui.payment.PaymentViewModel
 import com.thinking.orderapplication.ui.payment.RazorpayResultRouter
 import io.mockk.coEvery
@@ -39,12 +41,20 @@ class FoodPaymentIsolationTest {
         val payments = mockk<PaymentRepository>(relaxed = true)
         val store = mockk<PaymentSessionStore>(relaxed = true)
 
+        val accountSession = object : AccountSession {
+            override suspend fun currentGeneration() = SessionGeneration("fixed-channel")
+            override suspend fun publishIfCurrent(generation: SessionGeneration, update: () -> Unit): Boolean {
+                update()
+                return true
+            }
+        }
         val vm = PaymentViewModel(
             SavedStateHandle(mapOf("orderId" to 30L)),
             payments,
             orders,
             store,
             RazorpayResultRouter(AccountScopedStateRegistry()),
+            accountSession,
             resolver,
         )
         advanceUntilIdle()

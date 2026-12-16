@@ -3,6 +3,8 @@ package com.thinking.orderapplication.ui.checkout
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.thinking.orderapplication.domain.auth.AccountSession
+import com.thinking.orderapplication.domain.auth.SessionGeneration
 import com.thinking.orderapplication.domain.channel.ScreenOrderChannelResolver
 import com.thinking.orderapplication.domain.channel.LegacyMarketScreenOrderChannelResolver
 import com.thinking.orderapplication.domain.channel.ORDER_CHANNEL_ROUTE_ARGUMENT
@@ -17,7 +19,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
@@ -25,6 +29,7 @@ class CheckoutViewModel @Inject constructor(
     private val cartRepository: CartRepository,
     private val orderRepository: OrderRepository,
     private val addressRepository: AddressRepository,
+    private val accountSession: AccountSession,
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
     channelResolver: ScreenOrderChannelResolver = LegacyMarketScreenOrderChannelResolver,
     @javax.inject.Named("syntheticSupplyCheckout") private val supplyTaxQa: Boolean = false,
@@ -35,48 +40,80 @@ class CheckoutViewModel @Inject constructor(
         ?.let { runCatching { PaymentMethod.valueOf(it) }.getOrNull() }
         ?.takeIf { if (supplyTaxQa) it != PaymentMethod.RAZORPAY else it != PaymentMethod.SANDBOX }
         ?: if (supplyTaxQa) PaymentMethod.SANDBOX else PaymentMethod.RAZORPAY
-    private val restoredExistingPaymentMethod = savedStateHandle.get<String>(EXISTING_PAYMENT_METHOD_KEY)
-        ?.let { runCatching { PaymentMethod.valueOf(it) }.getOrNull() }
     private val _uiState = MutableStateFlow(CheckoutUiState(
         supplyTaxQa = supplyTaxQa,
         deliveryInstructions = savedStateHandle[INSTRUCTIONS_KEY] ?: "",
         selectedPaymentMethod = restoredPaymentMethod,
         couponInput = savedStateHandle[COUPON_INPUT_KEY] ?: "",
         activeCouponCode = savedStateHandle[ACTIVE_COUPON_KEY],
-        existingOrderId = savedStateHandle[EXISTING_ORDER_KEY],
-        existingPaymentMethod = restoredExistingPaymentMethod,
     ))
     val uiState: StateFlow<CheckoutUiState> = _uiState.asStateFlow()
-    private val _navigationEvent = MutableStateFlow<CheckoutNavigationEvent?>(
-        if (savedStateHandle.get<Boolean>(NAVIGATION_PENDING_KEY) == true) {
-            val orderId = savedStateHandle.get<Long>(EXISTING_ORDER_KEY)
-            val method = restoredExistingPaymentMethod
-            if (orderId != null && method != null) CheckoutNavigationEvent(orderId, method) else null
-        } else null,
-    )
+    private val _navigationEvent = MutableStateFlow<CheckoutNavigationEvent?>(null)
     val navigationEvent: StateFlow<CheckoutNavigationEvent?> = _navigationEvent.asStateFlow()
 
     private var previewGeneration = 0L
 
+    private val routeSession = viewModelScope.async {
+        val current = accountSession.currentGeneration() ?: return@async null
+        val saved = savedStateHandle.get<String>(ROUTE_SESSION_KEY)
+        if (saved == null || saved == current.id) current else null
+    }
+
     init {
-        viewModelScope.launch {
+        launchForSession { session ->
             addressRepository.addresses.collect { addresses ->
-                if (showAddresses(addresses)) loadPreview()
+                var selectionChanged = false
+                accountSession.publishIfCurrent(session) { selectionChanged = showAddresses(addresses) }
+                if (selectionChanged) loadPreview()
             }
         }
         loadLatestCart()
         loadAddresses()
     }
 
-    fun loadAddresses() {
-        viewModelScope.launch {
-            when (val result = addressRepository.getAddresses()) {
-                is ApiResult.Success -> {
-                    showAddresses(addressRepository.addresses.value)
-                    _uiState.update { it.copy(addressError = null) }
-                    loadPreview()
+    private fun launchForSession(action: suspend (SessionGeneration) -> Unit) = viewModelScope.launch {
+        val session = routeSession.await() ?: return@launch
+        if (accountSession.publishIfCurrent(session) {}) withContext(session) { action(session) }
+    }
+
+    private suspend fun restoreExistingOrder(session: SessionGeneration): Boolean {
+        val id = savedStateHandle.get<Long>(EXISTING_ORDER_KEY)
+        val method = savedStateHandle.get<String>(EXISTING_PAYMENT_METHOD_KEY)
+            ?.let { runCatching { PaymentMethod.valueOf(it) }.getOrNull() }
+        if (id != null && method != null && savedStateHandle.get<String>(ROUTE_SESSION_KEY) == null) {
+            // Older saved routes did not identify their session. Verify ownership before restoring.
+            val result = orderRepository.getOrderDetails(id, channel)
+            if (result !is ApiResult.Success || result.data.id != id) {
+                accountSession.publishIfCurrent(session) {
+                    _uiState.update { it.copy(isLoading = false, loadError = (result as? ApiResult.Error)?.message
+                        ?: "This order is not available.") }
                 }
-                is ApiResult.Error -> _uiState.update { it.copy(addressError = result.message) }
+                return false
+            }
+        }
+        return accountSession.publishIfCurrent(session) {
+            savedStateHandle[ROUTE_SESSION_KEY] = session.id
+            if (id != null && method != null && _uiState.value.existingOrderId == null) {
+                _uiState.update { it.copy(existingOrderId = id, existingPaymentMethod = method) }
+                if (savedStateHandle.get<Boolean>(NAVIGATION_PENDING_KEY) == true) {
+                    _navigationEvent.value = CheckoutNavigationEvent(id, method)
+                }
+            }
+        }
+    }
+
+    fun loadAddresses() {
+        launchForSession { session ->
+            val result = addressRepository.getAddresses()
+            accountSession.publishIfCurrent(session) {
+                when (result) {
+                    is ApiResult.Success -> {
+                        showAddresses(addressRepository.addresses.value)
+                        _uiState.update { it.copy(addressError = null) }
+                        loadPreview()
+                    }
+                    is ApiResult.Error -> _uiState.update { it.copy(addressError = result.message) }
+                }
             }
         }
     }
@@ -158,40 +195,42 @@ class CheckoutViewModel @Inject constructor(
         val generation = ++previewGeneration
         val requestState = _uiState.value
         _uiState.update { it.copy(isPreviewLoading = true, previewError = null) }
-        viewModelScope.launch {
+        launchForSession { session ->
             val requestedCoupon = requestState.activeCouponCode
             val result = orderRepository.preview(channel, addressId, requestState.deliveryInstructions,
                 requestedCoupon, requestState.selectedPaymentMethod)
-            if (generation != previewGeneration || _uiState.value.selectedAddressId != addressId ||
-                !addressIsCurrent(addressId)
-            ) return@launch
-            when (result) {
-                is ApiResult.Success -> _uiState.update {
-                    val codUnavailable = it.selectedPaymentMethod == PaymentMethod.CASH_ON_DELIVERY &&
-                        PaymentMethod.CASH_ON_DELIVERY.name !in result.data.availablePaymentMethods
-                    it.copy(
-                        isPreviewLoading = false,
-                        preview = result.data,
-                        previewError = null,
-                        submissionError = if (codUnavailable) {
-                            "Cash on delivery is no longer available. Select Pay Online and review the new total."
-                        } else it.submissionError,
-                        couponError = if (requestedCoupon != null) null else it.couponError,
-                        storeUnavailable = result.data.storeAvailability?.available == false,
-                    )
-                }
-                is ApiResult.Error -> {
-                    if (requestedCoupon != null && (result.statusCode == 400 || result.code?.startsWith("PROMOTION_") == true)) {
-                        savedStateHandle.remove<String>(ACTIVE_COUPON_KEY)
-                        _uiState.update { it.copy(isPreviewLoading = false, activeCouponCode = null, couponError = result.message) }
-                        loadPreview()
-                    } else _uiState.update {
+            accountSession.publishIfCurrent(session) {
+                if (generation != previewGeneration || _uiState.value.selectedAddressId != addressId ||
+                    !addressIsCurrent(addressId)
+                ) return@publishIfCurrent
+                when (result) {
+                    is ApiResult.Success -> _uiState.update {
+                        val codUnavailable = it.selectedPaymentMethod == PaymentMethod.CASH_ON_DELIVERY &&
+                            PaymentMethod.CASH_ON_DELIVERY.name !in result.data.availablePaymentMethods
                         it.copy(
                             isPreviewLoading = false,
-                            preview = null,
-                            previewError = result.message,
-                            storeUnavailable = result.code?.startsWith("STORE_") == true,
+                            preview = result.data,
+                            previewError = null,
+                            submissionError = if (codUnavailable) {
+                                "Cash on delivery is no longer available. Select Pay Online and review the new total."
+                            } else it.submissionError,
+                            couponError = if (requestedCoupon != null) null else it.couponError,
+                            storeUnavailable = result.data.storeAvailability?.available == false,
                         )
+                    }
+                    is ApiResult.Error -> {
+                        if (requestedCoupon != null && (result.statusCode == 400 || result.code?.startsWith("PROMOTION_") == true)) {
+                            savedStateHandle.remove<String>(ACTIVE_COUPON_KEY)
+                            _uiState.update { it.copy(isPreviewLoading = false, activeCouponCode = null, couponError = result.message) }
+                            loadPreview()
+                        } else _uiState.update {
+                            it.copy(
+                                isPreviewLoading = false,
+                                preview = null,
+                                previewError = result.message,
+                                storeUnavailable = result.code?.startsWith("STORE_") == true,
+                            )
+                        }
                     }
                 }
             }
@@ -210,14 +249,19 @@ class CheckoutViewModel @Inject constructor(
 
     fun loadLatestCart() {
         if (_uiState.value.isPlacingOrder) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, loadError = null) }
-            when (val result = cartRepository.getCart(channel)) {
-                is ApiResult.Success -> _uiState.update {
-                    it.copy(isLoading = false, cart = result.data)
-                }.also { loadPreview() }
-                is ApiResult.Error -> _uiState.update {
-                    it.copy(isLoading = false, cart = null, loadError = result.message)
+        _uiState.update { it.copy(isLoading = true, loadError = null) }
+        launchForSession { session ->
+            if (!restoreExistingOrder(session)) return@launchForSession
+            val result = cartRepository.getCart(channel)
+            accountSession.publishIfCurrent(session) {
+                when (result) {
+                    is ApiResult.Success -> {
+                        _uiState.update { it.copy(isLoading = false, cart = result.data) }
+                        loadPreview()
+                    }
+                    is ApiResult.Error -> _uiState.update {
+                        it.copy(isLoading = false, cart = null, loadError = result.message)
+                    }
                 }
             }
         }
@@ -256,10 +300,10 @@ class CheckoutViewModel @Inject constructor(
             it.copy(isPlacingOrder = true, submissionError = null)
         }
 
-        viewModelScope.launch {
+        launchForSession { session ->
             if (!addressIsCurrent(addressId)) {
-                _uiState.update { it.copy(isPlacingOrder = false) }
-                return@launch
+                accountSession.publishIfCurrent(session) { _uiState.update { it.copy(isPlacingOrder = false) } }
+                return@launchForSession
             }
             when (val result = orderRepository.checkout(
                 channel,
@@ -272,26 +316,30 @@ class CheckoutViewModel @Inject constructor(
             )) {
                 is ApiResult.Success -> {
                     val paymentMethod = result.data.paymentMethod ?: state.selectedPaymentMethod
-                    savedStateHandle[EXISTING_ORDER_KEY] = result.data.id
-                    savedStateHandle[EXISTING_PAYMENT_METHOD_KEY] = paymentMethod.name
-                    savedStateHandle[NAVIGATION_PENDING_KEY] = true
-                    val refreshedCart = when (val cartResult = cartRepository.getCart(channel)) {
-                        is ApiResult.Success -> cartResult.data
-                        is ApiResult.Error -> null
+                    val saved = accountSession.publishIfCurrent(session) {
+                        savedStateHandle[EXISTING_ORDER_KEY] = result.data.id
+                        savedStateHandle[EXISTING_PAYMENT_METHOD_KEY] = paymentMethod.name
+                        savedStateHandle[NAVIGATION_PENDING_KEY] = true
                     }
-                    _uiState.update {
-                        it.copy(
-                            isPlacingOrder = false,
-                            cart = refreshedCart,
-                            createdOrder = result.data,
-                            existingOrderId = result.data.id,
-                            existingPaymentMethod = paymentMethod,
-                        )
+                    if (!saved) return@launchForSession
+                    val refreshedCart = (cartRepository.getCart(channel) as? ApiResult.Success)?.data
+                    accountSession.publishIfCurrent(session) {
+                        _uiState.update {
+                            it.copy(
+                                isPlacingOrder = false,
+                                cart = refreshedCart,
+                                createdOrder = result.data,
+                                existingOrderId = result.data.id,
+                                existingPaymentMethod = paymentMethod,
+                            )
+                        }
+                        _navigationEvent.value = CheckoutNavigationEvent(result.data.id, paymentMethod)
                     }
-                    _navigationEvent.value = CheckoutNavigationEvent(result.data.id, paymentMethod)
                 }
                 is ApiResult.Error -> {
-                    val refreshedCart = if (result.statusCode in setOf(400, 404, 409)) {
+                    if (!accountSession.publishIfCurrent(session) {}) return@launchForSession
+                    val refreshQuote = result.statusCode in setOf(400, 404, 409)
+                    val refreshedCart = if (refreshQuote) {
                         when (val cartResult = cartRepository.getCart(channel)) {
                             is ApiResult.Success -> cartResult.data
                             is ApiResult.Error -> state.cart
@@ -299,22 +347,31 @@ class CheckoutViewModel @Inject constructor(
                     } else {
                         state.cart
                     }
-                    _uiState.update {
-                        it.copy(
-                            isPlacingOrder = false,
-                            cart = refreshedCart,
-                            submissionError = result.message,
-                        )
+                    accountSession.publishIfCurrent(session) {
+                        _uiState.update {
+                            it.copy(isPlacingOrder = false, cart = refreshedCart, submissionError = result.message)
+                        }
+                        if (refreshQuote) loadPreview()
                     }
-                    if (result.statusCode in setOf(400, 404, 409)) loadPreview()
                 }
             }
         }
     }
 
-    fun consumeNavigationEvent(event: CheckoutNavigationEvent) {
-        if (_navigationEvent.compareAndSet(event, null)) {
-            savedStateHandle[NAVIGATION_PENDING_KEY] = false
+    suspend fun navigateToCreatedOrder(event: CheckoutNavigationEvent, navigate: (Long, PaymentMethod) -> Unit) {
+        val session = routeSession.await() ?: return
+        accountSession.publishIfCurrent(session) {
+            if (_navigationEvent.compareAndSet(event, null)) {
+                savedStateHandle[NAVIGATION_PENDING_KEY] = false
+                navigate(event.orderId, event.paymentMethod)
+            }
+        }
+    }
+
+    suspend fun resumePayment(orderId: Long, navigate: (Long) -> Unit) {
+        val session = routeSession.await() ?: return
+        accountSession.publishIfCurrent(session) {
+            if (_uiState.value.existingOrderId == orderId) navigate(orderId)
         }
     }
 
@@ -323,6 +380,7 @@ class CheckoutViewModel @Inject constructor(
     }
 
     companion object {
+        private const val ROUTE_SESSION_KEY = "checkoutSessionGeneration"
         private const val ADDRESS_KEY = "checkoutAddressId"
         private const val INSTRUCTIONS_KEY = "checkoutInstructions"
         private const val PAYMENT_METHOD_KEY = "checkoutPaymentMethod"

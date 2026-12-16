@@ -1,5 +1,6 @@
 package com.thinking.orderapplication.ui.payment
 
+import com.thinking.orderapplication.domain.auth.SessionGeneration
 import com.thinking.orderapplication.domain.auth.AccountScopedStateCleaner
 import com.thinking.orderapplication.domain.auth.AccountScopedStateRegistry
 import java.util.UUID
@@ -10,20 +11,24 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 sealed interface RazorpayProviderResult {
+    val generation: SessionGeneration
+    val providerOrderId: String?
     val eventId: String
 
     data class Success(
+        override val generation: SessionGeneration,
         override val eventId: String = UUID.randomUUID().toString(),
         val paymentId: String,
-        val providerOrderId: String,
+        override val providerOrderId: String,
         val signature: String,
     ) : RazorpayProviderResult
 
     data class Failure(
+        override val generation: SessionGeneration,
         override val eventId: String = UUID.randomUUID().toString(),
         val code: Int,
         val message: String,
-        val providerOrderId: String? = null,
+        override val providerOrderId: String? = null,
     ) : RazorpayProviderResult
 }
 
@@ -42,25 +47,25 @@ class RazorpayResultRouter @Inject constructor(
         accountStateRegistry.register(this)
     }
 
-    fun success(paymentId: String, providerOrderId: String, signature: String) {
+    fun success(generation: SessionGeneration, paymentId: String, providerOrderId: String, signature: String) {
         mutableResult.value = RazorpayProviderResult.Success(
+            generation = generation,
             paymentId = paymentId,
             providerOrderId = providerOrderId,
             signature = signature,
         )
     }
 
-    fun failure(code: Int, message: String, providerOrderId: String? = null) {
+    fun failure(generation: SessionGeneration, code: Int, message: String, providerOrderId: String? = null) {
         mutableResult.value = RazorpayProviderResult.Failure(
+            generation = generation,
             code = code,
             message = message,
             providerOrderId = providerOrderId,
         )
     }
 
-    fun consume(result: RazorpayProviderResult) {
-        mutableResult.compareAndSet(result, null)
-    }
+    fun consume(result: RazorpayProviderResult): Boolean = mutableResult.compareAndSet(result, null)
 
     override fun clearForAccountSwitch() {
         mutableResult.value = null

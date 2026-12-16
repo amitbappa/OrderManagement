@@ -1,6 +1,8 @@
 package com.thinking.orderapplication.ui.payment
 
 import androidx.lifecycle.SavedStateHandle
+import com.thinking.orderapplication.domain.auth.AccountSession
+import com.thinking.orderapplication.domain.auth.SessionGeneration
 import androidx.lifecycle.viewModelScope
 import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.data.local.PaymentSessionStore
@@ -19,6 +21,16 @@ import java.math.BigDecimal
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class PaymentViewModelTest {
+    private val session = SessionGeneration("payment-session")
+    private var activeSession: SessionGeneration? = session
+    private val accountSession = object : AccountSession {
+        override suspend fun currentGeneration() = activeSession
+        override suspend fun publishIfCurrent(generation: SessionGeneration, update: () -> Unit): Boolean {
+            if (generation != activeSession) return false
+            update()
+            return true
+        }
+    }
     private val dispatcher = StandardTestDispatcher()
     private val payments = mockk<PaymentRepository>()
     private val orders = mockk<OrderRepository>()
@@ -28,9 +40,9 @@ class PaymentViewModelTest {
     @Before fun setUp() {
         Dispatchers.setMain(dispatcher)
         coEvery { orders.getOrderDetails(30, OrderChannel.MARKET) } returns ApiResult.Success(order("CREATED"))
-        coEvery { store.save(any(), any(), any(), any()) } just Runs
-        coEvery { store.clear() } just Runs
-        coEvery { store.current() } returns PendingPaymentIds(10, 30, OrderChannel.MARKET, "rp_order_30")
+        coEvery { store.save(session, any(), any(), any(), any()) } just Runs
+        coEvery { store.clear(session, 10, 30, OrderChannel.MARKET) } just Runs
+        coEvery { store.current(session) } returns PendingPaymentIds(10, 30, OrderChannel.MARKET, "rp_order_30")
         razorpayResults = RazorpayResultRouter(AccountScopedStateRegistry())
     }
 
@@ -43,7 +55,7 @@ class PaymentViewModelTest {
 
         Assert.assertEquals(PaymentStatus.PENDING, vm.state.value.payment?.status)
         Assert.assertNull(vm.state.value.selectedScenario)
-        coVerify { store.save(10, 30, OrderChannel.MARKET, null) }
+        coVerify { store.save(session, 10, 30, OrderChannel.MARKET, null) }
     }
 
     @Test fun `closing the recovery scope discards a delayed payment response`() = runTest(dispatcher) {
@@ -58,8 +70,53 @@ class PaymentViewModelTest {
         runCurrent()
 
         Assert.assertNull(vm.state.value.payment)
-        coVerify(exactly = 0) { store.save(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { store.save(session, any(), any(), any(), any()) }
         coVerify(exactly = 0) { payments.initialize(any()) }
+    }
+
+    @Test fun `late recovery after account replacement cannot publish save or initialize`() = runTest(dispatcher) {
+        val response = CompletableDeferred<ApiResult<Payment>>()
+        coEvery { payments.getForOrder(30) } coAnswers {
+            response.await()
+        }
+        val vm = viewModel()
+        runCurrent()
+        activeSession = SessionGeneration("replacement")
+        response.complete(ApiResult.Success(payment(PaymentStatus.PENDING)))
+        runCurrent()
+
+        Assert.assertNull(vm.state.value.payment)
+        coVerify(exactly = 0) { store.save(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { payments.initialize(any()) }
+        vm.viewModelScope.cancel()
+    }
+
+    @Test fun `late missing payment after logout never initializes a payment`() = runTest(dispatcher) {
+        val response = CompletableDeferred<ApiResult<Payment>>()
+        coEvery { payments.getForOrder(30) } coAnswers { response.await() }
+        val vm = viewModel()
+        runCurrent()
+        activeSession = null
+        response.complete(ApiResult.Error("Payment not found", 404))
+        runCurrent()
+        Assert.assertNull(vm.state.value.payment)
+        coVerify(exactly = 0) { payments.initialize(any()) }
+        vm.viewModelScope.cancel()
+    }
+
+    @Test fun `concurrent refreshes share the current route and publish once`() = runTest(dispatcher) {
+        val response = CompletableDeferred<Payment>()
+        coEvery { payments.getForOrder(30) } coAnswers { ApiResult.Success(response.await()) }
+        val vm = viewModel()
+        runCurrent()
+        vm.refresh()
+        vm.loadOrInitialize()
+        response.complete(payment(PaymentStatus.PENDING))
+        runCurrent()
+        coVerify(exactly = 1) { payments.getForOrder(30) }
+        coVerify(exactly = 1) { store.save(session, 10, 30, OrderChannel.MARKET, null) }
+        Assert.assertEquals(PaymentStatus.PENDING, vm.state.value.payment?.status)
+        vm.viewModelScope.cancel()
     }
 
     @Test fun `missing Payment initializes once for the authoritative Order`() = runTest(dispatcher) {
@@ -98,7 +155,7 @@ class PaymentViewModelTest {
 
         Assert.assertEquals(successful, vm.state.value.payment)
         Assert.assertTrue(vm.state.value.orderConfirmed)
-        coVerify(exactly = 1) { store.clear() }
+        coVerify(exactly = 1) { store.clear(session, 10, 30, OrderChannel.MARKET) }
         coVerify(exactly = 0) { payments.initialize(any()) }
         coVerify(exactly = 0) { payments.retry(any()) }
         coVerify(exactly = 0) { payments.process(any(), any()) }
@@ -145,7 +202,7 @@ class PaymentViewModelTest {
         Assert.assertEquals(PaymentStatus.SUCCESS, vm.state.value.payment?.status)
         Assert.assertTrue(vm.state.value.orderConfirmed)
         coVerify(exactly = 2) { payments.getForOrder(30) }
-        coVerify { store.clear() }
+        coVerify { store.clear(session, 10, 30, OrderChannel.MARKET) }
     }
 
     @Test fun `failed process reloads authoritative failed payment`() = runTest(dispatcher) {
@@ -271,7 +328,7 @@ class PaymentViewModelTest {
         advanceUntilIdle()
 
         Assert.assertEquals("rp_order_30", vm.state.value.razorpayCheckout?.providerOrderId)
-        coVerify { store.save(10, 30, OrderChannel.MARKET, "rp_order_30") }
+        coVerify { store.save(session, 10, 30, OrderChannel.MARKET, "rp_order_30") }
     }
 
     @Test fun `restored Activity callback verifies only its persisted pending payment`() = runTest(dispatcher) {
@@ -286,7 +343,7 @@ class PaymentViewModelTest {
         val vm = viewModel()
         advanceUntilIdle()
 
-        razorpayResults.success("rp_pay_30", "rp_order_30", "signature")
+        razorpayResults.success(session, "rp_pay_30", "rp_order_30", "signature")
         advanceUntilIdle()
 
         coVerify(exactly = 1) { payments.verifyRazorpay(30, "rp_pay_30", "rp_order_30", "signature") }
@@ -299,7 +356,7 @@ class PaymentViewModelTest {
         val vm = viewModel()
         advanceUntilIdle()
 
-        razorpayResults.success("rp_pay_old", "rp_order_old", "signature")
+        razorpayResults.success(session, "rp_pay_old", "rp_order_old", "signature")
         advanceUntilIdle()
 
         coVerify(exactly = 0) { payments.verifyRazorpay(any(), any(), any(), any()) }
@@ -333,21 +390,21 @@ class PaymentViewModelTest {
         val vm=viewModel();advanceUntilIdle();vm.beginRazorpay();advanceUntilIdle()
         vm.razorpaySuccess("rp_pay_30","rp_order_30","signature");advanceUntilIdle()
         Assert.assertFalse(vm.state.value.isVerifying);Assert.assertNull(vm.state.value.razorpayCheckout)
-        Assert.assertEquals(PaymentStatus.PENDING,vm.state.value.payment?.status);coVerify(exactly=0){store.clear()}
+        Assert.assertEquals(PaymentStatus.PENDING,vm.state.value.payment?.status);coVerify(exactly=0){store.clear(session, 10, 30, OrderChannel.MARKET)}
     }
     @Test fun `refresh failure after verification clears busy state but preserves recovery session`() = runTest(dispatcher) {
         coEvery { payments.getForOrder(30) } returnsMany listOf(ApiResult.Success(payment(PaymentStatus.PENDING)),ApiResult.Error("synthetic timeout",503))
         coEvery { payments.verifyRazorpay(30,"rp_pay_30","rp_order_30","signature") } returns ApiResult.Success(payment(PaymentStatus.SUCCESS,"SHIPPED"))
         val vm=viewModel();advanceUntilIdle();vm.razorpaySuccess("rp_pay_30","rp_order_30","signature");advanceUntilIdle()
         Assert.assertFalse(vm.state.value.isVerifying);Assert.assertNull(vm.state.value.razorpayCheckout)
-        Assert.assertEquals("synthetic timeout",vm.state.value.errorMessage);coVerify(exactly=0){store.clear()}
+        Assert.assertEquals("synthetic timeout",vm.state.value.errorMessage);coVerify(exactly=0){store.clear(session, 10, 30, OrderChannel.MARKET)}
     }
     @Test fun `successful late capture with shipped order clears recovery using authoritative state`() = runTest(dispatcher) {
         coEvery { payments.getForOrder(30) } returnsMany listOf(ApiResult.Success(payment(PaymentStatus.PENDING)),ApiResult.Success(payment(PaymentStatus.SUCCESS,"SHIPPED")))
         coEvery { payments.verifyRazorpay(30,"rp_pay_30","rp_order_30","signature") } returns ApiResult.Success(payment(PaymentStatus.SUCCESS,"SHIPPED"))
         coEvery { orders.getOrderDetails(30,OrderChannel.MARKET) } returns ApiResult.Success(order("SHIPPED"))
         val vm=viewModel();advanceUntilIdle();vm.razorpaySuccess("rp_pay_30","rp_order_30","signature");advanceUntilIdle()
-        Assert.assertFalse(vm.state.value.isVerifying);Assert.assertTrue(vm.state.value.orderConfirmed);coVerify(exactly=1){store.clear()}
+        Assert.assertFalse(vm.state.value.isVerifying);Assert.assertTrue(vm.state.value.orderConfirmed);coVerify(exactly=1){store.clear(session, 10, 30, OrderChannel.MARKET)}
     }
 
     @Test fun `refund state cannot initiate another checkout even through direct ViewModel action`() = runTest(dispatcher) {
@@ -362,6 +419,7 @@ class PaymentViewModelTest {
         orders,
         store,
         razorpayResults,
+        accountSession,
     )
 
     @Test fun `sandbox payment does not initialize Razorpay`() = runTest(dispatcher) {

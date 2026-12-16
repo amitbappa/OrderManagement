@@ -16,13 +16,15 @@ import com.razorpay.Checkout
 import com.razorpay.PaymentResultWithDataListener
 import com.razorpay.PaymentData
 import org.json.JSONObject
+import com.thinking.orderapplication.domain.auth.SessionGeneration
 import com.thinking.orderapplication.ui.payment.RazorpayCheckoutHost
+import com.thinking.orderapplication.config.OrderChannel
 
 @AndroidEntryPoint
 class FoodMainActivity : ComponentActivity(), RazorpayCheckoutHost, PaymentResultWithDataListener {
     private var success: ((String, String, String) -> Unit)? = null
     private var failure: ((Int, String) -> Unit)? = null
-    override fun launchRazorpay(options: JSONObject, onSuccess: (String, String, String) -> Unit, onFailure: (Int, String) -> Unit) {
+    override fun launchRazorpay(options: JSONObject, generation: SessionGeneration, onSuccess: (String, String, String) -> Unit, onFailure: (Int, String) -> Unit) {
         success = onSuccess
         failure = onFailure
         val keyId = options.optString("key")
@@ -65,6 +67,7 @@ private fun FoodAppRoot() {
             AppNavigationConfig(
                 apiBaseUrl = BuildConfig.API_BASE_URL,
                 sandboxPaymentAllowed = BuildConfig.SANDBOX_PAYMENT_ALLOWED,
+                channel = OrderChannel.FOOD,
             ),
         )
     }

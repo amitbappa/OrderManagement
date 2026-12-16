@@ -57,7 +57,7 @@ class AccountLocalStateResetImplTest {
 
         assertNull(tokens.currentToken())
         assertNull(tokens.homeSession.first().previewChannel)
-        coVerify(exactly = 1) { payment.clear() }
+        coVerify(exactly = 1) { payment.clearForAccountSwitch() }
         coVerify(exactly = 1) { channel.clear() }
         coVerify(exactly = 1) { notifications.clearDeviceId() }
         coVerify(exactly = 1) { notifications.clearReassignmentPermission() }
@@ -74,7 +74,7 @@ class AccountLocalStateResetImplTest {
         assertNotEquals(initialId, tokens.homeSession.first().id)
         assertNull(tokens.homeSession.first().previewChannel)
         verify(exactly = 1) { cleaner.clearForAccountSwitch() }
-        coVerify(exactly = 1) { payment.clear() }
+        coVerify(exactly = 1) { payment.clearForAccountSwitch() }
         coVerify(exactly = 1) { channel.clear() }
         coVerify(exactly = 1) { notifications.allowReassignment() }
         coVerify(exactly = 0) { notifications.clearDeviceId() }
@@ -85,7 +85,7 @@ class AccountLocalStateResetImplTest {
         val generation = checkNotNull(tokens.currentGeneration())
         val resetStarted = CompletableDeferred<Unit>()
         val completeReset = CompletableDeferred<Unit>()
-        coEvery { payment.clear() } coAnswers {
+        coEvery { payment.clearForAccountSwitch() } coAnswers {
             resetStarted.complete(Unit)
             completeReset.await()
         }

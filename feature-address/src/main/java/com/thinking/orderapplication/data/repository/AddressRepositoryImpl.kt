@@ -14,6 +14,7 @@ import com.thinking.orderapplication.domain.common.ApiResult
 import com.thinking.orderapplication.domain.model.Address
 import com.thinking.orderapplication.domain.model.AddressInput
 import com.thinking.orderapplication.domain.repository.AddressRepository
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -90,7 +91,7 @@ class AddressRepositoryImpl @Inject constructor(
     private suspend fun <T> inSession(
         request: suspend (SessionGeneration) -> ApiResult<T>,
     ): ApiResult<T> = safely {
-        val generation = accountSession.currentGeneration()
+        val generation = coroutineContext[SessionGeneration] ?: accountSession.currentGeneration()
         if (generation == null) {
             ApiResult.Error("Your session has expired. Please log in again.", 401)
         } else {

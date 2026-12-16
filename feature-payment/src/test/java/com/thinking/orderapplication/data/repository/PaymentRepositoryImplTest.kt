@@ -1,6 +1,9 @@
 package com.thinking.orderapplication.data.repository
 
 import com.google.gson.Gson
+import com.thinking.orderapplication.domain.auth.SessionGeneration
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
 import com.thinking.orderapplication.data.remote.api.PaymentApi
 import com.thinking.orderapplication.data.remote.dto.PaymentResponseDto
 import com.thinking.orderapplication.domain.model.*
@@ -16,6 +19,17 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import java.io.IOException
 
 class PaymentRepositoryImplTest {
+ @Test fun `recovery request retains its generation and propagates cancellation`() = runTest {
+  val generation = SessionGeneration("payment-fixture")
+  val api = mockk<PaymentApi>()
+  val cancellation = CancellationException("disposed payment route")
+  coEvery { api.getForOrder(30, generation) } throws cancellation
+  val repository = PaymentRepositoryImpl(api, Gson())
+  val error = runCatching { withContext(generation) { repository.getForOrder(30) } }.exceptionOrNull()
+  assertSame(cancellation, error)
+  coVerify(exactly = 1) { api.getForOrder(30, generation) }
+ }
+
  @Test fun `initialization preserves backend Payment identity amount method and status`() = runTest {
   val api=mockk<PaymentApi>(); val dto=PaymentResponseDto(10,"PAY-X",BigDecimal("500.00"),"SANDBOX","INR","PENDING",30,"ORD-30","CREATED",null,null)
   coEvery { api.initialize(30, any()) } returns Response.success(201, dto)

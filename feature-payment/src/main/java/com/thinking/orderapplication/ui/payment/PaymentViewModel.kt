@@ -1,17 +1,32 @@
 package com.thinking.orderapplication.ui.payment
 
-import androidx.lifecycle.*
-import com.thinking.orderapplication.domain.channel.ScreenOrderChannelResolver
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.thinking.orderapplication.data.local.PaymentSessionStore
+import com.thinking.orderapplication.domain.auth.AccountSession
+import com.thinking.orderapplication.domain.auth.SessionGeneration
 import com.thinking.orderapplication.domain.channel.LegacyMarketScreenOrderChannelResolver
 import com.thinking.orderapplication.domain.channel.ORDER_CHANNEL_ROUTE_ARGUMENT
-import com.thinking.orderapplication.data.local.PaymentSessionStore
-import com.thinking.orderapplication.domain.model.*
-import com.thinking.orderapplication.domain.repository.*
+import com.thinking.orderapplication.domain.channel.ScreenOrderChannelResolver
 import com.thinking.orderapplication.domain.common.ApiResult
+import com.thinking.orderapplication.domain.model.Payment
+import com.thinking.orderapplication.domain.model.PaymentStatus
+import com.thinking.orderapplication.domain.model.RazorpayCheckout
+import com.thinking.orderapplication.domain.model.SandboxPaymentScenario
+import com.thinking.orderapplication.domain.repository.OrderRepository
+import com.thinking.orderapplication.domain.repository.PaymentRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.*
-import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @HiltViewModel
 class PaymentViewModel @Inject constructor(
@@ -20,6 +35,7 @@ class PaymentViewModel @Inject constructor(
     private val orders: OrderRepository,
     private val store: PaymentSessionStore,
     private val razorpayResults: RazorpayResultRouter,
+    private val accountSession: AccountSession,
     channelResolver: ScreenOrderChannelResolver = LegacyMarketScreenOrderChannelResolver,
 ) : ViewModel() {
     private val channel = channelResolver.resolve(savedStateHandle[ORDER_CHANNEL_ROUTE_ARGUMENT])
@@ -27,29 +43,32 @@ class PaymentViewModel @Inject constructor(
     private val _state = MutableStateFlow(PaymentUiState())
     val state: StateFlow<PaymentUiState> = _state.asStateFlow()
     private var orderValidated = false
+    private var operation: Job? = null
+
+    private val routeSession = viewModelScope.async {
+        val current = accountSession.currentGeneration() ?: return@async null
+        val saved = savedStateHandle.get<String>(ROUTE_SESSION_KEY)
+        if (saved != null && saved != current.id) return@async null
+        if (accountSession.publishIfCurrent(current) { savedStateHandle[ROUTE_SESSION_KEY] = current.id }) current else null
+    }
 
     init {
         viewModelScope.launch {
+            val session = routeSession.await() ?: return@launch
             razorpayResults.result.filterNotNull().collect { result ->
-                razorpayResults.consume(result)
-                val pending = store.current()
-                val providerOrderId = when (result) {
-                    is RazorpayProviderResult.Success -> result.providerOrderId
-                    is RazorpayProviderResult.Failure -> result.providerOrderId
-                }
-                val belongsToThisPayment = pending?.orderId == orderId &&
-                    pending.channel == channel &&
-                    (providerOrderId.isNullOrBlank() || pending.providerOrderId == providerOrderId)
-                if (!belongsToThisPayment) return@collect
-                when (result) {
-                    is RazorpayProviderResult.Success -> razorpaySuccess(
-                        result.paymentId,
-                        result.providerOrderId,
-                        result.signature,
-                    )
-                    is RazorpayProviderResult.Failure -> {
-                        razorpayFailure(result.message)
-                        _state.update { it.copy(checkoutExitMessage = result.message) }
+                if (result.generation != session) return@collect
+                val pending = store.current(session)
+                val providerOrderId = result.providerOrderId
+                accountSession.publishIfCurrent(session) {
+                    if (pending?.orderId != orderId || pending.channel != channel) return@publishIfCurrent
+                    if (!razorpayResults.consume(result)) return@publishIfCurrent
+                    if (!providerOrderId.isNullOrBlank() && pending.providerOrderId != providerOrderId) return@publishIfCurrent
+                    when (result) {
+                        is RazorpayProviderResult.Success -> razorpaySuccess(result.paymentId, result.providerOrderId, result.signature)
+                        is RazorpayProviderResult.Failure -> {
+                            applyRazorpayFailure(result.message)
+                            _state.update { it.copy(checkoutExitMessage = result.message) }
+                        }
                     }
                 }
             }
@@ -57,138 +76,153 @@ class PaymentViewModel @Inject constructor(
         loadOrInitialize()
     }
 
-    fun select(scenario: SandboxPaymentScenario) { if (!_state.value.isProcessing) _state.update { it.copy(selectedScenario = scenario) } }
-
-    fun loadOrInitialize() {
-        if (_state.value.isInitializing || _state.value.isRefreshing) return
-        viewModelScope.launch {
-            _state.update { it.copy(isLoading = true, isRefreshing = true, errorMessage = null) }
-            if (!validateOrder()) return@launch
-            when (val existing = payments.getForOrder(orderId)) {
-                is ApiResult.Success -> accept(
-                    existing.data,
-                    confirmed = existing.data.status == PaymentStatus.SUCCESS,
-                )
-                is ApiResult.Error -> if (existing.statusCode == 404) initialize() else _state.update { it.copy(isLoading = false, isRefreshing = false, errorMessage = existing.message) }
-            }
+    private fun launchOperation(waitForCurrent: Boolean = false, action: suspend (SessionGeneration) -> Unit) {
+        val previous = operation
+        if (!waitForCurrent && previous?.isActive == true) return
+        operation = viewModelScope.launch {
+            previous?.join()
+            val session = routeSession.await() ?: return@launch
+            if (accountSession.publishIfCurrent(session) {}) withContext(session) { action(session) }
         }
     }
 
-    private suspend fun initialize() {
-        _state.update { it.copy(isInitializing = true) }
+    private suspend fun update(session: SessionGeneration, transform: (PaymentUiState) -> PaymentUiState): Boolean =
+        accountSession.publishIfCurrent(session) { _state.update(transform) }
+
+    fun select(scenario: SandboxPaymentScenario) {
+        if (!_state.value.isProcessing) _state.update { it.copy(selectedScenario = scenario) }
+    }
+
+    fun loadOrInitialize() = launchOperation { session ->
+        if (!update(session) { it.copy(isLoading = true, isRefreshing = true, errorMessage = null) }) return@launchOperation
+        if (!validateOrder(session)) return@launchOperation
+        when (val existing = payments.getForOrder(orderId)) {
+            is ApiResult.Success -> accept(session, existing.data, confirmed = existing.data.status == PaymentStatus.SUCCESS)
+            is ApiResult.Error -> if (existing.statusCode == 404) initialize(session) else finishWithError(session, existing.message)
+        }
+    }
+
+    private suspend fun initialize(session: SessionGeneration) {
+        if (!update(session) { it.copy(isInitializing = true) }) return
         when (val result = payments.initialize(orderId)) {
-            is ApiResult.Success -> accept(result.data)
-            is ApiResult.Error -> _state.update {
-                it.copy(
-                    isLoading = false,
-                    isRefreshing = false,
-                    isInitializing = false,
-                    errorMessage = if (result.statusCode == 404) null else result.message,
-                )
-            }
+            is ApiResult.Success -> accept(session, result.data)
+            is ApiResult.Error -> finishWithError(session, result.message.takeUnless { result.statusCode == 404 })
         }
     }
 
     fun process() {
-        val p = _state.value.payment ?: return
+        val payment = _state.value.payment ?: return
         val scenario = _state.value.selectedScenario ?: return
-        if (!orderValidated || _state.value.isProcessing || p.status != PaymentStatus.PENDING) return
-        _state.update { it.copy(isProcessing = true, errorMessage = null) }
-        viewModelScope.launch {
-            when (val result = payments.process(p.id, scenario)) {
-                is ApiResult.Success -> refreshAuthoritative()
-                is ApiResult.Error -> _state.update { it.copy(isProcessing = false, errorMessage = result.message) }
+        if (!orderValidated || _state.value.isProcessing || payment.status != PaymentStatus.PENDING) return
+        launchOperation { session ->
+            if (!update(session) { it.copy(isProcessing = true, errorMessage = null) }) return@launchOperation
+            when (val result = payments.process(payment.id, scenario)) {
+                is ApiResult.Success -> refreshAuthoritative(session)
+                is ApiResult.Error -> finishWithError(session, result.message)
             }
         }
     }
 
     fun beginRazorpay() {
         if (_state.value.isProcessing || _state.value.razorpayCheckout != null || !shouldOfferRazorpay(_state.value.payment)) return
-        viewModelScope.launch {
-            _state.update { it.copy(isProcessing = true, errorMessage = null) }
+        launchOperation { session ->
+            if (!update(session) { it.copy(isProcessing = true, errorMessage = null) }) return@launchOperation
             when (val result = payments.initializeRazorpay(orderId)) {
                 is ApiResult.Success -> {
-                    store.save(
-                        result.data.paymentId,
-                        orderId,
-                        channel,
-                        result.data.providerOrderId,
-                    )
-                    _state.update { it.copy(isProcessing = false, razorpayCheckout = result.data) }
+                    store.save(session, result.data.paymentId, orderId, channel, result.data.providerOrderId)
+                    update(session) { it.copy(isProcessing = false, razorpayCheckout = result.data) }
                 }
-                is ApiResult.Error -> _state.update { it.copy(isProcessing = false, errorMessage = result.message) }
+                is ApiResult.Error -> finishWithError(session, result.message)
             }
         }
     }
 
     fun razorpaySuccess(paymentId: String, providerOrderId: String, signature: String) {
         if (_state.value.isVerifying) return
-        viewModelScope.launch {
-            _state.update { it.copy(isVerifying = true, errorMessage = null) }
+        _state.update { it.copy(isVerifying = true) }
+        launchOperation(waitForCurrent = true) { session ->
+            if (!update(session) { it.copy(isVerifying = true, errorMessage = null) }) return@launchOperation
             when (val result = payments.verifyRazorpay(orderId, paymentId, providerOrderId, signature)) {
-                is ApiResult.Success -> refreshAuthoritative()
-                is ApiResult.Error -> _state.update { it.copy(isVerifying = false, razorpayCheckout = null, errorMessage = result.message) }
+                is ApiResult.Success -> refreshAuthoritative(session)
+                is ApiResult.Error -> finishWithError(session, result.message)
             }
         }
     }
 
-    fun razorpayFailure(message: String) { _state.update { it.copy(isProcessing = false, isVerifying = false, razorpayCheckout = null, errorMessage = message) } }
+    fun razorpayFailure(message: String) {
+        viewModelScope.launch { withCurrentRoute { applyRazorpayFailure(message) } }
+    }
+
+    private fun applyRazorpayFailure(message: String) {
+        _state.update { it.copy(isProcessing = false, isVerifying = false, razorpayCheckout = null, errorMessage = message) }
+    }
+
+    suspend fun withCurrentRoute(action: (SessionGeneration) -> Unit) {
+        val session = routeSession.await() ?: return
+        accountSession.publishIfCurrent(session) { action(session) }
+    }
 
     fun consumeCheckoutExit() {
         _state.update { it.copy(checkoutExitMessage = null) }
     }
 
-    fun refresh() { if (!_state.value.isProcessing) viewModelScope.launch { refreshAuthoritative() } }
+    fun refresh() = launchOperation { session ->
+        if (validateOrder(session)) refreshAuthoritative(session)
+    }
 
-    private suspend fun refreshAuthoritative() {
-        _state.update { it.copy(isRefreshing = true, errorMessage = null) }
-        when (val paymentResult = payments.getForOrder(orderId)) {
+    private suspend fun refreshAuthoritative(session: SessionGeneration) {
+        if (!update(session) { it.copy(isRefreshing = true, errorMessage = null) }) return
+        when (val result = payments.getForOrder(orderId)) {
             is ApiResult.Success -> {
-                val orderResult = orders.getOrderDetails(orderId, channel)
-                val confirmed = paymentResult.data.status == PaymentStatus.SUCCESS &&
-                    orderResult is ApiResult.Success
-                accept(paymentResult.data, confirmed)
+                if (!accountSession.publishIfCurrent(session) {}) return
+                val order = orders.getOrderDetails(orderId, channel)
+                accept(session, result.data, confirmed = result.data.status == PaymentStatus.SUCCESS && order is ApiResult.Success)
             }
-            is ApiResult.Error -> _state.update { it.copy(isLoading = false, isProcessing = false, isRefreshing = false, isVerifying = false, razorpayCheckout = null, errorMessage = paymentResult.message) }
+            is ApiResult.Error -> finishWithError(session, result.message)
         }
     }
 
     fun retry() {
-        val p = _state.value.payment ?: return
-        if (!orderValidated || _state.value.isProcessing || p.status != PaymentStatus.FAILED) return
-        _state.update { it.copy(isProcessing = true, errorMessage = null) }
-        viewModelScope.launch {
-            when (val result = payments.retry(p.id)) {
-                is ApiResult.Success -> accept(result.data)
-                is ApiResult.Error -> _state.update { it.copy(isProcessing = false, errorMessage = result.message) }
+        val payment = _state.value.payment ?: return
+        if (!orderValidated || _state.value.isProcessing || payment.status != PaymentStatus.FAILED) return
+        launchOperation { session ->
+            if (!update(session) { it.copy(isProcessing = true, errorMessage = null) }) return@launchOperation
+            when (val result = payments.retry(payment.id)) {
+                is ApiResult.Success -> accept(session, result.data)
+                is ApiResult.Error -> finishWithError(session, result.message)
             }
         }
     }
 
-    private suspend fun accept(payment: Payment, confirmed: Boolean = false) {
-        if (payment.status == PaymentStatus.SUCCESS && confirmed) store.clear()
-        else store.save(payment.id, payment.orderId, channel)
-        _state.update { it.copy(isLoading = false, isInitializing = false, isProcessing = false, isRefreshing = false, isVerifying = false, razorpayCheckout = null, payment = payment, orderConfirmed = confirmed, errorMessage = null) }
+    private suspend fun accept(session: SessionGeneration, payment: Payment, confirmed: Boolean = false) {
+        if (payment.orderId != orderId) {
+            finishWithError(session, "This payment is not available for the order.")
+            return
+        }
+        if (payment.status == PaymentStatus.SUCCESS && confirmed) store.clear(session, payment.id, orderId, channel)
+        else store.save(session, payment.id, orderId, channel)
+        update(session) { it.settled().copy(payment = payment, orderConfirmed = confirmed, errorMessage = null) }
     }
 
-    private suspend fun validateOrder(): Boolean {
+    private suspend fun finishWithError(session: SessionGeneration, message: String?) {
+        update(session) { it.settled().copy(errorMessage = message) }
+    }
+
+    private fun PaymentUiState.settled() = copy(
+        isLoading = false, isInitializing = false, isProcessing = false,
+        isRefreshing = false, isVerifying = false, razorpayCheckout = null,
+    )
+
+    private suspend fun validateOrder(session: SessionGeneration): Boolean {
         if (orderValidated) return true
         return when (val result = orders.getOrderDetails(orderId, channel)) {
-            is ApiResult.Success -> {
-                orderValidated = true
-                true
-            }
+            is ApiResult.Success -> accountSession.publishIfCurrent(session) { orderValidated = true }
             is ApiResult.Error -> {
-                _state.update {
-                    it.copy(
-                        isLoading = false,
-                        isInitializing = false,
-                        isProcessing = false,
-                        isRefreshing = false,
+                update(session) {
+                    it.settled().copy(
                         payment = null,
-                        errorMessage = if (result.statusCode == 404) {
-                            "This order is not available in this application."
-                        } else result.message,
+                        errorMessage = if (result.statusCode == 404) "This order is not available in this application."
+                            else result.message,
                     )
                 }
                 false
@@ -196,5 +230,8 @@ class PaymentViewModel @Inject constructor(
         }
     }
 
-    companion object { const val ORDER_ID_KEY = "orderId" }
+    companion object {
+        const val ORDER_ID_KEY = "orderId"
+        private const val ROUTE_SESSION_KEY = "paymentSessionGeneration"
+    }
 }

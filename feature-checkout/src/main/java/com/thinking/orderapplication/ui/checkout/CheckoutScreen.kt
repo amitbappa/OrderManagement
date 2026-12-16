@@ -23,6 +23,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,8 +60,7 @@ fun CheckoutRoute(
     val navigationEvent by viewModel.navigationEvent.collectAsStateWithLifecycle()
     LaunchedEffect(navigationEvent) {
         navigationEvent?.let { event ->
-            onOrderCreated(event.orderId, event.paymentMethod)
-            viewModel.consumeNavigationEvent(event)
+            viewModel.navigateToCreatedOrder(event, onOrderCreated)
         }
     }
     LaunchedEffect(paymentReturnMessage) {
@@ -74,6 +75,7 @@ fun CheckoutRoute(
             onReturnedAddressConsumed()
         }
     }
+    val routeScope = rememberCoroutineScope()
     CheckoutScreen(
         state = state,
         onBack = onBack,
@@ -87,7 +89,7 @@ fun CheckoutRoute(
         onCouponChange = viewModel::updateCouponInput,
         onApplyCoupon = viewModel::applyCoupon,
         onRemoveCoupon = viewModel::removeCoupon,
-        onResumePayment = onResumePayment,
+        onResumePayment = { id -> routeScope.launch { viewModel.resumePayment(id, onResumePayment) } },
     )
 }
 

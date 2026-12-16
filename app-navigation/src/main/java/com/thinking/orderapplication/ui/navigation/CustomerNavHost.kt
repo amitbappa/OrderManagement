@@ -151,19 +151,22 @@ fun CustomerNavHost(
         }
     }
 
-    LaunchedEffect(sessionState, pendingPayment, currentRoute) {
-        val context = paymentRecoveryViewModel.next(pendingPayment) ?: return@LaunchedEffect
-        val channel = context.channel ?: return@LaunchedEffect
-        if (sessionState == SessionState.SignedIn && currentRoute != null) {
-            if (!customerNeedsRecoveredPaymentNavigation(currentRoute)) {
-                paymentRecoveryViewModel.consumed(context)
-                return@LaunchedEffect
+    LaunchedEffect(sessionId) {
+        sessionId?.let { paymentRecoveryViewModel.restoreLegacy(it) }
+    }
+
+    LaunchedEffect(sessionId, pendingPayment, currentRoute) {
+        val context = pendingPayment ?: return@LaunchedEffect
+        val channel = context.ids.channel ?: return@LaunchedEffect
+        if (context.generation.id == sessionId && currentRoute != null) {
+            paymentRecoveryViewModel.navigateIfCurrent(context) {
+                if (customerNeedsRecoveredPaymentNavigation(navController.currentDestination?.route)) {
+                    navController.navigate(CustomerRoute.payment(channel, context.ids.orderId, recovered = true)) {
+                        popUpTo(CustomerRoute.HOME) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                }
             }
-            navController.navigate(CustomerRoute.payment(channel, context.orderId, recovered = true)) {
-                popUpTo(CustomerRoute.HOME) { inclusive = false }
-                launchSingleTop = true
-            }
-            paymentRecoveryViewModel.consumed(context)
         }
     }
 

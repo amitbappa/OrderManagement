@@ -1,6 +1,8 @@
 package com.thinking.orderapplication.ui.checkout
 
 import androidx.lifecycle.SavedStateHandle
+import com.thinking.orderapplication.domain.auth.AccountSession
+import com.thinking.orderapplication.domain.auth.SessionGeneration
 import androidx.lifecycle.viewModelScope
 import com.thinking.orderapplication.MainDispatcherRule
 import com.thinking.orderapplication.domain.model.Cart
@@ -43,6 +45,16 @@ class CheckoutViewModelTest {
     private val cartRepository: CartRepository = mockk()
     private val orderRepository: OrderRepository = mockk()
     private val addressRepository: AddressRepository = mockk()
+    private val session = SessionGeneration("checkout-session")
+    private var activeSession: SessionGeneration? = session
+    private val accountSession = object : AccountSession {
+        override suspend fun currentGeneration() = activeSession
+        override suspend fun publishIfCurrent(generation: SessionGeneration, update: () -> Unit): Boolean {
+            if (generation != activeSession) return false
+            update()
+            return true
+        }
+    }
     private val addressFlow = MutableStateFlow(listOf(address()))
 
     @Test
@@ -75,7 +87,7 @@ class CheckoutViewModelTest {
         every { addressRepository.addresses } returns addressFlow
         coEvery { addressRepository.getAddresses() } returns ApiResult.Success(addressFlow.value)
         coEvery { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.MARKET, any(), any()) } returns ApiResult.Success(preview())
-        val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository)
+        val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository, accountSession)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
         viewModel.selectAddress(4)
@@ -92,7 +104,7 @@ class CheckoutViewModelTest {
         coEvery { addressRepository.getAddresses() } answers { ApiResult.Success(addressFlow.value) }
         coEvery { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.MARKET, any(), any()) } returns
             ApiResult.Error("Summary unavailable", 409)
-        val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository)
+        val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository, accountSession)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
         assertNull(viewModel.uiState.value.preview)
@@ -114,7 +126,7 @@ class CheckoutViewModelTest {
                 409,
                 "STORE_OUTSIDE_BUSINESS_HOURS",
             )
-        val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository)
+        val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository, accountSession)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
         assertTrue(viewModel.uiState.value.storeUnavailable)
@@ -151,7 +163,7 @@ class CheckoutViewModelTest {
         every { addressRepository.addresses } returns emptyAddressFlow
         coEvery { addressRepository.getAddresses() } returns ApiResult.Success(emptyList())
         coEvery { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) } returns ApiResult.Success(cart())
-        val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository)
+        val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository, accountSession)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
         viewModel.placeOrder()
@@ -176,7 +188,7 @@ class CheckoutViewModelTest {
         }
         coEvery { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.MARKET, 4, "") } returns
             ApiResult.Success(currentQuote)
-        val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository)
+        val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository, accountSession)
         runCurrent()
         assertTrue(viewModel.uiState.value.isPreviewLoading)
 
@@ -215,6 +227,80 @@ class CheckoutViewModelTest {
         assertNull(viewModel.uiState.value.existingOrderId)
         assertNull(viewModel.navigationEvent.value)
         coVerify(exactly = 1) { cartRepository.getCart(com.thinking.orderapplication.config.OrderChannel.MARKET) }
+    }
+
+    @Test
+    fun `preview response for a replaced account is rejected even with the same saved address`() = runTest {
+        val channel = com.thinking.orderapplication.config.OrderChannel.MARKET
+        coEvery { cartRepository.getCart(channel) } returns ApiResult.Success(cart())
+        val old = createViewModel()
+        runCurrent()
+        val formerQuote = old.uiState.value.preview
+        val delayedQuote = CompletableDeferred<CheckoutPreview>()
+        coEvery { orderRepository.preview(channel, 3, any()) } coAnswers {
+            ApiResult.Success(delayedQuote.await())
+        }
+        old.loadPreview()
+        runCurrent()
+
+        activeSession = SessionGeneration("replacement")
+        val new = createViewModel()
+        runCurrent()
+        delayedQuote.complete(preview().copy(quoteVersion = "obsolete"))
+        runCurrent()
+
+        assertEquals(formerQuote, old.uiState.value.preview)
+        assertEquals(preview(), new.uiState.value.preview)
+        old.viewModelScope.cancel()
+        new.viewModelScope.cancel()
+    }
+
+    @Test
+    fun `submission response after logout cannot save an order refresh cart or emit navigation`() = runTest {
+        val channel = com.thinking.orderapplication.config.OrderChannel.MARKET
+        val delayedOrder = CompletableDeferred<Order>()
+        val saved = SavedStateHandle()
+        coEvery { cartRepository.getCart(channel) } returns ApiResult.Success(cart())
+        coEvery { orderRepository.checkout(channel, 3, any(), any()) } coAnswers {
+            ApiResult.Success(delayedOrder.await())
+        }
+        val old = createViewModel(saved)
+        runCurrent()
+        old.placeOrder()
+        runCurrent()
+        activeSession = null
+        delayedOrder.complete(order())
+        runCurrent()
+
+        assertNull(saved.get<Long>("checkoutExistingOrderId"))
+        assertNull(old.uiState.value.createdOrder)
+        assertNull(old.navigationEvent.value)
+        coVerify(exactly = 1) { cartRepository.getCart(channel) }
+        old.viewModelScope.cancel()
+    }
+
+    @Test
+    fun `publication before replacement cannot navigate after replacement or restore into that account`() = runTest {
+        val channel = com.thinking.orderapplication.config.OrderChannel.MARKET
+        val saved = SavedStateHandle()
+        coEvery { cartRepository.getCart(channel) } returns ApiResult.Success(cart())
+        coEvery { orderRepository.checkout(channel, 3, any(), any()) } returns ApiResult.Success(order())
+        val old = createViewModel(saved)
+        runCurrent()
+        old.placeOrder()
+        runCurrent()
+        val event = requireNotNull(old.navigationEvent.value)
+        assertEquals(event.orderId, saved.get<Long>("checkoutExistingOrderId"))
+
+        activeSession = SessionGeneration("replacement")
+        old.navigateToCreatedOrder(event) { _, _ -> error("Navigated from the former session") }
+        old.resumePayment(event.orderId) { error("Resumed from the former session") }
+        val restored = createViewModel(saved)
+        runCurrent()
+        assertNull(restored.navigationEvent.value)
+        assertNull(restored.uiState.value.existingOrderId)
+        old.viewModelScope.cancel()
+        restored.viewModelScope.cancel()
     }
 
     @Test
@@ -290,7 +376,10 @@ class CheckoutViewModelTest {
         first.placeOrder()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         val event = requireNotNull(first.navigationEvent.value)
-        first.consumeNavigationEvent(event)
+        var navigations = 0
+        first.navigateToCreatedOrder(event) { _, _ -> navigations++ }
+        first.navigateToCreatedOrder(event) { _, _ -> navigations++ }
+        assertEquals(1, navigations)
 
         val restored = createViewModel(savedState)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
@@ -408,7 +497,7 @@ class CheckoutViewModelTest {
         coEvery { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.MARKET, any(), any(), null) } returns ApiResult.Success(preview())
         coEvery { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.MARKET, 3, any(), "FOOD10") } returns ApiResult.Success(discounted)
         coEvery { orderRepository.checkout(com.thinking.orderapplication.config.OrderChannel.MARKET, 3, any(), BigDecimal("36.00"), any(), "FOOD10") } returns ApiResult.Success(order())
-        val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository)
+        val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository, accountSession)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
         viewModel.updateCouponInput(" food10 ")
@@ -429,7 +518,7 @@ class CheckoutViewModelTest {
         coEvery { addressRepository.getAddresses() } returns ApiResult.Success(listOf(address()))
         coEvery { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.MARKET, any(), any(), null) } returns ApiResult.Success(preview())
         coEvery { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.MARKET, any(), any(), "EXPIRED") } returns ApiResult.Error("Coupon expired", 400)
-        val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository)
+        val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository, accountSession)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         viewModel.updateCouponInput("expired"); viewModel.applyCoupon()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
@@ -468,7 +557,7 @@ class CheckoutViewModelTest {
             ApiResult.Error("Minimum order 500.00 INR required.", 400),
             ApiResult.Success(discounted),
         )
-        val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository)
+        val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository, accountSession)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
         viewModel.updateCouponInput("food10")
@@ -512,6 +601,7 @@ class CheckoutViewModelTest {
             cartRepository,
             orderRepository,
             addressRepository,
+            accountSession,
             androidx.lifecycle.SavedStateHandle(),
             resolver,
         )
@@ -628,7 +718,7 @@ class CheckoutViewModelTest {
         every { addressRepository.addresses } returns addressFlow
         coEvery { addressRepository.getAddresses() } answers { ApiResult.Success(addressFlow.value) }
         coEvery { orderRepository.preview(com.thinking.orderapplication.config.OrderChannel.MARKET, any(), any()) } returns ApiResult.Success(preview())
-        return CheckoutViewModel(cartRepository, orderRepository, addressRepository, savedStateHandle)
+        return CheckoutViewModel(cartRepository, orderRepository, addressRepository, accountSession, savedStateHandle)
     }
 
     @Test

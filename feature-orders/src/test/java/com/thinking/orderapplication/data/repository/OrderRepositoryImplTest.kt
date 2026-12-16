@@ -1,6 +1,10 @@
 package com.thinking.orderapplication.data.repository
 
 import com.google.gson.Gson
+import com.thinking.orderapplication.domain.auth.SessionGeneration
+import java.util.concurrent.LinkedBlockingQueue
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 import com.thinking.orderapplication.data.remote.api.OrderApi
 import com.thinking.orderapplication.domain.common.ApiResult
 import okhttp3.mockwebserver.MockResponse
@@ -17,6 +21,7 @@ import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.model.PaymentMethod
 
 class OrderRepositoryImplTest {
+    private val tags = LinkedBlockingQueue<Pair<String, SessionGeneration?>>()
     private lateinit var server: MockWebServer
     private lateinit var repository: OrderRepositoryImpl
 
@@ -27,6 +32,11 @@ class OrderRepositoryImplTest {
         val gson = Gson()
         val api = Retrofit.Builder()
             .baseUrl(server.url("/"))
+            .client(OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                tags.add(request.url.encodedPath to request.tag(SessionGeneration::class.java))
+                chain.proceed(request)
+            }.build())
             .addConverterFactory(GsonConverterFactory.create(gson))
             .build()
             .create(OrderApi::class.java)
@@ -35,6 +45,21 @@ class OrderRepositoryImplTest {
 
     @After
     fun tearDown() = server.shutdown()
+
+    @Test
+    fun `checkout and payment ownership requests forward their initiating session`() =
+        kotlinx.coroutines.test.runTest {
+            val generation = SessionGeneration("fixture-session")
+            repeat(3) { server.enqueue(errorResponse(404, "Fixture response")) }
+            withContext(generation) {
+                repository.preview(OrderChannel.FOOD, 3)
+                repository.checkout(OrderChannel.FOOD, 3)
+                repository.getOrderDetails(30, OrderChannel.FOOD)
+            }
+            assertEquals("/api/checkout/preview" to generation, tags.remove())
+            assertEquals("/api/cart/checkout" to generation, tags.remove())
+            assertEquals("/api/orders/30" to generation, tags.remove())
+        }
 
     @Test
     fun `successful checkout maps authoritative order response`() =
