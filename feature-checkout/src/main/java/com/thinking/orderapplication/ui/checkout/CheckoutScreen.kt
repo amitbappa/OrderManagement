@@ -47,7 +47,7 @@ import com.thinking.orderapplication.ui.theme.BazaarillaTheme
 @Composable
 fun CheckoutRoute(
     onBack: () -> Unit,
-    onOrderCreated: (Long, PaymentMethod) -> Unit,
+    onOrderCreated: (CheckoutNavigationEvent) -> Unit,
     onManageAddresses: () -> Unit,
     onResumePayment: (Long) -> Unit = {},
     paymentReturnMessage: String? = null,

@@ -57,6 +57,7 @@ class MarketPaymentIsolationTest {
             accountSession,
             resolver,
         )
+        vm.start()
         advanceUntilIdle()
 
         assertNull(vm.state.value.payment)

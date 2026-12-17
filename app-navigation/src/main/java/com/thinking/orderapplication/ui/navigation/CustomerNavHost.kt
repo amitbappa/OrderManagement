@@ -79,7 +79,6 @@ fun CustomerNavHost(
     val activeChannel by customerNavigationViewModel.activeChannel.collectAsStateWithLifecycle()
     val restorationComplete by customerNavigationViewModel.restorationComplete.collectAsStateWithLifecycle()
     val notificationDestination by notificationRouter.destination.collectAsStateWithLifecycle()
-    val pendingPayment by paymentRecoveryViewModel.pending.collectAsStateWithLifecycle()
     val cartItemCount by cartBadgeViewModel.itemCount.collectAsStateWithLifecycle()
     val preferredCartChannel by cartBadgeViewModel.preferredChannel.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
@@ -154,23 +153,8 @@ fun CustomerNavHost(
         }
     }
 
-    LaunchedEffect(paymentRecoveryViewModel) {
-        paymentRecoveryViewModel.observeLegacyRecovery()
-    }
-
-    LaunchedEffect(sessionId, pendingPayment, currentRoute) {
-        val context = pendingPayment ?: return@LaunchedEffect
-        val channel = context.ids.channel ?: return@LaunchedEffect
-        if (context.generation.id == sessionId && currentRoute != null) {
-            paymentRecoveryViewModel.navigateIfCurrent(context) {
-                if (customerNeedsRecoveredPaymentNavigation(navController.currentDestination?.route)) {
-                    navController.navigate(CustomerRoute.payment(channel, context.ids.orderId, context.ids.paymentId)) {
-                        popUpTo(CustomerRoute.HOME) { inclusive = false }
-                        launchSingleTop = true
-                    }
-                }
-            }
-        }
+    RestoreOwnedPayment(navController, sessionId, paymentRecoveryViewModel, CustomerRoute.PAYMENT) { payment, channel ->
+        navController.navigateSingleTop(CustomerRoute.payment(channel, payment.ids.orderId, payment.ids.paymentId))
     }
 
     val foodHome = sessionState == SessionState.SignedIn &&
@@ -508,11 +492,12 @@ fun CustomerNavHost(
                         .collectAsStateWithLifecycle()
                     CheckoutRoute(
                         onBack = navController::popBackStack,
-                        onOrderCreated = { orderId, paymentMethod ->
-                            if (paymentMethod == PaymentMethod.CASH_ON_DELIVERY) {
-                                navController.trackCustomerOrderAfterPayment(channel, orderId)
-                            } else {
-                                navController.navigateSingleTop(CustomerRoute.payment(channel, orderId))
+                        onOrderCreated = { event ->
+                            if (event.paymentMethod == PaymentMethod.CASH_ON_DELIVERY) {
+                                navController.trackCustomerOrderAfterPayment(channel, event.orderId)
+                            } else if (event.newOrderCreatedInProcess) {
+                                navController.navigateSingleTop(CustomerRoute.payment(channel, event.orderId))
+                                navController.currentBackStackEntry?.let { paymentRecoveryViewModel.authorizeNewPayment(it.id) }
                             }
                         },
                         onManageAddresses = {
@@ -520,6 +505,7 @@ fun CustomerNavHost(
                         },
                         onResumePayment = {
                             navController.navigateSingleTop(CustomerRoute.payment(channel, it))
+                            navController.currentBackStackEntry?.let { entry -> paymentRecoveryViewModel.authorizeNewPayment(entry.id) }
                         },
                         paymentReturnMessage = returnMessage,
                         onPaymentReturnConsumed = {
@@ -574,22 +560,22 @@ fun CustomerNavHost(
                         },
                         onBackAfterSuccess = { navController.openCustomerOrdersAfterPayment() },
                         onOrderDetails = {
-                            navController.navigateSingleTop(CustomerRoute.orderDetails(
-                                channel,
-                                it,
-                                CustomerNavigationOrigin.ORDERS,
-                            ))
+                            navController.popBackStack()
+                            val origin = navController.currentBackStackEntry
+                            if (origin?.destination?.route != CustomerRoute.ORDER_DETAILS ||
+                                origin.requireChannel() != channel || origin.requireOrderId() != it
+                            ) {
+                                navController.navigateSingleTop(CustomerRoute.orderDetails(
+                                    channel, it, CustomerNavigationOrigin.ORDERS,
+                                ))
+                            }
                         },
                         onOrderDetailsAfterSuccess = { navController.trackCustomerOrderAfterPayment(channel, it) },
                         onSuccess = { navController.trackCustomerOrderAfterPayment(channel, it) },
                         onCheckoutInterrupted = { navController.leaveCustomerPayment(entry, it) },
-                        onLeavingPayment = { generation ->
-                            if (navController.currentBackStackEntry != entry) false
-                            else {
-                                paymentRecoveryViewModel.paymentLeft(generation, entry.requireOrderId(), channel)
-                                true
-                            }
-                        },
+                        onLeavingPayment = { navController.currentBackStackEntry == entry },
+                        isCurrentPayment = { navController.currentBackStackEntry == entry },
+                        consumeNewPaymentAuthorization = { paymentRecoveryViewModel.consumeNewPaymentAuthorization(entry.id) },
                         sandboxPaymentAllowed = config.sandboxPaymentAllowed,
                         bazaarillaChannel = channel,
                     )
@@ -964,9 +950,6 @@ internal fun customerRootGraph(state: SessionState): String = when (state) {
 
 internal fun customerSessionRequiresRootReset(previous: String?, current: String?): Boolean =
     previous != current
-
-internal fun customerNeedsRecoveredPaymentNavigation(currentRoute: String?): Boolean =
-    currentRoute != null && currentRoute != CustomerRoute.PAYMENT
 
 internal fun customerCheckoutDestination(
     channel: OrderChannel,

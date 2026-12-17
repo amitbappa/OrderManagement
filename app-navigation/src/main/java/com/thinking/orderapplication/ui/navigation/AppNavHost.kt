@@ -71,7 +71,6 @@ fun AppNavHost(
     val navController = rememberNavController()
     val sessionId = homeSession.id
     val sessionState = if (sessionId == null) SessionState.SignedOut else SessionState.SignedIn
-    val recoverPayment by paymentRecoveryViewModel.pending.collectAsStateWithLifecycle()
 
     var observedSession by rememberSaveable { mutableStateOf(sessionId) }
     LaunchedEffect(sessionId) {
@@ -84,20 +83,9 @@ fun AppNavHost(
         }
     }
 
-    LaunchedEffect(paymentRecoveryViewModel, config.channel) {
-        paymentRecoveryViewModel.observeLegacyRecovery(config.channel)
-    }
-
-    LaunchedEffect(sessionId, recoverPayment) {
-        val context = recoverPayment ?: return@LaunchedEffect
-        if (context.generation.id == sessionId && context.ids.channel == config.channel) {
-            paymentRecoveryViewModel.navigateIfCurrent(context) {
-                if (navController.currentDestination?.route != AppRoute.PAYMENT) {
-                    navController.navigate(AppRoute.payment(context.ids.orderId, context.ids.paymentId)) {
-                        launchSingleTop = true
-                    }
-                }
-            }
+    RestoreOwnedPayment(navController, sessionId, paymentRecoveryViewModel, AppRoute.PAYMENT, config.channel) { payment, _ ->
+        navController.navigate(AppRoute.payment(payment.ids.orderId, payment.ids.paymentId)) {
+            launchSingleTop = true
         }
     }
 
@@ -191,10 +179,19 @@ fun AppNavHost(
         composable(AppRoute.CHECKOUT) {
             CheckoutRoute(
                 onBack = navController::popBackStack,
-                onOrderCreated = { orderId, paymentMethod ->
-                    navController.navigate(checkoutSuccessDestination(orderId, paymentMethod)) {
-                        launchSingleTop = true
+                onOrderCreated = { event ->
+                    if (event.paymentMethod == PaymentMethod.CASH_ON_DELIVERY || event.newOrderCreatedInProcess) {
+                        navController.navigate(checkoutSuccessDestination(event.orderId, event.paymentMethod)) {
+                            launchSingleTop = true
+                        }
+                        if (event.paymentMethod != PaymentMethod.CASH_ON_DELIVERY) {
+                            navController.currentBackStackEntry?.let { paymentRecoveryViewModel.authorizeNewPayment(it.id) }
+                        }
                     }
+                },
+                onResumePayment = {
+                    navController.navigate(AppRoute.payment(it)) { launchSingleTop = true }
+                    navController.currentBackStackEntry?.let { entry -> paymentRecoveryViewModel.authorizeNewPayment(entry.id) }
                 },
                 onManageAddresses = { navController.navigate(AppRoute.ADDRESSES) },
             )
@@ -243,7 +240,7 @@ fun AppNavHost(
             OrderDetailsRoute(
                 onBack = navController::popBackStack,
                 showResumePayment = true,
-                onResumePayment = { navController.navigate(AppRoute.payment(it)) },
+                onResumePayment = { navController.navigate(AppRoute.payment(it)) { launchSingleTop = true } },
                 onTracking = { navController.navigate(AppRoute.orderTracking(it)) },
                 onReceipt = { navController.navigate(AppRoute.orderReceipt(it)) },
                 onReportIssue = { navController.navigate(AppRoute.issueCreation(it)) },
@@ -294,19 +291,21 @@ fun AppNavHost(
             PaymentRoute(
                 onBack = { navController.leaveFixedChannelPayment(entry) },
                 onBackAfterSuccess = { navController.openOrdersAfterPayment() },
-                onOrderDetails = { navController.navigate(AppRoute.orderDetails(it)) },
+                onOrderDetails = {
+                    navController.popBackStack()
+                    val origin = navController.currentBackStackEntry
+                    if (origin?.destination?.route != AppRoute.ORDER_DETAILS ||
+                        origin.arguments?.getLong(AppRoute.ORDER_ID_ARGUMENT) != it
+                    ) {
+                        navController.navigate(AppRoute.orderDetails(it)) { launchSingleTop = true }
+                    }
+                },
                 onOrderDetailsAfterSuccess = { navController.trackOrderAfterPayment(it) },
                 onSuccess = { navController.trackOrderAfterPayment(it) },
                 onCheckoutInterrupted = { navController.leaveFixedChannelPayment(entry) },
-                onLeavingPayment = { generation ->
-                    if (navController.currentBackStackEntry != entry) false
-                    else {
-                        paymentRecoveryViewModel.paymentLeft(
-                            generation, requireNotNull(entry.arguments).getLong(AppRoute.ORDER_ID_ARGUMENT), config.channel,
-                        )
-                        true
-                    }
-                },
+                onLeavingPayment = { navController.currentBackStackEntry == entry },
+                isCurrentPayment = { navController.currentBackStackEntry == entry },
+                consumeNewPaymentAuthorization = { paymentRecoveryViewModel.consumeNewPaymentAuthorization(entry.id) },
                 sandboxPaymentAllowed = config.sandboxPaymentAllowed,
             )
         }

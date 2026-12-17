@@ -293,7 +293,7 @@ class CheckoutViewModelTest {
         assertEquals(event.orderId, saved.get<Long>("checkoutExistingOrderId"))
 
         activeSession = SessionGeneration("replacement")
-        old.navigateToCreatedOrder(event) { _, _ -> error("Navigated from the former session") }
+        old.navigateToCreatedOrder(event) { error("Navigated from the former session") }
         old.resumePayment(event.orderId) { error("Resumed from the former session") }
         val restored = createViewModel(saved)
         runCurrent()
@@ -376,9 +376,15 @@ class CheckoutViewModelTest {
         first.placeOrder()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         val event = requireNotNull(first.navigationEvent.value)
+        assertTrue(event.newOrderCreatedInProcess)
+        val restoredBeforeNavigation = createViewModel(savedState)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        val restoredEvent = requireNotNull(restoredBeforeNavigation.navigationEvent.value)
+        assertEquals(event.orderId, restoredEvent.orderId)
+        assertFalse(restoredEvent.newOrderCreatedInProcess)
         var navigations = 0
-        first.navigateToCreatedOrder(event) { _, _ -> navigations++ }
-        first.navigateToCreatedOrder(event) { _, _ -> navigations++ }
+        first.navigateToCreatedOrder(event) { navigations++ }
+        first.navigateToCreatedOrder(event) { navigations++ }
         assertEquals(1, navigations)
 
         val restored = createViewModel(savedState)

@@ -27,6 +27,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -59,6 +60,18 @@ class PaymentRecoveryViewModelTest {
         Dispatchers.setMain(dispatcher)
         every { store.sessionGenerations } returns sessions
         every { store.pending } returns pending
+        coEvery { store.current(any()) } answers {
+            pending.value?.takeIf { it.generation == firstArg<SessionGeneration>() && it.generation == sessions.value }?.ids
+        }
+        coEvery { store.clearVerified(any()) } answers {
+            if (pending.value == firstArg<SessionPendingPayment>()) pending.value = null
+        }
+        coEvery { store.clearFailureAcknowledgment(any()) } answers {
+            val context = firstArg<SessionPendingPayment>()
+            if (pending.value == context && context.generation == sessions.value) {
+                context.copy(ids = context.ids.copy(acknowledgedFailure = null)).also { pending.value = it }
+            } else null
+        }
         coEvery { store.migrateLegacy(any(), any()) } coAnswers {
             val generation = firstArg<SessionGeneration>()
             val record = candidate
@@ -190,7 +203,7 @@ class PaymentRecoveryViewModelTest {
 
         assertTrue(cancelled.isCompleted)
         assertNull(vm.pending.value)
-        vm.navigateIfCurrent(SessionPendingPayment(signedIn, legacy)) { error("Stale navigation") }
+        vm.restoreIfCurrent(SessionPendingPayment(signedIn, legacy), { true }) { error("Stale navigation") }
         coVerify(exactly = 1) { payments.getForOrder(30) }
         verifyNoMutations()
     }
@@ -236,54 +249,129 @@ class PaymentRecoveryViewModelTest {
 
         var navigations = 0
         val recovered = checkNotNull(vm.pending.value)
-        vm.navigateIfCurrent(recovered) { navigations++ }
-        vm.navigateIfCurrent(recovered) { navigations++ }
+        vm.restoreIfCurrent(recovered, { true }) { navigations++ }
+        vm.restoreIfCurrent(recovered, { true }) { navigations++ }
         val updated = recovered.copy(ids = recovered.ids.copy(providerOrderId = "updated-provider"))
         pending.value = updated
-        vm.navigateIfCurrent(updated) { navigations++ }
+        vm.restoreIfCurrent(updated, { true }) { navigations++ }
 
         assertEquals(1, navigations)
         verifyNoMutations()
     }
 
     @Test
-    fun `leaving payment before delayed recovery suppresses navigation but preserves a future startup`() = runTest(dispatcher) {
+    fun `new navigation wins over a delayed read and a fresh process can retry`() = runTest(dispatcher) {
         val response = CompletableDeferred<Payment>()
         coEvery { payments.getForOrder(30) } coAnswers { ApiResult.Success(response.await()) }
-        vm.observeLegacyRecovery()
+        val recovered = SessionPendingPayment(signedIn, legacy)
+        pending.value = recovered
+        var eligible = true
+        launch { vm.restoreIfCurrent(recovered, { eligible }) { error("Late navigation") } }
         runCurrent()
-        vm.paymentLeft(signedIn, legacy.orderId, FOOD)
+        eligible = false
         response.complete(payment())
         advanceUntilIdle()
-
-        val recovered = checkNotNull(vm.pending.value)
-        assertEquals(legacy, recovered.ids)
-        vm.navigateIfCurrent(recovered) { error("Payment reopened after Back") }
+        assertEquals(recovered, pending.value)
 
         val restarted = PaymentRecoveryViewModel(store, orders, payments)
         var navigations = 0
-        restarted.navigateIfCurrent(recovered) { navigations++ }
-        restarted.navigateIfCurrent(recovered) { navigations++ }
+        restarted.restoreIfCurrent(recovered, { true }) { navigations++ }
+        restarted.restoreIfCurrent(recovered, { true }) { navigations++ }
         assertEquals(1, navigations)
         restarted.viewModelScope.cancel()
         verifyNoMutations()
     }
 
     @Test
-    fun `departure is scoped to the order channel and session generation`() = runTest(dispatcher) {
-        vm.paymentLeft(signedIn, legacy.orderId, MARKET)
+    fun `an unrelated row timestamp change keeps acknowledged failure out of startup navigation`() = runTest(dispatcher) {
+        val failed = payment().copy(status = PaymentStatus.FAILED, updatedAt = "2026-12-17T08:45:00")
+        val acknowledged = SessionPendingPayment(signedIn, legacy.copy(acknowledgedFailure = failed.failureAcknowledgment()))
+        pending.value = acknowledged
+        coEvery { payments.getForOrder(30) } returns ApiResult.Success(failed.copy(updatedAt = "2026-12-17T09:20:00"))
+
+        var navigations = 0
+        vm.restoreIfCurrent(acknowledged, { true }) { navigations++ }
+
+        assertEquals(0, navigations)
+        assertEquals(acknowledged, pending.value)
+        coVerify(exactly = 1) { payments.getForOrder(30) }
+        verifyNoMutations()
+    }
+
+    @Test
+    fun `verified retry on the same payment clears the acknowledgment and a later failure can recover`() = runTest(dispatcher) {
+        val failed = payment().copy(status = PaymentStatus.FAILED, updatedAt = "original")
+        coEvery { payments.getForOrder(30) } returns ApiResult.Success(failed)
+        val recovered = SessionPendingPayment(signedIn, legacy.copy(acknowledgedFailure = failed.failureAcknowledgment()))
+        pending.value = recovered
+        vm.restoreIfCurrent(recovered, { true }) { error("Acknowledged failure reopened") }
+        assertEquals(recovered, pending.value)
+
+        // A retry can update the same Backend payment row and keep its reference.
+        coEvery { payments.getForOrder(30) } returns ApiResult.Success(failed.copy(status = PaymentStatus.PENDING))
+        var navigations = 0
+        vm.restoreIfCurrent(recovered, { true }) { navigations++ }
+        assertEquals(1, navigations)
+        val retried = checkNotNull(pending.value)
+        assertNull(retried.ids.acknowledgedFailure)
+
+        coEvery { payments.getForOrder(30) } returns ApiResult.Success(failed.copy(updatedAt = "after retry"))
+        val restarted = PaymentRecoveryViewModel(store, orders, payments)
+        restarted.restoreIfCurrent(retried, { true }) { navigations++ }
+        assertEquals(2, navigations)
+        restarted.viewModelScope.cancel()
+        verifyNoMutations()
+    }
+
+    @Test
+    fun `acknowledgment of an old payment leaves a newly owned attempt recoverable`() = runTest(dispatcher) {
+        val prior = SessionPendingPayment(signedIn, legacy.copy(acknowledgedFailure = "fixture-payment"))
+        val newAttempt = prior.copy(ids = legacy.copy(paymentId = 21, providerOrderId = null))
+        pending.value = newAttempt
+        coEvery { payments.getForOrder(30) } returns ApiResult.Success(
+            payment().copy(id = 21, paymentReference = "another-payment", status = PaymentStatus.FAILED),
+        )
+
+        var navigations = 0
+        vm.restoreIfCurrent(prior, { true }) { error("Obsolete attempt reopened") }
+        vm.restoreIfCurrent(newAttempt, { true }) { navigations++ }
+
+        assertEquals(1, navigations)
+        coVerify(exactly = 1) { payments.getForOrder(30) }
+        verifyNoMutations()
+    }
+
+    @Test
+    fun `uncertain startup retries only reads and success retires its matching record`() = runTest(dispatcher) {
+        val recovered = SessionPendingPayment(signedIn, legacy)
+        pending.value = recovered
+        coEvery { payments.getForOrder(30) } returnsMany listOf(
+            ApiResult.Error("Temporarily unavailable", 503),
+            ApiResult.Success(payment().copy(status = PaymentStatus.SUCCESS)),
+        )
+        launch { vm.restoreIfCurrent(recovered, { true }) { error("Success reopened Payment") } }
+        runCurrent()
+        assertEquals(recovered, pending.value)
+        advanceUntilIdle()
+        assertNull(pending.value)
+        coVerify(exactly = 2) { payments.getForOrder(30) }
+        coVerify(exactly = 1) { store.clearVerified(recovered) }
+        verifyNoMutations()
+    }
+
+    @Test
+    fun `startup deduplication and verification do not cross sign-in generations`() = runTest(dispatcher) {
         val recovered = SessionPendingPayment(signedIn, legacy)
         pending.value = recovered
         var navigations = 0
-        vm.navigateIfCurrent(recovered) { navigations++ }
-        vm.paymentLeft(signedIn, legacy.orderId, FOOD)
+        vm.restoreIfCurrent(recovered, { true }) { navigations++ }
 
         val replacement = SessionGeneration("replacement")
         sessions.value = replacement
         val newContext = recovered.copy(generation = replacement)
         pending.value = newContext
-        vm.navigateIfCurrent(recovered) { error("Obsolete account navigated") }
-        vm.navigateIfCurrent(newContext) { navigations++ }
+        vm.restoreIfCurrent(recovered, { true }) { error("Obsolete account navigated") }
+        vm.restoreIfCurrent(newContext, { true }) { navigations++ }
         assertEquals(2, navigations)
         verifyNoMutations()
     }

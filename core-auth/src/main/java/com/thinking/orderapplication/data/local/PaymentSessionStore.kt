@@ -27,6 +27,7 @@ data class PendingPaymentIds(
     val orderId: Long,
     val channel: OrderChannel?,
     val providerOrderId: String?,
+    val acknowledgedFailure: String? = null,
 )
 
 data class SessionPendingPayment(val generation: SessionGeneration, val ids: PendingPaymentIds)
@@ -65,17 +66,62 @@ class PaymentSessionStore internal constructor(
         orderId: Long,
         channel: OrderChannel,
         providerOrderId: String? = null,
+        verifiedFailure: String? = null,
     ) {
         tokens.withCurrentSession(generation) {
             dataStore.edit { preferences ->
                 val existing = preferences.ownedBy(generation) ?: preferences.legacyPending()
-                val savedProviderId = existing?.takeIf {
+                val sameAttempt = existing?.takeIf {
                     it.paymentId == paymentId && it.orderId == orderId && (it.channel == null || it.channel == channel)
-                }?.providerOrderId
+                }
                 preferences.write(
                     generation,
-                    PendingPaymentIds(paymentId, orderId, channel, providerOrderId?.takeIf(String::isNotBlank) ?: savedProviderId),
+                    PendingPaymentIds(
+                        paymentId, orderId, channel,
+                        providerOrderId?.takeIf(String::isNotBlank) ?: sameAttempt?.providerOrderId,
+                        sameAttempt?.acknowledgedFailure?.takeIf { it == verifiedFailure },
+                    ),
                 )
+            }
+        }
+    }
+
+    suspend fun acknowledgeFailure(
+        generation: SessionGeneration,
+        paymentId: Long,
+        orderId: Long,
+        channel: OrderChannel,
+        failure: String,
+    ) {
+        tokens.withCurrentSession(generation) {
+            dataStore.edit { preferences ->
+                val current = preferences.ownedBy(generation)
+                if (current?.paymentId == paymentId && current.orderId == orderId && current.channel == channel) {
+                    preferences[ACKNOWLEDGED_FAILURE] = failure
+                }
+            }
+        }
+    }
+
+    /** A verified PENDING response retires the previous failure on this exact owned record. */
+    suspend fun clearFailureAcknowledgment(payment: SessionPendingPayment): SessionPendingPayment? =
+        tokens.withCurrentSession(payment.generation) {
+            val updated = payment.copy(ids = payment.ids.copy(acknowledgedFailure = null))
+            var matched = false
+            dataStore.edit { preferences ->
+                if (preferences.ownedBy(payment.generation) == payment.ids) {
+                    preferences.remove(ACKNOWLEDGED_FAILURE)
+                    matched = true
+                }
+            }
+            updated.takeIf { matched }
+        }
+
+    /** Retire only the exact record verified by startup, without affecting a newer attempt. */
+    suspend fun clearVerified(payment: SessionPendingPayment) {
+        tokens.withCurrentSession(payment.generation) {
+            dataStore.edit { preferences ->
+                if (preferences.ownedBy(payment.generation) == payment.ids) preferences.removePending()
             }
         }
     }
@@ -138,7 +184,10 @@ class PaymentSessionStore internal constructor(
         val payment = this[PAYMENT_ID] ?: return null
         val order = this[ORDER_ID] ?: return null
         val channel = OrderChannel.entries.firstOrNull { it.name == this[ORDER_CHANNEL] && it != OrderChannel.UNKNOWN }
-        return PendingPaymentIds(payment, order, channel, this[PROVIDER_ORDER_ID])
+        // The earlier candidate appended a row timestamp to the reference. Existing
+        // acknowledgments still identify the same payment after upgrading.
+        val acknowledgedReference = this[ACKNOWLEDGED_FAILURE]?.substringBefore('|')
+        return PendingPaymentIds(payment, order, channel, this[PROVIDER_ORDER_ID], acknowledgedReference)
     }
 
     private fun MutablePreferences.write(generation: SessionGeneration, ids: PendingPaymentIds) {
@@ -147,6 +196,7 @@ class PaymentSessionStore internal constructor(
         this[ORDER_ID] = ids.orderId
         ids.channel?.let { this[ORDER_CHANNEL] = it.name } ?: remove(ORDER_CHANNEL)
         ids.providerOrderId?.let { this[PROVIDER_ORDER_ID] = it } ?: remove(PROVIDER_ORDER_ID)
+        ids.acknowledgedFailure?.let { this[ACKNOWLEDGED_FAILURE] = it } ?: remove(ACKNOWLEDGED_FAILURE)
     }
 
     private fun MutablePreferences.removePending() {
@@ -155,6 +205,7 @@ class PaymentSessionStore internal constructor(
         remove(ORDER_ID)
         remove(ORDER_CHANNEL)
         remove(PROVIDER_ORDER_ID)
+        remove(ACKNOWLEDGED_FAILURE)
     }
 
     private companion object {
@@ -163,5 +214,6 @@ class PaymentSessionStore internal constructor(
         val ORDER_ID = longPreferencesKey("order_id")
         val ORDER_CHANNEL = stringPreferencesKey("order_channel")
         val PROVIDER_ORDER_ID = stringPreferencesKey("provider_order_id")
+        val ACKNOWLEDGED_FAILURE = stringPreferencesKey("acknowledged_failure")
     }
 }

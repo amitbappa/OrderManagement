@@ -33,4 +33,5 @@ data class CheckoutUiState(
 data class CheckoutNavigationEvent(
     val orderId: Long,
     val paymentMethod: PaymentMethod,
+    val newOrderCreatedInProcess: Boolean = false,
 )

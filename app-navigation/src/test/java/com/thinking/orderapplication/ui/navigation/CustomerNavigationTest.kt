@@ -22,12 +22,6 @@ class CustomerNavigationTest {
         assertTrue(customerSessionRequiresRootReset("first", "second"))
     }
 
-    @Test fun `restored Payment destination is not replaced by cold-start recovery navigation`() {
-        assertFalse(customerNeedsRecoveredPaymentNavigation(null))
-        assertFalse(customerNeedsRecoveredPaymentNavigation(CustomerRoute.PAYMENT))
-        assertTrue(customerNeedsRecoveredPaymentNavigation(CustomerRoute.HOME))
-    }
-
     @Test fun `customer routes carry explicit FOOD and MARKET channels`() {
         assertEquals("customer/stores/FOOD", CustomerRoute.stores(OrderChannel.FOOD))
         assertEquals("customer/cart/MARKET", CustomerRoute.cart(OrderChannel.MARKET))
