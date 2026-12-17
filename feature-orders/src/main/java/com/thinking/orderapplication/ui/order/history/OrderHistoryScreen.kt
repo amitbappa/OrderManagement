@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -34,12 +36,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -124,51 +133,26 @@ fun OrderHistoryScreen(
     onFilterSelected: (OrderFilter) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
 ) = BazaarillaTheme(enabled = customerRootStyle) {
-    Scaffold(
-        modifier = if (customerRootStyle) Modifier.focusGroup() else Modifier,
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            if (customerRootStyle) {
-                BazaarillaScreenHeader(
-                    title = topLevelTitle,
-                    navigation = {
-                        if (showTopLevelBack) TextButton(onClick = onBack) { Text("Back") }
-                    },
-                    actions = {
-                        IconButton(
-                            onClick = onRefresh,
-                            enabled = !state.isRequestActive,
-                            modifier = Modifier.size(BazaarillaDesign.touchTarget).semantics {
-                                contentDescription = "Refresh orders"
-                            },
-                        ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = null)
-                        }
-                    },
-                )
-            } else TopAppBar(
-                title = {
-                    Column {
-                        Text(topLevelTitle)
-                        if (state.showFilters && !customerRootStyle) {
-                            OrderFilters(state.filter, onFilterSelected)
-                        }
-                    }
-                },
-                navigationIcon = {
-                    if (showTopLevelBack) TextButton(onClick = onBack) { Text("Back") }
-                },
-                actions = {
-                    TextButton(
-                        onClick = onRefresh,
-                        enabled = !state.isRequestActive,
-                    ) {
-                        Text(if (state.isRefreshing) "Refreshing…" else "Refresh")
-                    }
-                },
-            )
-        },
-    ) { padding ->
+    val firstNewOrderFocus = remember(listState) { FocusRequester() }
+    var keyboardPageStart by remember(listState, state.filter) { mutableStateOf<Int?>(null) }
+    val newOrderIndex = keyboardPageStart?.takeIf { it < state.orders.size }
+    val newOrderId = newOrderIndex?.let { state.orders[it].id }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val layoutDirection = LocalLayoutDirection.current
+    LaunchedEffect(newOrderId, state.isLoadingMore, state.isLastPage, state.errorMessage) {
+        if (state.isLoadingMore || keyboardPageStart == null) return@LaunchedEffect
+        // The footer moves below the new cards. Move keyboard focus to the added content,
+        // so the next Tab continues through the new page before reaching navigation.
+        if (newOrderIndex != null && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            listState.scrollToItem(newOrderIndex + if (state.errorMessage != null) 1 else 0)
+            withFrameNanos { }
+            firstNewOrderFocus.requestFocus()
+            keyboardPageStart = null
+        } else if (state.isLastPage || state.errorMessage != null) {
+            keyboardPageStart = null
+        }
+    }
+    val ordersContent: @Composable (PaddingValues) -> Unit = { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (customerRootStyle && state.showFilters) {
                 CustomerOrderFilters(
@@ -206,13 +190,22 @@ fun OrderHistoryScreen(
                         OrderHistoryCard(
                             order = order,
                             onClick = { onOrderClick(order) },
+                            modifier = if (order.id == newOrderId) Modifier.focusRequester(firstNewOrderFocus) else Modifier,
                             customerStyle = customerRootStyle,
                         )
                     }
                     if (!state.isLastPage) {
                         item(key = "history-load-more") {
                             if (customerRootStyle) {
-                                BazaarillaSecondaryButton(onLoadMore, enabled = state.canLoadMore) {
+                                var focused by remember { mutableStateOf(false) }
+                                BazaarillaSecondaryButton(
+                                    onClick = {
+                                        if (focused) keyboardPageStart = state.orders.size
+                                        onLoadMore()
+                                    },
+                                    modifier = Modifier.onFocusChanged { focused = it.isFocused },
+                                    enabled = state.canLoadMore,
+                                ) {
                                     if (state.isLoadingMore) {
                                         CircularProgressIndicator(Modifier.size(BazaarillaDesign.compactIconSize))
                                         Text("Loading more…", Modifier.padding(start = BazaarillaDesign.spacingSmall))
@@ -234,6 +227,65 @@ fun OrderHistoryScreen(
                     }
                 }
             }
+        }
+    }
+    Scaffold(
+        modifier = if (customerRootStyle) Modifier.focusGroup() else Modifier,
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            if (!customerRootStyle) {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text(topLevelTitle)
+                            if (state.showFilters) OrderFilters(state.filter, onFilterSelected)
+                        }
+                    },
+                    navigationIcon = {
+                        if (showTopLevelBack) TextButton(onClick = onBack) { Text("Back") }
+                    },
+                    actions = {
+                        TextButton(onClick = onRefresh, enabled = !state.isRequestActive) {
+                            Text(if (state.isRefreshing) "Refreshing…" else "Refresh")
+                        }
+                    },
+                )
+            }
+        },
+    ) { padding ->
+        if (customerRootStyle) {
+            // Scaffold places its body before its top bar. Place all Orders controls in the
+            // body in visual order so Tab can reach filters and lazy cards before the shared bar.
+            Column(Modifier.fillMaxSize()) {
+                BazaarillaScreenHeader(
+                    title = topLevelTitle,
+                    navigation = {
+                        if (showTopLevelBack) TextButton(onClick = onBack) { Text("Back") }
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = onRefresh,
+                            enabled = !state.isRequestActive,
+                            modifier = Modifier.size(BazaarillaDesign.touchTarget).semantics {
+                                contentDescription = "Refresh orders"
+                            },
+                        ) {
+                            Icon(Icons.Filled.Refresh, contentDescription = null)
+                        }
+                    },
+                )
+                Box(Modifier.weight(1f)) {
+                    ordersContent(
+                        PaddingValues(
+                            start = padding.calculateStartPadding(layoutDirection),
+                            end = padding.calculateEndPadding(layoutDirection),
+                            bottom = padding.calculateBottomPadding(),
+                        ),
+                    )
+                }
+            }
+        } else {
+            ordersContent(padding)
         }
     }
 }
