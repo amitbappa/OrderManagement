@@ -88,12 +88,15 @@ internal fun OrderTrackingScreen(
             ) {
                 OrderJourneyGroup(bazaarilla, container = orderIdentitySurface(order.orderChannel)) {
                     OrderJourneyHeading(order.orderNumber)
-                    state.tracking?.let { tracking ->
+                    val tracking = state.tracking
+                    if (tracking != null) {
                         Text("Carrier: ${tracking.carrier ?: "Not available"}")
                         Text("Tracking number: ${tracking.trackingNumber ?: "Not available"}")
                         tracking.shippedAt?.let { Text("Shipped: $it") }
                         tracking.deliveredAt?.let { Text("Delivered: $it") }
-                    } ?: Text(state.trackingMessage ?: "Tracking is not available yet.")
+                    } else {
+                        Text(state.trackingMessage ?: "Tracking is not available yet.")
+                    }
                 }
                 if (state.history.isNotEmpty()) {
                     if (!bazaarilla) HorizontalDivider()
