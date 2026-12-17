@@ -50,6 +50,7 @@ class PaymentViewModel @Inject constructor(
     val state: StateFlow<PaymentUiState> = _state.asStateFlow()
     private var orderValidated = false
     private var operation: Job? = null
+    private var started = false
 
     private val routeSession = viewModelScope.async {
         val current = accountSession.currentGeneration() ?: return@async null
@@ -79,7 +80,13 @@ class PaymentViewModel @Inject constructor(
                 }
             }
         }
-        loadOrInitialize()
+    }
+
+    fun start(allowNewPayment: Boolean = false) {
+        if (started) return
+        started = true
+        if (!allowNewPayment) _state.update { it.copy(existingPaymentRequired = true) }
+        loadOrInitialize(allowNewPayment)
     }
 
     private fun launchOperation(waitForCurrent: Boolean = false, action: suspend (SessionGeneration) -> Unit) {
@@ -99,7 +106,7 @@ class PaymentViewModel @Inject constructor(
         if (!_state.value.isProcessing) _state.update { it.copy(selectedScenario = scenario) }
     }
 
-    fun loadOrInitialize() = launchOperation { session ->
+    private fun loadOrInitialize(allowNewPayment: Boolean) = launchOperation { session ->
         if (!update(session) { it.copy(isLoading = true, isRefreshing = true, errorMessage = null) }) return@launchOperation
         if (!validateOrder(session)) return@launchOperation
         val storedPayment = store.current(session)?.takeIf { it.orderId == orderId && it.channel == channel }
@@ -113,7 +120,7 @@ class PaymentViewModel @Inject constructor(
         ) return@launchOperation
         when (val existing = payments.getForOrder(orderId)) {
             is ApiResult.Success -> accept(session, existing.data, confirmed = existing.data.status == PaymentStatus.SUCCESS)
-            is ApiResult.Error -> if (existing.statusCode == 404 && !_state.value.existingPaymentRequired) {
+            is ApiResult.Error -> if (allowNewPayment && existing.statusCode == 404 && !_state.value.existingPaymentRequired) {
                 initialize(session)
             } else {
                 finishWithError(session, existing.message)
@@ -182,6 +189,13 @@ class PaymentViewModel @Inject constructor(
         accountSession.publishIfCurrent(session) { action(session) }
     }
 
+    suspend fun acknowledgeVisibleFailure(payment: Payment?) {
+        val failure = payment?.failureAcknowledgment() ?: return
+        val session = routeSession.await() ?: return
+        if (_state.value.payment != payment || _state.value.isProcessing || !orderValidated) return
+        store.acknowledgeFailure(session, payment.id, orderId, channel, failure)
+    }
+
     fun consumeCheckoutExit() {
         _state.update { it.copy(checkoutExitMessage = null) }
     }
@@ -212,13 +226,18 @@ class PaymentViewModel @Inject constructor(
         launchOperation { session ->
             if (!update(session) { it.copy(isProcessing = true, errorMessage = null) }) return@launchOperation
             when (val result = payments.retry(payment.id)) {
-                is ApiResult.Success -> accept(session, result.data)
+                is ApiResult.Success -> accept(session, result.data, newAttempt = true)
                 is ApiResult.Error -> finishWithError(session, result.message)
             }
         }
     }
 
-    private suspend fun accept(session: SessionGeneration, payment: Payment, confirmed: Boolean = false) {
+    private suspend fun accept(
+        session: SessionGeneration,
+        payment: Payment,
+        confirmed: Boolean = false,
+        newAttempt: Boolean = false,
+    ) {
         if (payment.orderId != orderId || (expectedPaymentId != null && expectedPaymentId != payment.id)) {
             update(session) {
                 it.settled().copy(payment = null, orderConfirmed = false, errorMessage = "This payment is not available for the order.")
@@ -226,7 +245,10 @@ class PaymentViewModel @Inject constructor(
             return
         }
         if (payment.status == PaymentStatus.SUCCESS && confirmed) store.clear(session, payment.id, orderId, channel)
-        else store.save(session, payment.id, orderId, channel)
+        else store.save(
+            session, payment.id, orderId, channel,
+            verifiedFailure = payment.failureAcknowledgment().takeUnless { newAttempt },
+        )
         accountSession.publishIfCurrent(session) {
             expectedPaymentId = payment.id
             savedStateHandle[VERIFIED_PAYMENT_ID_KEY] = payment.id

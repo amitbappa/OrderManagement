@@ -40,7 +40,8 @@ class PaymentViewModelTest {
     @Before fun setUp() {
         Dispatchers.setMain(dispatcher)
         coEvery { orders.getOrderDetails(30, OrderChannel.MARKET) } returns ApiResult.Success(order("CREATED"))
-        coEvery { store.save(session, any(), any(), any(), any()) } just Runs
+        coEvery { store.save(session, any(), any(), any(), any(), any()) } just Runs
+        coEvery { store.acknowledgeFailure(session, any(), any(), any(), any()) } just Runs
         coEvery { store.clear(session, 10, 30, OrderChannel.MARKET) } just Runs
         coEvery { store.current(session) } returns PendingPaymentIds(10, 30, OrderChannel.MARKET, "rp_order_30")
         razorpayResults = RazorpayResultRouter(AccountScopedStateRegistry())
@@ -110,7 +111,7 @@ class PaymentViewModelTest {
         val vm = viewModel()
         runCurrent()
         vm.refresh()
-        vm.loadOrInitialize()
+        vm.start(allowNewPayment = true)
         response.complete(payment(PaymentStatus.PENDING))
         runCurrent()
         coVerify(exactly = 1) { payments.getForOrder(30) }
@@ -130,6 +131,32 @@ class PaymentViewModelTest {
         coVerify(exactly = 0) { payments.initializeRazorpay(any()) }
         coVerify(exactly = 0) { store.save(any(), any(), any(), any(), any()) }
         vm.viewModelScope.cancel()
+    }
+
+    @Test fun `a restored checkout destination without saved payment or live permission stays read only`() = runTest(dispatcher) {
+        coEvery { store.current(session) } returns null
+        coEvery { payments.getForOrder(30) } returns ApiResult.Error("Payment not found", 404)
+        val vm = viewModel(allowNewPayment = false)
+        advanceUntilIdle()
+        vm.beginRazorpay()
+        vm.retry()
+        advanceUntilIdle()
+        Assert.assertTrue(vm.state.value.existingPaymentRequired)
+        coVerify(exactly = 0) { payments.initialize(any()) }
+        coVerify(exactly = 0) { payments.initializeRazorpay(any()) }
+        coVerify(exactly = 0) { payments.retry(any()) }
+    }
+
+    @Test fun `only a visible authoritative failure can be acknowledged`() = runTest(dispatcher) {
+        val failure = payment(PaymentStatus.FAILED).copy(updatedAt = "2026-12-17T08:45:00Z")
+        coEvery { payments.getForOrder(30) } returns ApiResult.Success(failure)
+        val vm = viewModel(allowNewPayment = false)
+        advanceUntilIdle()
+        vm.acknowledgeVisibleFailure(failure.copy(id = 20))
+        vm.acknowledgeVisibleFailure(failure.copy(status = PaymentStatus.PENDING))
+        coVerify(exactly = 0) { store.acknowledgeFailure(any(), any(), any(), any(), any()) }
+        vm.acknowledgeVisibleFailure(failure)
+        coVerify(exactly = 1) { store.acknowledgeFailure(session, 10, 30, OrderChannel.MARKET, failure.failureAcknowledgment()!!) }
     }
 
     @Test fun `a recovered route rejects a different payment for the same order`() = runTest(dispatcher) {
@@ -189,7 +216,7 @@ class PaymentViewModelTest {
 
         Assert.assertEquals(10L, vm.state.value.payment?.id)
         Assert.assertEquals(PaymentStatus.FAILED, vm.state.value.payment?.status)
-        coVerify(exactly = 1) { store.save(session, 10, 30, OrderChannel.MARKET, null) }
+        coVerify(exactly = 1) { store.save(session, 10, 30, OrderChannel.MARKET, null, "PAY-X") }
         coVerify(exactly = 0) { store.clear(any(), any(), any(), any()) }
         coVerify(exactly = 0) { payments.initialize(any()) }
         coVerify(exactly = 0) { payments.initializeRazorpay(any()) }
@@ -496,14 +523,14 @@ class PaymentViewModelTest {
         coVerify(exactly=0){payments.initializeRazorpay(any())}
     }
 
-    private fun viewModel(recoveredPaymentId: Long? = null) = PaymentViewModel(
+    private fun viewModel(recoveredPaymentId: Long? = null, allowNewPayment: Boolean = true) = PaymentViewModel(
         SavedStateHandle(mapOf("orderId" to 30L, PaymentViewModel.RECOVERED_PAYMENT_ID_KEY to recoveredPaymentId)),
         payments,
         orders,
         store,
         razorpayResults,
         accountSession,
-    )
+    ).also { it.start(allowNewPayment) }
 
     @Test fun `sandbox payment does not initialize Razorpay`() = runTest(dispatcher) {
         coEvery { payments.getForOrder(30) } returns ApiResult.Success(payment(PaymentStatus.PENDING))

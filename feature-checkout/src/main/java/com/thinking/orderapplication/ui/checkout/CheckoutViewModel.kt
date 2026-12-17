@@ -333,7 +333,7 @@ class CheckoutViewModel @Inject constructor(
                                 existingPaymentMethod = paymentMethod,
                             )
                         }
-                        _navigationEvent.value = CheckoutNavigationEvent(result.data.id, paymentMethod)
+                        _navigationEvent.value = CheckoutNavigationEvent(result.data.id, paymentMethod, newOrderCreatedInProcess = true)
                     }
                 }
                 is ApiResult.Error -> {
@@ -358,12 +358,12 @@ class CheckoutViewModel @Inject constructor(
         }
     }
 
-    suspend fun navigateToCreatedOrder(event: CheckoutNavigationEvent, navigate: (Long, PaymentMethod) -> Unit) {
+    suspend fun navigateToCreatedOrder(event: CheckoutNavigationEvent, navigate: (CheckoutNavigationEvent) -> Unit) {
         val session = routeSession.await() ?: return
         accountSession.publishIfCurrent(session) {
             if (_navigationEvent.compareAndSet(event, null)) {
                 savedStateHandle[NAVIGATION_PENDING_KEY] = false
-                navigate(event.orderId, event.paymentMethod)
+                navigate(event)
             }
         }
     }

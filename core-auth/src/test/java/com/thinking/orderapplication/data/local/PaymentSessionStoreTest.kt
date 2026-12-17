@@ -19,6 +19,45 @@ import org.junit.rules.TemporaryFolder
 class PaymentSessionStoreTest {
     @get:Rule val folder = TemporaryFolder()
 
+    @Test fun `a previous reference and timestamp acknowledgment still matches the verified reference`() = runTest {
+        val tokens = TokenManager(PreferenceDataStoreFactory.create(scope = backgroundScope) { folder.root.resolve("auth.preferences_pb") })
+        val data = PreferenceDataStoreFactory.create(scope = backgroundScope) { folder.root.resolve("payments.preferences_pb") }
+        val store = PaymentSessionStore(data, tokens)
+        tokens.replaceSession("synthetic-token") {}
+        val generation = checkNotNull(tokens.currentGeneration())
+        store.save(generation, 10, 30, OrderChannel.MARKET)
+        store.acknowledgeFailure(generation, 10, 30, OrderChannel.MARKET, "PAY-TEST|2026-12-17T08:45:00")
+        assertEquals("PAY-TEST", store.current(generation)?.acknowledgedFailure)
+        store.save(generation, 10, 30, OrderChannel.MARKET, verifiedFailure = "PAY-TEST")
+        assertEquals("PAY-TEST", store.current(generation)?.acknowledgedFailure)
+    }
+
+    @Test fun `failed acknowledgment survives restart and is scoped to the exact attempt and sign-in`() = runTest {
+        val auth = PreferenceDataStoreFactory.create(scope = backgroundScope) { folder.root.resolve("auth.preferences_pb") }
+        val data = PreferenceDataStoreFactory.create(scope = backgroundScope) { folder.root.resolve("payments.preferences_pb") }
+        val tokens = TokenManager(auth)
+        tokens.replaceSession("synthetic-token") {}
+        val generation = checkNotNull(tokens.currentGeneration())
+        val store = PaymentSessionStore(data, tokens)
+        store.save(generation, 10, 30, OrderChannel.MARKET)
+        store.acknowledgeFailure(generation, 10, 30, OrderChannel.FOOD, "incorrect")
+        store.acknowledgeFailure(generation, 11, 30, OrderChannel.MARKET, "incorrect")
+        assertNull(store.current(generation)?.acknowledgedFailure)
+        store.acknowledgeFailure(generation, 10, 30, OrderChannel.MARKET, "verified-failure")
+        val restartedTokens = TokenManager(auth)
+        val restarted = PaymentSessionStore(data, restartedTokens)
+        assertEquals("verified-failure", restarted.current(generation)?.acknowledgedFailure)
+        restarted.save(generation, 10, 30, OrderChannel.MARKET, verifiedFailure = "verified-failure")
+        assertEquals("verified-failure", restarted.current(generation)?.acknowledgedFailure)
+        restarted.save(generation, 10, 30, OrderChannel.MARKET, verifiedFailure = "new-outcome")
+        assertNull(restarted.current(generation)?.acknowledgedFailure)
+        restartedTokens.replaceSession("synthetic-token") {}
+        val newGeneration = checkNotNull(restartedTokens.currentGeneration())
+        restarted.save(newGeneration, 10, 30, OrderChannel.MARKET)
+        restarted.acknowledgeFailure(generation, 10, 30, OrderChannel.MARKET, "old-generation")
+        assertNull(restarted.current(newGeneration)?.acknowledgedFailure)
+    }
+
     @Test fun `same saved session can recover and retain provider identity after restart`() = runTest {
         val tokensFile = folder.root.resolve("auth.preferences_pb")
         val paymentsFile = folder.root.resolve("payments.preferences_pb")

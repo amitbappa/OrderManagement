@@ -36,11 +36,16 @@ fun PaymentRoute(
     onOrderDetailsAfterSuccess: (Long) -> Unit,
     onCheckoutInterrupted: (String) -> Unit = {},
     onLeavingPayment: (SessionGeneration) -> Boolean = { true },
+    isCurrentPayment: () -> Boolean = { true },
+    consumeNewPaymentAuthorization: () -> Boolean = { false },
     sandboxPaymentAllowed: Boolean = false,
     bazaarillaChannel: OrderChannel? = null,
     viewModel: PaymentViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(viewModel) {
+        viewModel.start(isCurrentPayment() && consumeNewPaymentAuthorization())
+    }
     LaunchedEffect(state.orderConfirmed) {
         if (state.orderConfirmed) viewModel.withCurrentRoute { generation ->
             if (onLeavingPayment(generation)) state.payment?.orderId?.let(onSuccess)
@@ -59,6 +64,8 @@ fun PaymentRoute(
     val routeScope = rememberCoroutineScope()
     val effectiveBack: () -> Unit = {
         routeScope.launch {
+            if (!isCurrentPayment()) return@launch
+            viewModel.acknowledgeVisibleFailure(state.payment)
             viewModel.withCurrentRoute { generation ->
                 if (onLeavingPayment(generation)) {
                     if (viewModel.state.value.payment?.status == PaymentStatus.SUCCESS) onBackAfterSuccess()
@@ -69,6 +76,8 @@ fun PaymentRoute(
     }
     val effectiveOrderDetails: (Long) -> Unit = { orderId ->
         routeScope.launch {
+            if (!isCurrentPayment()) return@launch
+            viewModel.acknowledgeVisibleFailure(state.payment)
             viewModel.withCurrentRoute { generation ->
                 if (onLeavingPayment(generation)) {
                     if (viewModel.state.value.payment?.status == PaymentStatus.SUCCESS) onOrderDetailsAfterSuccess(orderId)
