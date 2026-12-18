@@ -3,22 +3,32 @@
 No value packaged in an Android application is secret. Backend credentials and
 signing material must never be placed in Android `BuildConfig`.
 
-## Android local debug
+## Standard Customer development
 
-Food and Market debug builds default to the current development backend:
+Follow **Git pull → Open project → Build → Run → Test**. [Shared development standard](https://github.com/amitbappa/Order-Backend/blob/master/docs/project/DEVELOPMENT_WORKFLOW.md)
 
-```text
-http://192.168.1.186:8080/
-```
+1. Update the normal OrderManagement checkout from the canonical remote. Use a fast-forward-only pull on a clean baseline branch.
+2. Open the project root in Android Studio, sync Gradle, and select **debug** for **app-customer**. The combined FOOD/MARKET package is `com.creativemind.woodenapple`.
+3. In **Run > Edit Configurations**, create a **Gradle** configuration for the project root. Set the task to `:app-customer:assembleDebug` and add `ORDER_DEBUG_API_BASE_URL` with the approved DEV origin and its trailing slash. For a shared DEV endpoint, use its approved HTTPS origin. Save the configuration locally and run it to build the APK with that environment.
+4. Run the resulting `app-customer/build/outputs/apk/debug/app-customer-debug.apk` on an approved device with synthetic data. Verify the expected signing identity before an in-place update.
+5. Test the affected flows and run the [app test gates](testing.md). Record the target, origin, revision and verification scope.
 
-Override it without editing tracked files:
+Use the environment override for the build invocation. It takes precedence over
+the same-named Gradle property. Keep temporary endpoints out of tracked source,
+shared run configurations and global Gradle settings. Keep the ordinary
+Customer package and its existing payment controls. Use the approved isolated
+procedures for supply-tax or billing QA and the existing release procedures
+for signed artifacts.
+
+For a local emulator Backend, the equivalent one-invocation override is:
 
 ```bash
-ORDER_DEBUG_API_BASE_URL=http://10.0.2.2:8080/ ./gradlew :app-food:assembleDebug :app-market:assembleDebug
+ORDER_DEBUG_API_BASE_URL=http://10.0.2.2:8080/ ./gradlew :app-customer:assembleDebug
 ```
 
-Debug builds allow cleartext traffic for local development. Food remains FOOD and
-Market remains MARKET; the URL does not control channel identity.
+The fixed `app-food` and `app-market` targets remain available for their existing
+regression scope. They accept the same Debug URL override, and their channel
+identity is fixed independently of the selected origin.
 
 ## Android release and staging
 
