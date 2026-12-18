@@ -4,6 +4,8 @@ Before implementation, start with [PROJECT_STATUS.md](https://github.com/amitbap
 
 Read `PROJECT_STATUS.md`, `BUSINESS_RULES.md`, and `ARCHITECTURE.md` first. Read `COMMERCIAL_COMPLIANCE.md` for product eligibility, `FINANCIAL_RULES.md` for checkout, payment, refund and billing, and `DEPLOYMENT_RUNBOOK.md` for release and edge behavior. Check `DECISION_LOG.md` and `NEXT_TASKS.md` for approved scope and open work.
 
+Follow [BAZ-DEV-GOVERNANCE-V1.0](https://github.com/amitbappa/Order-Backend/blob/master/docs/project/DEVELOPMENT_WORKFLOW.md) and **Git pull → Open project → Build → Run → Test**. Use the canonical Customer repository and the standard combined `app-customer` Debug package `com.creativemind.woodenapple` for daily development. Select an approved DEV origin with project-local `ORDER_DEBUG_API_BASE_URL`. Preserve the existing fixed-channel, isolated QA and release configurations.
+
 - Identify affected targets among combined FoodNest, fixed FOOD, and fixed MARKET. Keep explicit channel context and account-local state across cart, checkout, and navigation. Use authoritative Backend amounts, status, and eligibility for UI actions.
 - Follow the published [test gate](docs/testing.md), [CI](docs/ci.md), and [environment guide](docs/environments.md). Report JVM, device, build, signing, and demo evidence at their actual scope. Preserve owner-local IDE and signing files.
 - After an approved implementation, merge, or deployment, update the owning document and `PROJECT_STATUS.md` in Order-Backend, with the corresponding PR, revision, verification scope, or deployment evidence. Use a companion Backend documentation change when needed. Keep shared policy in the knowledge base and keep credentials and protected data out of docs.
