@@ -18,7 +18,7 @@ data class StoreResponseDto(
     val createdAt: String?,
     val updatedAt: String?,
     val orderChannel: String? = null,
-    val currency: String = "INR",
+    val currency: String? = null,
     val timeZone: String? = null,
     val availability: StoreAvailabilityResponseDto? = null,
 )

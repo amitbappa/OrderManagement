@@ -29,6 +29,14 @@ class StoreRepositoryImplTest {
     }
     @After fun tearDown() = server.shutdown()
 
+    @Test fun `only explicit merchant currency is reported to search`() = kotlinx.coroutines.test.runTest {
+        val explicit = STORE.replaceFirst("{", """{"currency":"EUR",""")
+        server.enqueue(json(200, "[$STORE,$explicit]"))
+        val result = repository.getStores(OrderChannel.MARKET) as ApiResult.Success
+        assertEquals(listOf(null, "EUR"), result.data.map { it.reportedCurrency })
+        assertEquals(listOf("INR", "EUR"), result.data.map { it.currency })
+    }
+
     @Test fun `store list success maps domain`() = kotlinx.coroutines.test.runTest {
         server.enqueue(json(200, "[$STORE]"))
         val result = repository.getStores(com.thinking.orderapplication.config.OrderChannel.MARKET) as ApiResult.Success

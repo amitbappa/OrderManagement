@@ -1,6 +1,12 @@
 package com.thinking.orderapplication.ui.common
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ShoppingCart
@@ -15,6 +21,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.thinking.orderapplication.core.ui.R
@@ -27,6 +36,7 @@ fun CartTopBarAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     bazaarilla: Boolean = false,
+    inlineBadge: Boolean = false,
 ) {
     val safeCount = itemCount.coerceAtLeast(0)
     val description = if (safeCount == 0) {
@@ -34,7 +44,24 @@ fun CartTopBarAction(
     } else {
         pluralStringResource(R.plurals.cart_item_count, safeCount, safeCount)
     }
-    if (bazaarilla) {
+    // The fixed icon button can clip a scaled badge. Allow a header with
+    // horizontal room to keep the count inside the same accessible action.
+    if (inlineBadge && safeCount > 0) {
+        Row(
+            modifier.sizeIn(minWidth = BazaarillaDesign.touchTarget, minHeight = BazaarillaDesign.touchTarget)
+                .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.ShoppingCart, description)
+            Text(
+                cartBadgeText(safeCount),
+                modifier = Modifier.clearAndSetSemantics {}.background(MaterialTheme.colorScheme.error, CircleShape)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                color = MaterialTheme.colorScheme.onError,
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
+    } else if (bazaarilla) {
         BazaarillaOutlinedAction(onClick, modifier.size(BazaarillaDesign.touchTarget)) {
             Box(contentAlignment = Alignment.Center) {
                 CartBadgeIcon(safeCount, description, MaterialTheme.colorScheme.primary, outlined = true)
@@ -57,10 +84,12 @@ fun CartBadgeIcon(
     BadgedBox(
         badge = {
             if (itemCount > 0) {
-                Badge(containerColor = badgeColor) { Text(if (itemCount > 99) "99+" else itemCount.toString()) }
+                Badge(containerColor = badgeColor) { Text(cartBadgeText(itemCount)) }
             }
         },
     ) {
         Icon(if (outlined) Icons.Outlined.ShoppingCart else Icons.Filled.ShoppingCart, contentDescription = contentDescription)
     }
 }
+
+private fun cartBadgeText(count: Int) = if (count > 99) "99+" else count.toString()

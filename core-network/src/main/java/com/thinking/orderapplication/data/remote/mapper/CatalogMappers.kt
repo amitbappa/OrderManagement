@@ -39,6 +39,7 @@ fun StoreResponseDto.toDomain(): Store = Store(
     orderChannel = OrderChannel.fromBackendValue(orderChannel),
     rawOrderChannel = orderChannel,
     currency = currency?.takeIf { it.isNotBlank() } ?: java.util.Currency.getInstance(java.util.Locale("en", "IN")).currencyCode,
+    reportedCurrency = currency,
     timeZone = timeZone?.takeIf(String::isNotBlank) ?: "Asia/Kolkata",
     availability = availability?.toDomain(),
 )

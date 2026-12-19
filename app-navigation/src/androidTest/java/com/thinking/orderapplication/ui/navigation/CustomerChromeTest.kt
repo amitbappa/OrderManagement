@@ -156,12 +156,12 @@ class CustomerChromeTest {
                     onRetry = {},
                     onStore = {},
                     onProduct = { openedProduct = it.id },
-                    onScroll = { _, _ -> },
+                    onScroll = { _, _, _ -> },
                 )
             }
         }
 
-        composeRule.onNodeWithText("Search food, grocery, fish…").assertExists()
+        composeRule.onNodeWithText("Search food and market").assertExists()
         listOf("All", "Food").forEach { composeRule.onNodeWithText(it).assertExists() }
         composeRule.onAllNodesWithText("Market")[0].assertExists()
         composeRule.onNodeWithContentDescription("Cart, 2 items").assertExists()
@@ -207,7 +207,7 @@ class CustomerChromeTest {
                     onRetry = {},
                     onStore = { openedStore = it.id },
                     onProduct = {},
-                    onScroll = { _, _ -> },
+                    onScroll = { _, _, _ -> },
                 )
             }
         }
