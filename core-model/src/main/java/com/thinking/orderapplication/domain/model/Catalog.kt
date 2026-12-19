@@ -47,6 +47,8 @@ data class Store(
     val currency: String = "INR",
     val timeZone: String = "Asia/Kolkata",
     val availability: StoreAvailability? = null,
+    // Search must distinguish the merchant response from the legacy display fallback.
+    val reportedCurrency: String? = null,
 )
 
 data class Category(

@@ -170,6 +170,7 @@ fun CustomerNavHost(
             CustomerBottomDestination.NOTIFICATIONS else selectedBottomDestination,
         foodCartCount = cartItemCount.takeIf { foodHome || connectedFood },
         bazaarillaOrders = currentRoute == CustomerRoute.ACCOUNT_ORDERS,
+        bazaarillaSearch = currentRoute == CustomerRoute.SEARCH,
         onFoodCart = {
             customerNavigationViewModel.activateCommerceChannel(OrderChannel.FOOD) {
                 navController.navigateSingleTop(CustomerRoute.cart(OrderChannel.FOOD))
@@ -266,6 +267,7 @@ fun CustomerNavHost(
                 }
                 composable(CustomerRoute.SEARCH) {
                     CustomerSearchRoute(
+                        imageBaseUrl = config.apiBaseUrl,
                         cartItemCount = cartItemCount,
                         requestedChannel = pendingHomeSearchChannel,
                         onSearchRequestConsumed = { pendingHomeSearchChannel = null },
