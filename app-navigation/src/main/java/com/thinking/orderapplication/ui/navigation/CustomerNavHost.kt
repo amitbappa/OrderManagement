@@ -171,6 +171,10 @@ fun CustomerNavHost(
         foodCartCount = cartItemCount.takeIf { foodHome || connectedFood },
         bazaarillaOrders = currentRoute == CustomerRoute.ACCOUNT_ORDERS,
         bazaarillaSearch = currentRoute == CustomerRoute.SEARCH,
+        bazaarillaMarket = (currentRoute == CustomerRoute.HOME && homePreview == OrderChannel.MARKET) ||
+            (activeChannel == OrderChannel.MARKET && currentRoute in listOf(
+                CustomerRoute.STORES, CustomerRoute.STORE_CATALOG, CustomerRoute.PRODUCT,
+            )),
         onFoodCart = {
             customerNavigationViewModel.activateCommerceChannel(OrderChannel.FOOD) {
                 navController.navigateSingleTop(CustomerRoute.cart(OrderChannel.FOOD))
@@ -301,8 +305,9 @@ fun CustomerNavHost(
                         onLogout = sessionViewModel::logout,
                         cartItemCount = cartItemCount,
                         showLegacyAccountActions = false,
-                        bazaarilla = channel == OrderChannel.FOOD,
-                        modifier = if (channel == OrderChannel.FOOD) Modifier.consumeWindowInsets(scaffoldPadding) else Modifier,
+                        bazaarilla = true,
+                        modifier = Modifier.consumeWindowInsets(scaffoldPadding),
+                        market = channel == OrderChannel.MARKET,
                         onUpdates = if (channel == OrderChannel.FOOD) navController::openConnectedFoodUpdates else null,
                     )
                 }
@@ -320,8 +325,9 @@ fun CustomerNavHost(
                         cartItemCount = cartItemCount,
                         backLabel = if (navController.previousBackStackEntry?.destination?.route == CustomerRoute.HOME)
                             stringResource(com.thinking.orderapplication.app.navigation.R.string.home_catalog_back) else "Stores",
-                        bazaarilla = channel == OrderChannel.FOOD,
-                        modifier = if (channel == OrderChannel.FOOD) Modifier.consumeWindowInsets(scaffoldPadding) else Modifier,
+                        bazaarilla = true,
+                        modifier = Modifier.consumeWindowInsets(scaffoldPadding),
+                        market = channel == OrderChannel.MARKET,
                         onUpdates = if (channel == OrderChannel.FOOD) navController::openConnectedFoodUpdates else null,
                     )
                 }
@@ -355,10 +361,11 @@ fun CustomerNavHost(
                         { navController.navigateSingleTop(CustomerRoute.cart(channel)) },
                         { navController.navigateSingleTop(CustomerRoute.wishlist(channel)) },
                         cartItemCount = cartItemCount,
-                        wishlistContent = { variant, open -> WishlistButtonRoute(variant, open, bazaarilla = channel == OrderChannel.FOOD) },
-                        reviewsContent = { ReviewsSectionRoute(bazaarilla = channel == OrderChannel.FOOD) },
-                        bazaarilla = channel == OrderChannel.FOOD,
-                        modifier = if (channel == OrderChannel.FOOD) Modifier.consumeWindowInsets(scaffoldPadding) else Modifier,
+                        wishlistContent = { variant, open -> WishlistButtonRoute(variant, open, bazaarilla = true) },
+                        reviewsContent = { ReviewsSectionRoute(bazaarilla = true) },
+                        bazaarilla = true,
+                        modifier = Modifier.consumeWindowInsets(scaffoldPadding),
+                        market = channel == OrderChannel.MARKET,
                         onUpdates = if (channel == OrderChannel.FOOD) navController::openConnectedFoodUpdates else null,
                     )
                 }

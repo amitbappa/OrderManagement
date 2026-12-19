@@ -1,5 +1,7 @@
 package com.thinking.orderapplication.ui.product.list
 
+import androidx.compose.ui.text.style.TextDirection
+import com.thinking.orderapplication.domain.model.catalogPrice
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -34,6 +36,8 @@ fun ProductCard(
     // Summary cards may supply authoritative server price/merchant/availability presentation.
     summary: (@Composable () -> Unit)? = null,
     bazaarilla: Boolean = false,
+    verifiedCurrency: String? = null,
+    market: Boolean = false,
 ) {
     if (bazaarilla) {
         BazaarillaOutlinedAction(onClick, modifier.fillMaxWidth(), BazaarillaDesign.cardShape) {
@@ -43,7 +47,7 @@ fun ProductCard(
             ) {
                 CatalogImage(product.imageUrl, imageBaseUrl, product.name,
                     Modifier.fillMaxWidth().height(144.dp).clip(BazaarillaDesign.controlShape))
-                ProductCardDetails(product, summary, Modifier.padding(BazaarillaDesign.spacingExtraSmall), bazaarilla = true)
+                ProductCardDetails(product, summary, Modifier.padding(BazaarillaDesign.spacingExtraSmall), bazaarilla = true, verifiedCurrency = verifiedCurrency, market = market)
             }
         }
         return
@@ -86,6 +90,8 @@ private fun ProductCardDetails(
     modifier: Modifier,
     compact: Boolean = false,
     bazaarilla: Boolean = false,
+    verifiedCurrency: String? = null,
+    market: Boolean = false,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(if (bazaarilla) BazaarillaDesign.spacingExtraSmall else 0.dp)) {
         Text(
@@ -105,7 +111,7 @@ private fun ProductCardDetails(
         if (summary != null) summary() else {
             val variant = product.initialVariant()
             val available = product.available && if (product.variants.isEmpty()) product.isInStock else variant?.canOrder == true
-            val price = "Price: ${(variant?.price ?: product.price).toPlainString()}"
+            val price = "Price: ${(variant?.price ?: product.price).catalogPrice(verifiedCurrency)}"
             val stock = if (available) "In stock: ${variant?.stock ?: product.stock}" else "Out of stock"
             if (bazaarilla) {
                 FlowRow(
@@ -140,7 +146,10 @@ private fun ProductCardDetails(
                     style = MaterialTheme.typography.labelLarge,
                 )
             }
-            variant?.let { Text(it.displayLabel, style = MaterialTheme.typography.labelMedium) }
+            variant?.let {
+                val label = MaterialTheme.typography.labelMedium
+                Text(it.displayLabel, style = if (market) label.copy(textDirection = TextDirection.ContentOrLtr) else label)
+            }
             product.categoryName?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
         }
     }

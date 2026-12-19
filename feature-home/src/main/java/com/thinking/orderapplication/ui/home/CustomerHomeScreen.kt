@@ -1,5 +1,6 @@
 package com.thinking.orderapplication.ui.home
 
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -131,7 +132,14 @@ fun CustomerHomeRoute(
 
     val content = remember(selectedChannel) { commerceContent(selectedChannel) }
     val modernFood = selectedChannel == OrderChannel.FOOD && onFoodOrderHistory != null
-    BazaarillaTheme(enabled = modernFood) {
+    val modernMarket = selectedChannel == OrderChannel.MARKET && onFoodOrderHistory != null
+    val scale = LocalDensity.current.fontScale
+    val shortWindow = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() < 500.dp }
+    val marketHeader: @Composable () -> Unit = {
+        MarketHeader(deliveryAddress, onDeliveryAddress, onSelect, cartItemCount) { onCart(selectedChannel) }
+    }
+    BazaarillaTheme(enabled = modernFood || modernMarket) {
+        val scrollHeader = modernMarket && (scale >= 1.6f || shortWindow)
         Scaffold(
             modifier = modifier,
             topBar = {
@@ -139,6 +147,8 @@ fun CustomerHomeRoute(
                     FoodHomeDeliveryContext(deliveryAddress, onDeliveryAddress, onFoodUpdates) {
                         FoodHomeMasthead(selectedChannel, onSelect, onDeliveryAddress, foodHomeMenu)
                     }
+                } else if (modernMarket) {
+                    if (!scrollHeader) marketHeader()
                 } else {
                     CompactDeliveryHeader(
                         address = deliveryAddress,
@@ -213,12 +223,13 @@ fun CustomerHomeRoute(
                     contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(if (modernFood) BazaarillaDesign.screenInset else 20.dp),
                 ) {
+                    if (scrollHeader) item(key = "market-header") { marketHeader() }
                     item(key = "search-${selectedChannel.name}") {
                         ScopedSearchBar(
                             channel = selectedChannel,
                             onClick = { onSearch(selectedChannel) },
                             modifier = Modifier.padding(horizontal = BazaarillaDesign.screenInset),
-                            modern = modernFood,
+                            modern = modernFood || modernMarket,
                         )
                     }
                     if (modernFood) item(key = "food-discovery-banner") {
@@ -241,7 +252,8 @@ fun CustomerHomeRoute(
                                 }
                             }
                         } else {
-                            CategoryRow(content.categories) { onBrowse(selectedChannel) }
+                            if (modernMarket) MarketCategories(content.categories) { onBrowse(selectedChannel) }
+                            else CategoryRow(content.categories) { onBrowse(selectedChannel) }
                         }
                     }
                     if (selectedChannel == OrderChannel.FOOD) foodResults()
@@ -249,6 +261,8 @@ fun CustomerHomeRoute(
                         item(key = "food-checkout-promo-note") { FoodHomeOffers() }
                         remainingFoodResults()
                         item(key = "food-order-history") { FoodHomeOrderHistory(onFoodOrderHistory) }
+                    } else if (modernMarket) {
+                        marketSections(content) { onBrowse(selectedChannel) }
                     } else {
                         item(key = "sponsored-${selectedChannel.name}") { SponsoredSection(content.sponsored) { onBrowse(selectedChannel) } }
                         item(key = "offers-${selectedChannel.name}") { OfferSection(content.offers) { onBrowse(selectedChannel) } }
@@ -646,9 +660,9 @@ private fun SectionTitle(
     }
 }
 
-private data class PromoItem(val title: String, val subtitle: String, val channel: OrderChannel)
+internal data class PromoItem(val title: String, val subtitle: String, val channel: OrderChannel)
 
-private data class CommerceContent(
+internal data class CommerceContent(
     val categories: List<String>,
     val sponsored: List<PromoItem>,
     val offers: List<PromoItem>,

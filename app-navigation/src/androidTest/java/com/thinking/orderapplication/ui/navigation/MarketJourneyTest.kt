@@ -1,0 +1,256 @@
+package com.thinking.orderapplication.ui.navigation
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.ResolvedTextDirection
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import com.thinking.orderapplication.ui.home.CustomerHomeRoute
+import com.thinking.orderapplication.ui.store.catalog.*
+import com.thinking.orderapplication.ui.store.list.*
+import com.thinking.orderapplication.ui.product.details.*
+import com.thinking.orderapplication.domain.model.Category
+import com.thinking.orderapplication.domain.model.catalogPrice
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
+import com.thinking.orderapplication.config.OrderChannel
+import com.thinking.orderapplication.domain.model.Product
+import com.thinking.orderapplication.domain.model.ProductVariant
+import com.thinking.orderapplication.domain.model.Store
+import com.thinking.orderapplication.domain.model.StoreType
+import com.thinking.orderapplication.domain.model.UnitType
+import java.io.File
+import java.math.BigDecimal
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+@OptIn(ExperimentalTestApi::class)
+class MarketJourneyTest {
+    @get:Rule val compose = createComposeRule()
+
+    private val store = Store(
+        1, "TEST", "Demo Grocery Counter",
+        StoreType.GROCERY, "TEST", null, null, true, true,
+        BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, 10, null, null, OrderChannel.MARKET,
+        reportedCurrency = "INR",
+    )
+    private val products = (1L..12L).map { id ->
+        val variant = ProductVariant(
+            id, id, "Default", "sample", BigDecimal("250"), UnitType.GRAM, "GRAM",
+            BigDecimal("74.00"), 1, true, true, true, null, null,
+        )
+        Product(
+            id, "Product $id", null, BigDecimal.TEN, 1, null, null, true,
+            store.id, store.name, OrderChannel.MARKET, defaultVariantId = id, variants = listOf(variant),
+        )
+    }
+
+    private val catalog = StoreCatalogUiState(
+        isLoading = false, store = store, products = products, isLastPage = false,
+        categories = listOf(Category(11, 1, store.name, "Cereal", null, null, 0, true, null, null, OrderChannel.MARKET)),
+        disclosures = mapOf("legalName" to "Demo seller", "foodRegistration" to "Synthetic"),
+    )
+
+    @Test fun responsiveMarketJourney() {
+        val width = mutableStateOf(320)
+        val scale = mutableStateOf(1f)
+        val direction = mutableStateOf(LayoutDirection.Ltr)
+        val scene = mutableStateOf("Home")
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(1f, scale.value),
+                LocalLayoutDirection provides direction.value,
+            ) {
+                Box(Modifier.size(width.value.dp, 850.dp).testTag("frame")) {
+                    CustomerScaffold(true, CustomerBottomDestination.HOME, {}, bazaarillaMarket = true) { padding ->
+                        Box(Modifier.padding(padding).consumeWindowInsets(padding)) {
+                            key(width.value, scale.value, direction.value, scene.value) {
+                                when (scene.value) {
+                                    "Home" -> CustomerHomeRoute(
+                                        "Home · Synthetic Demo Drop-off, Kolkata", {}, {}, {}, 2, {},
+                                        initialChannel = OrderChannel.MARKET, onFoodOrderHistory = {},
+                                    )
+                                    "Stores" -> StoreListScreen(
+                                        StoreListUiState(false, listOf(store)), "", {}, {}, {}, {}, {}, {},
+                                        2, showLegacyAccountActions = false, bazaarilla = true, market = true,
+                                    )
+                                    "Catalog" -> StoreCatalogScreen(catalog, "", {}, {}, {}, 2, {}, {}, {},
+                                        bazaarilla = true, market = true)
+                                    else -> ProductDetailsScreen(
+                                        "", ProductDetailsUiState(false, products.first().copy(
+                                                currency = "INR", variants = listOf(products.first().variants.single().copy(currency = "INR")),
+                                            ),
+                                            selectedVariantId = 1,
+                                            disclosures = ProductDisclosureState.Verified(mapOf("quantity" to "250", "unit" to "GRAM")),
+                                        ), {}, {}, {}, {}, {}, {}, {}, {}, 2, { _, _ -> }, {},
+                                        bazaarilla = true, market = true,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (dir in LayoutDirection.entries) for (dp in listOf(320, 600)) {
+            for (font in listOf(1f, 1.3f, 2f)) for (page in listOf("Home", "Stores", "Catalog", "Details")) {
+                compose.runOnIdle {
+                    width.value = dp
+                    direction.value = dir
+                    scale.value = font
+                    scene.value = page
+                }
+                val name = "$page-$dp-${(font * 100).toInt()}-$dir"
+                compose.onNodeWithContentDescription("Cart, 2 items").assertIsDisplayed()
+                compose.onNodeWithText("Updates").assertIsDisplayed()
+                compose.onNodeWithText("Profile").assertIsDisplayed()
+                capture(name)
+                when (page) {
+                    "Home" -> {
+                        compose.onNodeWithContentDescription("Market mode").assertIsSelected()
+                        compose.onNodeWithTag("home-content").performScrollToNode(hasText("Browse"))
+                        compose.onNodeWithText("Browse").assertIsDisplayed()
+                        capture("$name-lower")
+                    }
+                    "Catalog" -> {
+                        compose.onNodeWithTag("market-grid").performScrollToIndex(if (font >= 1.6f) 3 else 2)
+                        val first = compose.onNodeWithText("Product 1").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                        if (dp == 600 && font < 2f) {
+                            val second = compose.onNodeWithText("Product 2").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                            assertEquals(first.top, second.top)
+                            assertEquals(dir == LayoutDirection.Rtl, first.left > second.left)
+                        } else assertTrue(name, first.width >= dp - 36)
+                        if (dir == LayoutDirection.Rtl) {
+                            val results = mutableListOf<TextLayoutResult>()
+                            compose.onAllNodesWithText("250 g", useUnmergedTree = true)[0]
+                                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+                            assertEquals(ResolvedTextDirection.Ltr, results.single().getParagraphDirection(0))
+                        }
+                        capture("$name-grid")
+                    }
+                    "Details" -> {
+                        compose.onNodeWithText("Add to cart").performScrollTo().assertIsDisplayed()
+                        capture("$name-buy")
+                    }
+                    else -> compose.onNodeWithText(store.name).assertIsDisplayed()
+                }
+            }
+        }
+    }
+
+    @Test fun keyboardCategoryProductAndPageActions() {
+        val events = mutableListOf<String>()
+        compose.setContent {
+            StoreCatalogScreen(catalog, "", {}, { events += "item $it" }, {}, 0,
+                { events += "filter $it" }, {}, { events += "more" }, bazaarilla = true, market = true)
+        }
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        compose.onNodeWithContentDescription("Cart").performSemanticsAction(SemanticsActions.RequestFocus)
+        for (label in listOf("All", "Cereal", "Product 1", "Product 2")) {
+            compose.onRoot().performKeyInput { pressKey(Key.Tab) }
+            compose.onNodeWithText(label).assertIsFocused()
+        }
+        compose.onRoot().performKeyInput { pressKey(Key.Enter) }
+        compose.onNodeWithTag("market-grid").performScrollToIndex(0)
+        compose.onNodeWithText("Cereal").performClick()
+        compose.onNodeWithTag("market-grid").performScrollToNode(hasText("Load more"))
+        compose.onNodeWithText("Load more").performClick()
+        compose.runOnIdle { assertEquals(listOf("item 2", "filter 11", "more"), events) }
+    }
+
+    @Test fun catalogRestoresScrollAndVerifiedOffer() {
+        val restore = StateRestorationTester(compose)
+        restore.setContent {
+            StoreCatalogScreen(catalog, "", {}, {}, {}, 0, {}, {}, {}, bazaarilla = true, market = true)
+        }
+        val price = BigDecimal("74.00").catalogPrice("INR")
+        compose.onAllNodesWithText("Price: $price")[0].assertExists()
+        compose.onNodeWithTag("market-grid").performScrollToNode(hasText("Product 10"))
+        val before = compose.onNodeWithText("Product 10").fetchSemanticsNode().boundsInRoot
+        restore.emulateSavedInstanceStateRestore()
+        assertEquals(before, compose.onNodeWithText("Product 10").fetchSemanticsNode().boundsInRoot)
+    }
+
+    @Test fun shortcutsOnlyBrowseAndModeRestores() {
+        val events = mutableListOf<OrderChannel>()
+        val restore = StateRestorationTester(compose)
+        restore.setContent {
+            CustomerHomeRoute("Demo", {}, { events += it }, {}, 0, {}, initialChannel = OrderChannel.MARKET,
+                onFoodOrderHistory = {})
+        }
+        compose.onNodeWithText("Vegetables").performClick()
+        val list = compose.onNodeWithTag("home-content")
+        list.performScrollToNode(hasText("Browse"))
+        compose.onNodeWithText("Browse").performClick()
+        compose.onNodeWithContentDescription("Food mode").performClick()
+        compose.onNodeWithContentDescription("Market mode").performClick()
+        restore.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText("Browse").assertIsDisplayed()
+        assertEquals(listOf(OrderChannel.MARKET, OrderChannel.MARKET), events)
+    }
+
+    @Test fun variantChoiceAndDisclosureGate() {
+        val first = products.first().variants.single()
+        val other = first.copy(id = 42, name = "Larger pack", isDefault = false)
+        val item = products.first().copy(variants = listOf(first, other))
+        var chosen = 0L
+        compose.setContent {
+            ProductDetailsScreen(
+                "", ProductDetailsUiState(false, item, selectedVariantId = first.id, disclosures = ProductDisclosureState.Missing),
+                {}, {}, {}, {}, {}, { chosen = it }, {}, {}, 0, { _, _ -> }, {},
+                bazaarilla = true, market = true,
+            )
+        }
+        compose.onNodeWithText(other.selectionLabel).performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(42L, chosen) }
+        compose.onNodeWithText("Add to cart").performScrollTo().assertIsNotEnabled()
+        captureRoot("unavailable")
+    }
+
+    @Test fun catalogFeedbackAndRetry() {
+        var retries = 0
+        val state = mutableStateOf(StoreCatalogUiState())
+        compose.setContent {
+            StoreCatalogScreen(state.value, "", {}, {}, {}, 0, {}, { retries++ }, {},
+                bazaarilla = true, market = true)
+        }
+        captureRoot("loading")
+        compose.runOnIdle { state.value = catalog.copy(products = emptyList()) }
+        compose.onNodeWithText("No products are available in this category.").assertIsDisplayed()
+        captureRoot("empty")
+        compose.runOnIdle { state.value = StoreCatalogUiState(isLoading = false, errorMessage = "Offline") }
+        compose.onNodeWithText("Offline").assertIsDisplayed()
+        captureRoot("error")
+        compose.onNodeWithText("Retry").performClick()
+        compose.runOnIdle { assertEquals(1, retries) }
+    }
+
+    private fun captureRoot(name: String) = capture(name, compose.onRoot())
+
+    private fun capture(name: String, node: SemanticsNodeInteraction = compose.onNodeWithTag("frame")) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val image = node.captureToImage().asAndroidBitmap()
+        File(context.getExternalFilesDir(null), "market-$name.png").outputStream().use {
+            image.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+}

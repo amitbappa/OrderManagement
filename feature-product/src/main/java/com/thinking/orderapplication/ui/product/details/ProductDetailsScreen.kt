@@ -1,5 +1,9 @@
 package com.thinking.orderapplication.ui.product.details
 
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.platform.LocalDensity
+import com.thinking.orderapplication.ui.common.BazaarillaPanel
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Column
@@ -67,6 +71,7 @@ fun ProductDetailsRoute(
     viewModel: ProductDetailsViewModel = hiltViewModel(),
     bazaarilla: Boolean = false,
     modifier: Modifier = Modifier,
+    market: Boolean = false,
     onUpdates: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -87,6 +92,7 @@ fun ProductDetailsRoute(
         modifier = modifier,
         bazaarilla = bazaarilla,
         onRetryDisclosures = viewModel::retryDisclosures,
+        market = market,
         onUpdates = onUpdates,
     )
 }
@@ -110,6 +116,7 @@ fun ProductDetailsScreen(
     modifier: Modifier = Modifier,
     bazaarilla: Boolean = false,
     onRetryDisclosures: () -> Unit = {},
+    market: Boolean = false,
     onUpdates: (() -> Unit)? = null,
 ) = BazaarillaTheme(enabled = bazaarilla) {
     Scaffold(
@@ -117,6 +124,7 @@ fun ProductDetailsScreen(
         topBar = {
             if (bazaarilla) BazaarillaScreenHeader(
                 title = "Product details",
+                reflowTitle = market,
                 navigation = { BazaarillaBackAction("Back", onBack) },
                 actions = {
                     if (onUpdates != null) BazaarillaUpdatesAction(onUpdates)
@@ -146,6 +154,7 @@ fun ProductDetailsScreen(
                 disclosureState = state.disclosures,
                 onRetryDisclosures = onRetryDisclosures,
                 product = state.product,
+                market = market,
                 quantity = state.quantity,
                 isAddingToCart = state.isAddingToCart,
                 addToCartMessage = state.addToCartMessage,
@@ -169,6 +178,7 @@ fun ProductDetailsScreen(
 
 @Composable
 private fun ProductContent(
+    market: Boolean,
     imageBaseUrl: String,
     disclosureState: ProductDisclosureState,
     onRetryDisclosures: () -> Unit,
@@ -233,25 +243,31 @@ private fun ProductContent(
             )
         }
         HorizontalDivider(Modifier.padding(vertical = sectionSpacing))
-        ProductAttribute(
-            label = "Stock quantity",
-            value = displayedStock.toString(),
-            bazaarilla = bazaarilla,
-        )
-        ProductAttribute(
-            label = "Availability",
-            value = if (canOrder) "Available" else "Unavailable",
-            bazaarilla = bazaarilla,
-            positive = canOrder,
-        )
-        ProductAttribute(
-            label = "Status",
-            value = if (product.active) "Active" else "Inactive",
-            bazaarilla = bazaarilla,
-        )
-        product.storeName?.let { ProductAttribute("Store", it, bazaarilla) }
-        product.categoryName?.let { ProductAttribute("Category", it, bazaarilla) }
-        product.rawProductType?.let { ProductAttribute("Product type", product.productType.displayLabel, bazaarilla) }
+        val stack = market && LocalDensity.current.fontScale >= 1.3f
+        DetailGroup(market) {
+            ProductAttribute(
+                label = "Stock quantity",
+                value = displayedStock.toString(),
+                bazaarilla = bazaarilla,
+                stack = stack,
+            )
+            ProductAttribute(
+                label = "Availability",
+                value = if (canOrder) "Available" else "Unavailable",
+                bazaarilla = bazaarilla,
+                stack = stack,
+                positive = canOrder,
+            )
+            ProductAttribute(
+                label = "Status",
+                value = if (product.active) "Active" else "Inactive",
+                bazaarilla = bazaarilla,
+                stack = stack,
+            )
+            product.storeName?.let { ProductAttribute("Store", it, bazaarilla, stack = stack) }
+            product.categoryName?.let { ProductAttribute("Category", it, bazaarilla, stack = stack) }
+            product.rawProductType?.let { ProductAttribute("Product type", product.productType.displayLabel, bazaarilla, stack = stack) }
+        }
         val disclosureLabels = mapOf(
             "packaging" to "Packaging", "processing" to "Processing", "quantity" to "Net quantity",
             "unit" to "Measurement unit", "manufacturer" to "Manufacturer, packer or importer",
@@ -259,13 +275,18 @@ private fun ProductContent(
             "consumerCare" to "Consumer care", "disclosures" to "Product declarations",
         )
         if (disclosures.keys.any { it in disclosureLabels }) {
-            Text("Reviewed product information", style = MaterialTheme.typography.titleMedium)
-            disclosureLabels.forEach { (key, label) -> disclosures[key]?.let { ProductAttribute(label, it, bazaarilla) } }
+            DetailGroup(market) {
+                Text("Reviewed product information", style = MaterialTheme.typography.titleMedium)
+                disclosureLabels.forEach { (key, label) ->
+                    disclosures[key]?.let { ProductAttribute(label, it, bazaarilla, stack = stack) }
+                }
+            }
         }
         if (product.selectableVariants.isNotEmpty()) {
             HorizontalDivider(Modifier.padding(vertical = sectionSpacing))
             Text("Choose variant", style = MaterialTheme.typography.titleMedium)
             VariantSelector(
+                market = market,
                 variants = product.selectableVariants,
                 selectedVariantId = selectedVariantId,
                 onSelectVariant = onSelectVariant,
@@ -368,11 +389,26 @@ internal fun Product.variantPresentation(selectedVariantId: Long?): VariantPrese
 
 @Composable
 private fun VariantSelector(
+    market: Boolean,
     variants: List<ProductVariant>,
     selectedVariantId: Long?,
     onSelectVariant: (Long) -> Unit,
     bazaarilla: Boolean,
 ) {
+    if (market) {
+        FlowRow(
+            Modifier.fillMaxWidth().padding(top = BazaarillaDesign.spacingSmall),
+            horizontalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingSmall),
+        ) {
+            variants.forEach { variant ->
+                BazaarillaFilterChip(
+                    variant.selectionLabel, variant.id == selectedVariantId, { onSelectVariant(variant.id) },
+                    leadingIcon = null, labelDirection = TextDirection.ContentOrLtr,
+                )
+            }
+        }
+        return
+    }
     LazyRow(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -394,8 +430,17 @@ private fun ProductAttribute(
     value: String,
     bazaarilla: Boolean,
     positive: Boolean = false,
+    stack: Boolean = false,
 ) {
     val style = if (bazaarilla) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge
+    if (stack) {
+        Column(Modifier.fillMaxWidth().padding(vertical = BazaarillaDesign.spacingExtraSmall)) {
+            Text(label, style = style)
+            Text(value, style = style, fontWeight = FontWeight.SemiBold,
+                color = if (positive) BazaarillaDesign.statusSuccess else Color.Unspecified)
+        }
+        return
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -437,4 +482,13 @@ private fun DetailsError(
             Text("Retry")
         }
     }
+}
+
+@Composable
+private fun DetailGroup(market: Boolean, content: @Composable () -> Unit) {
+    if (market) {
+        BazaarillaPanel(Modifier.fillMaxWidth().padding(bottom = BazaarillaDesign.spacingMedium)) {
+            Column(Modifier.padding(BazaarillaDesign.spacingMedium)) { content() }
+        }
+    } else content()
 }

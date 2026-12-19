@@ -2,6 +2,9 @@ package com.thinking.orderapplication.ui.navigation
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -372,12 +375,16 @@ class CustomerHomeNavigationTest {
                 LocalLayoutDirection provides direction,
             ) {
                 MaterialTheme {
-                    Box(Modifier.width(width.dp).testTag("home-frame")) {
-                        CustomerHomeRoute(
-                            deliveryAddress = "Home · A very long delivery address, Park Street, Kolkata",
-                            onDeliveryAddress = {}, onBrowse = {}, onSearch = {},
-                            cartItemCount = 0, onCart = {}, initialChannel = initialChannel,
-                        )
+                    // Measure the requested virtual width even when it exceeds the phone's pixel width.
+                    BoxWithConstraints {
+                        val fit = (maxWidth / width.dp).coerceAtMost(1f)
+                        Box(Modifier.requiredWidth(width.dp).graphicsLayer(scaleX = fit, scaleY = fit).testTag("home-frame")) {
+                            CustomerHomeRoute(
+                                deliveryAddress = "Home · A very long delivery address, Park Street, Kolkata",
+                                onDeliveryAddress = {}, onBrowse = {}, onSearch = {},
+                                cartItemCount = 0, onCart = {}, initialChannel = initialChannel,
+                            )
+                        }
                     }
                 }
             }

@@ -58,6 +58,7 @@ fun StoreCatalogRoute(
     backLabel: String = "Stores",
     bazaarilla: Boolean = false,
     modifier: Modifier = Modifier,
+    market: Boolean = false,
     onUpdates: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -74,6 +75,7 @@ fun StoreCatalogRoute(
         backLabel = backLabel,
         bazaarilla = bazaarilla,
         modifier = modifier,
+        market = market,
         onUpdates = onUpdates,
     )
 }
@@ -93,8 +95,14 @@ fun StoreCatalogScreen(
     backLabel: String = "Stores",
     bazaarilla: Boolean = false,
     modifier: Modifier = Modifier,
+    market: Boolean = false,
     onUpdates: (() -> Unit)? = null,
 ) = BazaarillaTheme(enabled = bazaarilla) {
+    if (market) {
+        MarketCatalog(state, imageBaseUrl, onBack, onProductClick, onCartClick, cartItemCount,
+            onCategorySelected, onRetry, onLoadMore, backLabel, modifier)
+        return@BazaarillaTheme
+    }
     Scaffold(modifier = modifier, topBar = {
         val title = state.store?.name ?: "Store catalog"
         if (bazaarilla) BazaarillaScreenHeader(

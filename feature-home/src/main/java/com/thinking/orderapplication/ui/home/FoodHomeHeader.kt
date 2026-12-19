@@ -67,7 +67,7 @@ internal fun FoodHomeMasthead(
             }
             Text(stringResource(R.string.home_brand_name), style = MaterialTheme.typography.headlineSmall)
         }
-        FoodHomeChannelSwitch(selectedChannel, onSelectChannel)
+        HomeChannelSwitch(selectedChannel, onSelectChannel)
     }
     if (menuOpen && menuActions != null) {
         FoodHomeMenu(
@@ -80,16 +80,13 @@ internal fun FoodHomeMasthead(
 }
 
 @Composable
-private fun FoodHomeChannelSwitch(selectedChannel: OrderChannel, onSelect: (OrderChannel) -> Unit) {
+internal fun HomeChannelSwitch(selectedChannel: OrderChannel, onSelect: (OrderChannel) -> Unit) {
     Surface(
         shape = BazaarillaDesign.cardShape,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         color = MaterialTheme.colorScheme.surface,
     ) {
-        Row(
-            Modifier.selectableGroup().padding(horizontal = BazaarillaDesign.spacingExtraSmall),
-            horizontalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingExtraSmall),
-        ) {
+        val controls: @Composable () -> Unit = {
             listOf(OrderChannel.FOOD, OrderChannel.MARKET).forEach { channel ->
                 val selected = selectedChannel == channel
                 val spokenLabel = stringResource(if (channel == OrderChannel.FOOD) R.string.home_food else R.string.home_market)
@@ -116,6 +113,13 @@ private fun FoodHomeChannelSwitch(selectedChannel: OrderChannel, onSelect: (Orde
                     }
                 }
             }
+        }
+        val group = Modifier.selectableGroup().padding(horizontal = BazaarillaDesign.spacingExtraSmall)
+        val gap = Arrangement.spacedBy(BazaarillaDesign.spacingExtraSmall)
+        if (selectedChannel == OrderChannel.MARKET) {
+            FlowRow(group, horizontalArrangement = gap) { controls() }
+        } else {
+            Row(group, horizontalArrangement = gap) { controls() }
         }
     }
 }
