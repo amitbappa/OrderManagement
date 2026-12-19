@@ -1,5 +1,7 @@
 package com.thinking.orderapplication.ui.common
 
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
@@ -90,12 +92,16 @@ fun BazaarillaFilterChip(
     selected: Boolean,
     onClick: () -> Unit,
     leadingIcon: (@Composable () -> Unit)?,
+    labelDirection: TextDirection = TextDirection.Unspecified,
 ) {
     val colors = MaterialTheme.colorScheme
     FilterChip(
         selected = selected,
         onClick = onClick,
-        label = { Text(label) },
+        label = {
+            if (labelDirection == TextDirection.Unspecified) Text(label)
+            else Text(label, style = LocalTextStyle.current.copy(textDirection = labelDirection))
+        },
         leadingIcon = leadingIcon,
         modifier = Modifier.heightIn(min = BazaarillaDesign.touchTarget).widthIn(max = 280.dp),
         shape = BazaarillaDesign.controlShape,

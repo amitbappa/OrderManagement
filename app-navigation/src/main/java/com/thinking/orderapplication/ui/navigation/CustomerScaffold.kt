@@ -82,9 +82,10 @@ internal fun CustomerScaffold(
     onFoodCart: () -> Unit = {},
     bazaarillaOrders: Boolean = false,
     bazaarillaSearch: Boolean = false,
+    bazaarillaMarket: Boolean = false,
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    val bazaarilla = foodCartCount != null || bazaarillaOrders || bazaarillaSearch
+    val bazaarilla = foodCartCount != null || bazaarillaOrders || bazaarillaSearch || bazaarillaMarket
     val visibility = remember { MutableTransitionState(showBottomBar) }
     visibility.targetState = showBottomBar
     var restoreCartFocus by remember { mutableStateOf(false) }

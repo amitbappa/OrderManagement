@@ -1,5 +1,9 @@
 package com.thinking.orderapplication.ui.store.list
 
+import com.thinking.orderapplication.domain.model.catalogPrice
+import com.thinking.orderapplication.ui.store.catalog.marketCurrency
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -66,6 +70,7 @@ fun StoreListRoute(
     viewModel: StoreListViewModel = hiltViewModel(),
     bazaarilla: Boolean = false,
     modifier: Modifier = Modifier,
+    market: Boolean = false,
     onUpdates: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -82,6 +87,7 @@ fun StoreListRoute(
         showLegacyAccountActions,
         bazaarilla,
         modifier,
+        market = market,
         onUpdates = onUpdates,
     )
 }
@@ -101,6 +107,7 @@ fun StoreListScreen(
     showLegacyAccountActions: Boolean = true,
     bazaarilla: Boolean = false,
     modifier: Modifier = Modifier,
+    market: Boolean = false,
     onUpdates: (() -> Unit)? = null,
 ) = BazaarillaTheme(enabled = bazaarilla) {
     Scaffold(modifier = modifier, topBar = {
@@ -115,13 +122,13 @@ fun StoreListScreen(
                 TextButton(onClick = onLogout) { Text("Logout") }
             }
         }
-        if (bazaarilla) BazaarillaScreenHeader("Stores", actions = actions)
+        if (bazaarilla) BazaarillaScreenHeader("Stores", reflowTitle = market, actions = actions)
         else TopAppBar(title = { Text("Stores") }, actions = actions)
     }) { padding ->
         when {
             state.isLoading -> LoadingContent(Modifier.padding(padding))
             state.errorMessage != null -> Column(
-                Modifier.fillMaxSize().padding(padding).padding(24.dp),
+                Modifier.fillMaxSize().padding(padding).then(if (market) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -144,7 +151,7 @@ fun StoreListScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(state.stores, key = Store::id) { store ->
-                    StoreCard(store, imageBaseUrl, photoLed = bazaarilla, photoHeight = 144.dp) { onStoreClick(store.id) }
+                    StoreCard(store, imageBaseUrl, photoLed = bazaarilla, market = market, photoHeight = 144.dp) { onStoreClick(store.id) }
                 }
             }
         }
@@ -158,13 +165,15 @@ fun StoreCard(
     availabilityLabel: String? = null,
     photoLed: Boolean = false,
     photoHeight: Dp = 94.dp,
+    market: Boolean = false,
     onClick: () -> Unit,
 ) {
     val status = availabilityLabel ?: store.availability.statusLabel()
+    val denomination = if (market) store.marketCurrency() else null
     val metrics = listOf(
         "Preparation" to "${store.estimatedPreparationMinutes} min",
-        "Minimum order" to store.minimumOrderAmount.toPlainString(),
-        "Delivery fee" to store.deliveryFee.toPlainString(),
+        "Minimum order" to store.minimumOrderAmount.catalogPrice(denomination),
+        "Delivery fee" to store.deliveryFee.catalogPrice(denomination),
     )
     if (photoLed) {
         BazaarillaOutlinedAction(
