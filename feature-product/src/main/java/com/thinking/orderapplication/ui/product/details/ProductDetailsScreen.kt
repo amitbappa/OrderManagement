@@ -128,7 +128,7 @@ fun ProductDetailsScreen(
                 navigation = { BazaarillaBackAction("Back", onBack) },
                 actions = {
                     if (onUpdates != null) BazaarillaUpdatesAction(onUpdates)
-                    else CartTopBarAction(cartItemCount, onViewCart, bazaarilla = true)
+                    else CartTopBarAction(cartItemCount, onViewCart, bazaarilla = true, inlineBadge = market)
                 },
             ) else TopAppBar(
                 title = { Text("Product details") },

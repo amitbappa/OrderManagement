@@ -60,7 +60,7 @@ internal fun MarketCatalog(
             state.store?.name ?: "Store catalog",
             navigation = { BazaarillaBackAction(backLabel, onBack) },
             reflowTitle = true,
-            actions = { CartTopBarAction(cartItemCount, onCartClick, bazaarilla = true) },
+            actions = { CartTopBarAction(cartItemCount, onCartClick, bazaarilla = true, inlineBadge = true) },
         )
     }
     BoxWithConstraints(modifier.fillMaxSize()) {

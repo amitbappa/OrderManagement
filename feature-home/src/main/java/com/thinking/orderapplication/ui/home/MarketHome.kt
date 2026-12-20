@@ -60,7 +60,7 @@ internal fun MarketHeader(
                     }
                 }
             }
-            CartTopBarAction(count, onCart, bazaarilla = true)
+            CartTopBarAction(count, onCart, bazaarilla = true, inlineBadge = true)
         }
     }
 }

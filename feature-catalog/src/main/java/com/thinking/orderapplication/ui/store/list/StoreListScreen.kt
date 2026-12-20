@@ -115,7 +115,7 @@ fun StoreListScreen(
             if (bazaarilla && onUpdates != null) {
                 BazaarillaUpdatesAction(onUpdates)
             } else {
-                CartTopBarAction(cartItemCount, onCartClick, bazaarilla = bazaarilla)
+                CartTopBarAction(cartItemCount, onCartClick, bazaarilla = bazaarilla, inlineBadge = market)
             }
             if (showLegacyAccountActions) {
                 TextButton(onClick = onProfileClick) { Text("Profile") }

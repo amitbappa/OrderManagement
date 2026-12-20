@@ -15,6 +15,7 @@ import com.thinking.orderapplication.domain.model.catalogPrice
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -84,27 +85,7 @@ class MarketJourneyTest {
                     CustomerScaffold(true, CustomerBottomDestination.HOME, {}, bazaarillaMarket = true) { padding ->
                         Box(Modifier.padding(padding).consumeWindowInsets(padding)) {
                             key(width.value, scale.value, direction.value, scene.value) {
-                                when (scene.value) {
-                                    "Home" -> CustomerHomeRoute(
-                                        "Home · Synthetic Demo Drop-off, Kolkata", {}, {}, {}, 2, {},
-                                        initialChannel = OrderChannel.MARKET, onFoodOrderHistory = {},
-                                    )
-                                    "Stores" -> StoreListScreen(
-                                        StoreListUiState(false, listOf(store)), "", {}, {}, {}, {}, {}, {},
-                                        2, showLegacyAccountActions = false, bazaarilla = true, market = true,
-                                    )
-                                    "Catalog" -> StoreCatalogScreen(catalog, "", {}, {}, {}, 2, {}, {}, {},
-                                        bazaarilla = true, market = true)
-                                    else -> ProductDetailsScreen(
-                                        "", ProductDetailsUiState(false, products.first().copy(
-                                                currency = "INR", variants = listOf(products.first().variants.single().copy(currency = "INR")),
-                                            ),
-                                            selectedVariantId = 1,
-                                            disclosures = ProductDisclosureState.Verified(mapOf("quantity" to "250", "unit" to "GRAM")),
-                                        ), {}, {}, {}, {}, {}, {}, {}, {}, 2, { _, _ -> }, {},
-                                        bazaarilla = true, market = true,
-                                    )
-                                }
+                                MarketScene(scene.value, 2)
                             }
                         }
                     }
@@ -152,6 +133,105 @@ class MarketJourneyTest {
                         capture("$name-buy")
                     }
                     else -> compose.onNodeWithText(store.name).assertIsDisplayed()
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun MarketScene(scene: String, count: Int) {
+        when (scene) {
+            "Home" -> CustomerHomeRoute(
+                "Home · Synthetic Demo Drop-off, Kolkata", {}, {}, {}, count, {},
+                initialChannel = OrderChannel.MARKET, onFoodOrderHistory = {},
+            )
+            "Stores" -> StoreListScreen(
+                StoreListUiState(false, listOf(store)), "", {}, {}, {}, {}, {}, {},
+                count, showLegacyAccountActions = false, bazaarilla = true, market = true,
+            )
+            "Catalog" -> StoreCatalogScreen(catalog, "", {}, {}, {}, count, {}, {}, {},
+                bazaarilla = true, market = true)
+            else -> ProductDetailsScreen(
+                "", ProductDetailsUiState(false, products.first().copy(
+                        currency = "INR", variants = listOf(products.first().variants.single().copy(currency = "INR")),
+                    ),
+                    selectedVariantId = 1,
+                    disclosures = ProductDisclosureState.Verified(mapOf("quantity" to "250", "unit" to "GRAM")),
+                ), {}, {}, {}, {}, {}, {}, {}, {}, count, { _, _ -> }, {},
+                bazaarilla = true, market = true,
+            )
+        }
+    }
+
+    @Test fun cartBadgeCountsAndReflow() {
+        val count = mutableStateOf(0)
+        val width = mutableStateOf(320)
+        val scale = mutableStateOf(1f)
+        val direction = mutableStateOf(LayoutDirection.Ltr)
+        val scene = mutableStateOf("Home")
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(1f, scale.value),
+                LocalLayoutDirection provides direction.value,
+            ) {
+                Box(Modifier.size(width.value.dp, 850.dp).testTag("frame")) {
+                    CustomerScaffold(true, CustomerBottomDestination.HOME, {}, bazaarillaMarket = true) { padding ->
+                        Box(Modifier.padding(padding).consumeWindowInsets(padding)) {
+                            key(width.value, scale.value, direction.value, scene.value) {
+                                MarketScene(scene.value, count.value)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (n in listOf(0, 1, 9, 12, 99, 123)) for (dir in LayoutDirection.entries) {
+            for (dp in listOf(320, 600)) for (font in listOf(1f, 1.3f, 2f)) {
+                for (page in listOf("Home", "Stores", "Catalog", "Details")) {
+                    compose.runOnIdle {
+                        count.value = n
+                        width.value = dp
+                        direction.value = dir
+                        scale.value = font
+                        scene.value = page
+                    }
+                    val name = "badge-$n-$page-$dp-${(font * 100).toInt()}-$dir"
+                    val description = when (n) {
+                        0 -> "Cart"
+                        1 -> "Cart, 1 item"
+                        else -> "Cart, $n items"
+                    }
+                    val cart = compose.onNodeWithContentDescription(description).assertIsDisplayed().assertHasClickAction()
+                    val badge = compose.onNodeWithTag("cart-badge", useUnmergedTree = true)
+                    if (n == 0) {
+                        badge.assertDoesNotExist()
+                    } else {
+                        val bounds = badge.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                        val action = cart.fetchSemanticsNode().boundsInRoot
+                        assertTrue(name, bounds.left >= action.left && bounds.right <= action.right &&
+                            bounds.top >= action.top && bounds.bottom <= action.bottom)
+                        val layouts = mutableListOf<TextLayoutResult>()
+                        badge.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                        val layout = layouts.single()
+                        assertEquals(if (n > 99) "99+" else n.toString(), layout.layoutInput.text.text)
+                        val visible = if (n > 99) "99+" else n.toString()
+                        assertEquals(name, 1, layout.lineCount)
+                        assertEquals(name, visible.length, layout.getLineEnd(0, visibleEnd = true))
+                        // TextLayoutResult's paragraph can span its maximum constraint.
+                        // Check the actual glyph line and the rendered node dimensions.
+                        val lineWidth = layout.getLineRight(0) - layout.getLineLeft(0)
+                        val lineHeight = layout.getLineBottom(0) - layout.getLineTop(0)
+                        assertTrue("$name: glyph line ${lineWidth}x$lineHeight in $bounds",
+                            lineWidth <= bounds.width + 1 && lineHeight <= bounds.height + 1)
+                        assertTrue(name, bounds.width >= layout.size.width && bounds.height >= layout.size.height)
+                        File(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null),
+                            "market-$name.txt").writeText(
+                            "$description | $visible | action=$action | text=$bounds | glyph=${lineWidth}x$lineHeight")
+                        capture("$name-cart", cart)
+                    }
+                    compose.onNodeWithText("Updates").assertIsDisplayed()
+                    compose.onNodeWithText("Profile").assertIsDisplayed()
+                    capture(name)
                 }
             }
         }
