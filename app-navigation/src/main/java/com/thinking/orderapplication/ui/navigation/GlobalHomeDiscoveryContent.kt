@@ -14,7 +14,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.thinking.orderapplication.app.navigation.R
 import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.model.UnitType
@@ -139,28 +138,39 @@ internal fun LazyListScope.globalDiscoveryResults(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ProductCard(dish.product, imageBaseUrl, onClick = { onProduct(dish.product) }, compact = onBrowse != null, bazaarilla = onBrowse != null, summary = {
-                    Text(dish.product.storeName.orEmpty(), style = MaterialTheme.typography.bodyMedium)
-                    Text(stringResource(if (dish.priceKind == "REFERENCE") R.string.discovery_reference_price else R.string.discovery_price,
-                        dish.currency, dish.amount.toPlainString()),
-                        style = if (onBrowse != null) MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp)
-                            else MaterialTheme.typography.titleMedium,
-                        color = if (onBrowse != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-                    Text(stringResource(when {
+                    val modern = onBrowse != null
+                    val price = stringResource(if (dish.priceKind == "REFERENCE") R.string.discovery_reference_price else R.string.discovery_price,
+                        dish.currency, dish.amount.toPlainString())
+                    val status = stringResource(when {
                         dish.storeStatus == "UNKNOWN" -> R.string.discovery_availability_unknown
                         !dish.product.available || !dish.hasOrderableVariant -> R.string.discovery_item_unavailable
                         dish.browseOnly -> R.string.discovery_ordering_unavailable
                         else -> R.string.discovery_item_available
-                    }))
-                    if (dish.storeStatus == "UNAVAILABLE") Text(dish.merchantMessage)
-                    dish.product.variants.singleOrNull()?.let { preview ->
-                        Text(stringResource(R.string.discovery_variant_preview, preview.displayLabel, preview.stock, dish.activeVariantCount), style = MaterialTheme.typography.labelMedium)
-                        if (onBrowse != null && preview.quantityValue.signum() > 0 && preview.unitType != UnitType.UNKNOWN) {
-                            val quantity = "${preview.quantityValue.stripTrailingZeros().toPlainString()} ${preview.unitType.shortLabel}"
-                            if (quantity != preview.displayLabel) Text(quantity, style = MaterialTheme.typography.labelMedium)
+                    })
+                    val preview = dish.product.variants.singleOrNull()
+                    Text(dish.product.storeName.orEmpty(), style = if (modern) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyMedium)
+                    if (modern) {
+                        preview?.let {
+                            val quantity = if (it.quantityValue.signum() > 0 && it.unitType != UnitType.UNKNOWN) {
+                                "${it.quantityValue.stripTrailingZeros().toPlainString()} ${it.unitType.shortLabel}"
+                            } else null
+                            Text(listOfNotNull(it.displayLabel, quantity).distinct().joinToString(" · "),
+                                style = MaterialTheme.typography.labelMedium)
                         }
+                        HomeOfferActionRow(price)
+                        Text(status, style = MaterialTheme.typography.labelMedium)
+                    } else {
+                        Text(price, style = MaterialTheme.typography.titleMedium)
+                        Text(status)
                     }
-                    Text(stringResource(R.string.discovery_view_details), style = MaterialTheme.typography.labelMedium,
-                        color = if (onBrowse != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                    if (dish.storeStatus == "UNAVAILABLE") Text(dish.merchantMessage,
+                        style = if (modern) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyLarge)
+                    preview?.let {
+                        Text(if (modern) stringResource(R.string.home_discovery_variant_stock, it.stock, dish.activeVariantCount)
+                            else stringResource(R.string.discovery_variant_preview, it.displayLabel, it.stock, dish.activeVariantCount),
+                            style = MaterialTheme.typography.labelMedium)
+                    }
+                    if (!modern) Text(stringResource(R.string.discovery_view_details), style = MaterialTheme.typography.labelMedium)
                 })
             }
         }

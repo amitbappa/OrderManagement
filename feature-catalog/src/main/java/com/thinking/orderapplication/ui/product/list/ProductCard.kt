@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,12 +45,12 @@ fun ProductCard(
     if (bazaarilla) {
         BazaarillaOutlinedAction(onClick, modifier.fillMaxWidth(), BazaarillaDesign.cardShape) {
             if (compact) {
-                BoxWithConstraints(Modifier.fillMaxWidth().padding(BazaarillaDesign.spacingSmall)) {
+                BoxWithConstraints(Modifier.fillMaxWidth().padding(6.dp)) {
                     val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
                     if (maxWidth >= 260.dp * scale) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingMedium)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingSmall), verticalAlignment = Alignment.CenterVertically) {
                             CatalogImage(product.imageUrl, imageBaseUrl, product.name,
-                                Modifier.size(86.dp).clip(BazaarillaDesign.controlShape))
+                                Modifier.width(90.dp).height(76.dp).clip(BazaarillaDesign.controlShape))
                             ProductCardDetails(product, summary, Modifier.weight(1f), compact = true,
                                 bazaarilla = true, verifiedCurrency = verifiedCurrency, market = market)
                         }
@@ -117,7 +118,7 @@ private fun ProductCardDetails(
     verifiedCurrency: String? = null,
     market: Boolean = false,
 ) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(if (bazaarilla) BazaarillaDesign.spacingExtraSmall else 0.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(if (bazaarilla && compact) 2.dp else if (bazaarilla) BazaarillaDesign.spacingExtraSmall else 0.dp)) {
         Text(
             text = product.name,
             style = if (compact || bazaarilla) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,

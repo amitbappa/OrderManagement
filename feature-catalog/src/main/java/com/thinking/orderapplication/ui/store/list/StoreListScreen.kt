@@ -166,10 +166,13 @@ fun StoreCard(
     photoLed: Boolean = false,
     photoHeight: Dp = 94.dp,
     market: Boolean = false,
+    homeCompact: Boolean = false,
     onClick: () -> Unit,
 ) {
     val status = availabilityLabel ?: store.availability.statusLabel()
-    val denomination = if (market) store.marketCurrency() else null
+    val denomination = if (market) store.marketCurrency() else if (homeCompact) {
+        store.reportedCurrency?.takeIf { it == store.currency }
+    } else null
     val metrics = listOf(
         "Preparation" to "${store.estimatedPreparationMinutes} min",
         "Minimum order" to store.minimumOrderAmount.catalogPrice(denomination),
@@ -182,8 +185,8 @@ fun StoreCard(
             shape = BazaarillaDesign.cardShape,
         ) {
             Column(
-                Modifier.padding(BazaarillaDesign.spacingSmall),
-                verticalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingSmall),
+                Modifier.padding(if (homeCompact) BazaarillaDesign.spacingExtraSmall else BazaarillaDesign.spacingSmall),
+                verticalArrangement = Arrangement.spacedBy(if (homeCompact) BazaarillaDesign.spacingExtraSmall else BazaarillaDesign.spacingSmall),
             ) {
                 CatalogImage(
                     store.imageUrl, imageBaseUrl, store.name,
@@ -191,9 +194,10 @@ fun StoreCard(
                 )
                 Column(
                     Modifier.padding(horizontal = BazaarillaDesign.spacingExtraSmall, vertical = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingExtraSmall),
+                    verticalArrangement = Arrangement.spacedBy(if (homeCompact) 2.dp else BazaarillaDesign.spacingExtraSmall),
                 ) {
-                    Text(store.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(store.name, style = if (homeCompact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingSmall)) {
                         Text(store.type.displayLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         val open = availabilityLabel == null && status == "Open"

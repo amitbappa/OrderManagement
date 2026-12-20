@@ -15,7 +15,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -80,18 +79,18 @@ class MarketHomeDiscoveryViewModel @Inject constructor(
                 }) return@launch
             val snapshot = _state.value
             val readStores = snapshot.stores == null && (snapshot.storesError == null || retry)
-            val readProducts = snapshot.products == null && (snapshot.productsError == null || retry)
             if (!publish(generation, request) {
                     _state.value = snapshot.copy(
-                        storesLoading = readStores, productsLoading = readProducts,
+                        storesLoading = readStores,
+                        productsLoading = snapshot.products == null && (readStores || snapshot.stores != null) &&
+                            (snapshot.productsError == null || retry),
                         storesError = if (readStores) null else snapshot.storesError,
-                        productsError = if (readProducts) null else snapshot.productsError,
+                        productsError = if (retry && snapshot.products == null) null else snapshot.productsError,
                     )
                 }) return@launch
-            coroutineScope {
-                if (readStores) launch {
-                    val result = stores.getStores(OrderChannel.MARKET)
-                    publish(generation, request) {
+            if (readStores) {
+                val result = stores.getStores(OrderChannel.MARKET)
+                if (!publish(generation, request) {
                         val current = _state.value
                         _state.value = when (result) {
                             is ApiResult.Success -> current.copy(
@@ -101,26 +100,36 @@ class MarketHomeDiscoveryViewModel @Inject constructor(
                                 }.distinctBy(Store::id),
                                 storesLoading = false,
                             )
-                            is ApiResult.Error -> current.copy(storesLoading = false, storesError = result.message)
+                            is ApiResult.Error -> current.copy(storesLoading = false, productsLoading = false, storesError = result.message)
                         }
-                    }
+                    }) return@launch
+            }
+            val merchants = _state.value.stores ?: return@launch
+            if (merchants.isEmpty()) {
+                // No product can be matched to a verified visible merchant; avoid the
+                // unpaginated channel read entirely for a successful empty store list.
+                publish(generation, request) {
+                    _state.value = _state.value.copy(products = emptyList(), productsLoading = false, productsError = null)
                 }
-                if (readProducts) launch {
-                    val result = products.getProducts(OrderChannel.MARKET)
-                    publish(generation, request) {
-                        val current = _state.value
-                        _state.value = when (result) {
-                            is ApiResult.Success -> current.copy(
-                                // The channel endpoint is unpaginated. Retain a bounded candidate set in
-                                // server order, then join the authoritative merchant response for display.
-                                products = result.data.asSequence().filter { product ->
-                                    product.id > 0 && product.active && product.storeId != null && product.orderChannel == OrderChannel.MARKET
-                                }.distinctBy(Product::id).take(MARKET_HOME_SHELF_LIMIT * 4).toList(),
-                                productsLoading = false,
-                            )
-                            is ApiResult.Error -> current.copy(productsLoading = false, productsError = result.message)
-                        }
-                    }
+                return@launch
+            }
+            val current = _state.value
+            if (current.products != null || (current.productsError != null && !retry)) return@launch
+            val merchantIds = merchants.mapTo(hashSetOf(), Store::id)
+            val result = products.getProducts(OrderChannel.MARKET)
+            publish(generation, request) {
+                val latest = _state.value
+                _state.value = when (result) {
+                    is ApiResult.Success -> latest.copy(
+                        // The existing endpoint returns the complete channel list. Filter against
+                        // the authoritative merchant snapshot before taking six, preserving server order.
+                        products = result.data.asSequence().filter { product ->
+                            product.id > 0 && product.active && product.orderChannel == OrderChannel.MARKET &&
+                                product.storeId in merchantIds
+                        }.distinctBy(Product::id).take(MARKET_HOME_SHELF_LIMIT).toList(),
+                        productsLoading = false,
+                    )
+                    is ApiResult.Error -> latest.copy(productsLoading = false, productsError = result.message)
                 }
             }
         }

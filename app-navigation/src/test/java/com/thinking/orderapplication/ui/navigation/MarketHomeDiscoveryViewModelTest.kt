@@ -59,7 +59,7 @@ class MarketHomeDiscoveryViewModelTest {
         assertEquals(listOf(2L, 5L), vm.state.value.visibleStores.map(Store::id))
         assertEquals(listOf(44L, 1L, 2L, 3L, 4L, 5L), vm.state.value.visibleProducts.map { it.first.id })
         assertTrue(vm.state.value.ready)
-        assertEquals(24, vm.state.value.products!!.size)
+        assertEquals(MARKET_HOME_SHELF_LIMIT, vm.state.value.products!!.size)
         vm.ensureLoaded(OrderChannel.FOOD)
         vm.ensureLoaded(OrderChannel.MARKET)
         advanceUntilIdle()
@@ -122,6 +122,34 @@ class MarketHomeDiscoveryViewModelTest {
         assertTrue(vm.state.value.ready)
         assertTrue(vm.state.value.visibleStores.isEmpty())
         assertTrue(vm.state.value.visibleProducts.isEmpty())
+    }
+
+    @Test fun `large catalogue selects first matching records after unmatched prefix without retaining payload`() = runTest {
+        coEvery { stores.getStores(OrderChannel.MARKET) } returns ApiResult.Success(listOf(store(2)))
+        coEvery { products.getProducts(OrderChannel.MARKET) } returns ApiResult.Success(
+            (1L..80L).map { product(it).copy(storeId = 999) } + (81L..2000L).map(::product),
+        )
+        val vm = MarketHomeDiscoveryViewModel(stores, products, account)
+        vm.ensureLoaded(OrderChannel.MARKET)
+        advanceUntilIdle()
+        assertEquals((81L..86L).toList(), vm.state.value.visibleProducts.map { it.first.id })
+        assertEquals(6, vm.state.value.products!!.size)
+        coVerify(exactly = 1) { products.getProducts(OrderChannel.MARKET) }
+        coVerify(exactly = 0) { products.getStoreProducts(any(), any(), any(), any(), any()) }
+    }
+
+    @Test fun `failed or empty merchant dataset does not trigger a channel product fetch`() = runTest {
+        coEvery { stores.getStores(OrderChannel.MARKET) } returnsMany listOf(ApiResult.Error("Offline"), ApiResult.Success(emptyList()))
+        val vm = MarketHomeDiscoveryViewModel(stores, products, account)
+        vm.ensureLoaded(OrderChannel.MARKET)
+        advanceUntilIdle()
+        assertEquals("Offline", vm.state.value.storesError)
+        assertFalse(vm.state.value.productsLoading)
+        vm.retry()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.ready)
+        assertTrue(vm.state.value.visibleProducts.isEmpty())
+        coVerify(exactly = 0) { products.getProducts(any()) }
     }
 
     private fun store(id: Long) = Store(id, "FIXTURE-$id", "Fixture Store $id", StoreType.GROCERY, "GROCERY",

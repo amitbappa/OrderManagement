@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,8 +15,12 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -50,7 +55,7 @@ internal fun HomeMerchantShelf(
                             // use the verified Search photo policy and the same neutral fallback.
                             val shown = if (market) store.copy(imageUrl = searchPhoto(store.imageUrl, imageBaseUrl)) else store
                             StoreCard(shown, imageBaseUrl, availabilityLabel(store), photoLed = true,
-                                photoHeight = 76.dp, market = market) { onStore(store) }
+                                photoHeight = 68.dp, market = market, homeCompact = true) { onStore(store) }
                         }
                     }
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
@@ -118,23 +123,47 @@ private fun MarketHomeProduct(product: Product, merchant: Store, imageBaseUrl: S
     ProductCard(shown, imageBaseUrl, onOpen,
         modifier = Modifier.padding(horizontal = Design.screenInset).testTag(marketProductKey(product)),
         compact = true, bazaarilla = true, market = true, summary = {
-            Text(merchant.name, style = MaterialTheme.typography.bodyMedium)
+            Text(merchant.name, style = MaterialTheme.typography.labelMedium)
             if (offer != null) {
                 val quantity = defaultVariant?.let { "${it.quantityValue.stripTrailingZeros().toPlainString()} ${it.unitType.shortLabel}" }
                 Text(listOfNotNull(offer.quantity, quantity).distinct().joinToString(" · "), style = MaterialTheme.typography.labelMedium)
-                Text(offer.price, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                defaultVariant?.let { Text(stringResource(R.string.home_market_stock, it.stock), style = MaterialTheme.typography.labelMedium) }
-            } else {
-                Text(stringResource(R.string.home_market_offer_unavailable), style = MaterialTheme.typography.labelMedium)
             }
-            Text(stringResource(when {
-                merchant.availability == null -> R.string.home_market_store_unknown
-                merchant.availability?.available != true -> R.string.home_market_store_unavailable
-                !product.available || defaultVariant?.canOrder == false -> R.string.discovery_item_unavailable
-                offer == null -> R.string.discovery_ordering_unavailable
-                else -> R.string.discovery_item_available
-            }), style = MaterialTheme.typography.bodyMedium)
-            Text(stringResource(R.string.discovery_view_details), style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary)
+            HomeOfferActionRow(offer?.price)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Design.spacingSmall),
+                verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (offer != null) defaultVariant?.let {
+                    Text(stringResource(R.string.home_market_stock, it.stock), style = MaterialTheme.typography.labelMedium)
+                }
+                Text(stringResource(when {
+                    merchant.availability == null -> R.string.home_market_store_unknown
+                    merchant.availability?.available != true -> R.string.home_market_store_unavailable
+                    !product.available || defaultVariant?.canOrder == false -> R.string.discovery_item_unavailable
+                    offer == null -> R.string.discovery_ordering_unavailable
+                    else -> R.string.discovery_item_available
+                }), style = MaterialTheme.typography.labelMedium)
+            }
         })
+}
+
+
+/** The whole card owns its single details click. The accent label makes the action visible. */
+@Composable
+internal fun HomeOfferActionRow(price: String?) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(Design.spacingExtraSmall),
+        itemVerticalAlignment = Alignment.CenterVertically) {
+        if (price != null) {
+            Text(price, style = MaterialTheme.typography.titleLarge.copy(fontSize = Design.priceSize),
+                color = MaterialTheme.colorScheme.primary)
+        } else {
+            Text(stringResource(R.string.home_market_offer_unavailable), style = MaterialTheme.typography.labelMedium)
+        }
+        val details = stringResource(R.string.discovery_view_details)
+        Surface(color = MaterialTheme.colorScheme.primary, shape = Design.controlShape,
+            modifier = Modifier.semantics { contentDescription = details }) {
+            Text(stringResource(R.string.home_view_product_details),
+                Modifier.padding(horizontal = Design.spacingSmall, vertical = 6.dp),
+                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary)
+        }
+    }
 }

@@ -35,6 +35,7 @@
     <string name="discovery_ordering_unavailable">Ordering currently unavailable</string>
     <string name="discovery_item_available">Item available · Check options in details</string>
     <string name="discovery_variant_preview">%1$s · Stock: %2$d · Active options: %3$d</string>
+    <string name="home_discovery_variant_stock">Stock: %1$d · Active options: %2$d</string>
     <string name="discovery_view_details">View details and full options</string>
     <string name="home_explore_restaurants">Explore Restaurants</string>
     <string name="home_explore_stores">Explore Stores</string>
@@ -47,4 +48,5 @@
     <string name="home_market_store_unknown">Store availability unknown</string>
     <string name="home_market_store_unavailable">Store currently unavailable</string>
     <string name="home_market_stock">Stock: %1$d</string>
+    <string name="home_view_product_details">View details</string>
 </resources>
