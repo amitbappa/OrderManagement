@@ -216,6 +216,7 @@ class MarketJourneyTest {
                         assertEquals(if (n > 99) "99+" else n.toString(), layout.layoutInput.text.text)
                         val visible = if (n > 99) "99+" else n.toString()
                         assertEquals(name, 1, layout.lineCount)
+                        assertEquals(name, ResolvedTextDirection.Ltr, layout.getParagraphDirection(0))
                         assertEquals(name, visible.length, layout.getLineEnd(0, visibleEnd = true))
                         // TextLayoutResult's paragraph can span its maximum constraint.
                         // Check the actual glyph line and the rendered node dimensions.

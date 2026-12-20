@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -63,7 +64,8 @@ fun CartTopBarAction(
                     cartBadgeText(safeCount),
                     modifier = Modifier.testTag("cart-badge"),
                     color = if (bazaarilla) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onError,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = if (bazaarilla) MaterialTheme.typography.labelMedium.copy(textDirection = TextDirection.Ltr)
+                        else MaterialTheme.typography.labelMedium,
                 )
             }
         }
