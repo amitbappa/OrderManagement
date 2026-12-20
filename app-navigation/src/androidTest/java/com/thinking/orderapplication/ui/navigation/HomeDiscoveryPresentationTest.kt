@@ -10,6 +10,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -35,6 +37,7 @@ import org.junit.Rule
 import org.junit.Test
 
 /** Native Compose fixtures with source-shaped, synthetic catalogue values. */
+@OptIn(ExperimentalTestApi::class)
 class HomeDiscoveryPresentationTest {
     @get:Rule val rule = createComposeRule()
     private val marketStores = (1L..3L).map { store(it, OrderChannel.MARKET) }
@@ -109,6 +112,26 @@ class HomeDiscoveryPresentationTest {
                 rule.onNodeWithText("Browse").assertIsDisplayed()
             }
             capture("$name-lower")
+        }
+    }
+
+    @Test fun keyboardTraversesMarketDiscoveryAfterTheFixedHeader() {
+        rule.setContent { Home(OrderChannel.MARKET) }
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        rule.onNodeWithContentDescription("Cart, 123 items").performSemanticsAction(SemanticsActions.RequestFocus)
+        for (label in listOf("Search groceries or products", "Browse local stores", "Vegetables", "Fruits", "Fish & Meat", "Dairy", "Snacks", "Beverages", "View all", "Fixture merchant 1", "Fixture merchant 2", "Fixture merchant 3", "Search products", "Fixture product 101")) {
+            rule.onRoot().performKeyInput { pressKey(Key.Tab) }
+            rule.onAllNodes(hasText(label) and isFocused()).assertCountEquals(1)
+        }
+    }
+
+    @Test fun keyboardEntersFoodDiscoveryAfterUpdates() {
+        rule.setContent { Home(OrderChannel.FOOD) }
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        rule.onNodeWithContentDescription("Updates").performSemanticsAction(SemanticsActions.RequestFocus)
+        for (label in listOf("Search restaurants or dishes", "Browse restaurants")) {
+            rule.onRoot().performKeyInput { pressKey(Key.Tab) }
+            rule.onAllNodes(hasText(label) and isFocused()).assertCountEquals(1)
         }
     }
 
