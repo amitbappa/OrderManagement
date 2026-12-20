@@ -30,6 +30,40 @@ The fixed `app-food` and `app-market` targets remain available for their existin
 regression scope. They accept the same Debug URL override, and their channel
 identity is fixed independently of the selected origin.
 
+### Moto G45 isolated desktop HTTPS
+
+Use the owner-local `.gradle/moto-local-https/trust.gradle` init script when
+assembling the standard Customer Debug package for the desktop HTTPS origin
+`https://127.0.0.1:18449/`. This configuration packages the existing public
+desktop CA for the exact loopback IP, uses system trust for other domains,
+and disables cleartext. Keep the init script and public certificate in the
+approved local configuration. The ordinary combined Debug assembly uses a
+different network-security configuration.
+
+```bash
+ORDER_DEBUG_API_BASE_URL=https://127.0.0.1:18449/ \
+  ./gradlew --init-script .gradle/moto-local-https/trust.gradle :app-customer:assembleDebug
+```
+
+Before an in-place Moto installation, run the preflight against the exact
+approved APK digest, previous approved signing certificate digest and current
+public desktop CA and leaf certificate:
+
+```bash
+python3 scripts/verify-moto-https-apk.py \
+  app-customer/build/outputs/apk/debug/app-customer-debug.apk \
+  --sha256 "$APPROVED_APK_SHA256" --signer-sha256 "$APPROVED_SIGNER_SHA256" \
+  --build-tools "$ANDROID_BUILD_TOOLS" \
+  --ca .gradle/moto-local-https/res/raw/bazaarilla_desktop_ca.pem \
+  --leaf-cert "$DESKTOP_PUBLIC_LEAF_CERT"
+```
+
+The preflight verifies compiled manifest and network-security resources,
+public CA equality, leaf certificate/IP validation, package and signer,
+exact digest, DEV origin and disabled payment/QA flags. A failed preflight
+blocks installation. It requires only public certificates and does not
+install an APK or alter device trust.
+
 ## Android release and staging
 
 Release builds use an externally supplied HTTPS URL:
