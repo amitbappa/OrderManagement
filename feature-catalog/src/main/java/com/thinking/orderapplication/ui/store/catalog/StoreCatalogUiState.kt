@@ -2,6 +2,7 @@ package com.thinking.orderapplication.ui.store.catalog
 
 import com.thinking.orderapplication.domain.model.Category
 import com.thinking.orderapplication.domain.model.Product
+import com.thinking.orderapplication.domain.model.ProductPage
 import com.thinking.orderapplication.domain.model.Store
 
 data class StoreCatalogUiState(
@@ -15,4 +16,12 @@ data class StoreCatalogUiState(
     val currentPage: Int = 0,
     val isLastPage: Boolean = true,
     val errorMessage: String? = null,
+    val scroll: CatalogScroll = CatalogScroll(),
 )
+
+/** Stable grid item identity and offset in pixels within that item. */
+data class CatalogScroll(val key: String? = null, val offset: Int = 0) {
+    internal fun isPresentIn(page: ProductPage): Boolean =
+        key == null || !key.startsWith("product:") ||
+            page.products.any { "product:${it.id}" == key && it.active && it.available }
+}

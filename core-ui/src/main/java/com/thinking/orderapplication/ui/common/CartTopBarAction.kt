@@ -21,8 +21,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -52,14 +54,20 @@ fun CartTopBarAction(
                 .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Filled.ShoppingCart, description)
-            Text(
-                cartBadgeText(safeCount),
-                modifier = Modifier.clearAndSetSemantics {}.background(MaterialTheme.colorScheme.error, CircleShape)
+            Icon(if (bazaarilla) Icons.Outlined.ShoppingCart else Icons.Filled.ShoppingCart, description)
+            Box(
+                Modifier.clearAndSetSemantics {}
+                    .background(if (bazaarilla) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, CircleShape)
                     .padding(horizontal = 6.dp, vertical = 2.dp),
-                color = MaterialTheme.colorScheme.onError,
-                style = MaterialTheme.typography.labelMedium,
-            )
+            ) {
+                Text(
+                    cartBadgeText(safeCount),
+                    modifier = Modifier.testTag("cart-badge"),
+                    color = if (bazaarilla) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onError,
+                    style = if (bazaarilla) MaterialTheme.typography.labelMedium.copy(textDirection = TextDirection.Ltr)
+                        else MaterialTheme.typography.labelMedium,
+                )
+            }
         }
     } else if (bazaarilla) {
         BazaarillaOutlinedAction(onClick, modifier.size(BazaarillaDesign.touchTarget)) {
