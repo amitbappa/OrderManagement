@@ -33,8 +33,10 @@ internal fun CustomerHomeDiscoveryRoute(
     onPreviewChannelChange: ((OrderChannel) -> Unit)? = null,
     onFoodUpdates: (() -> Unit)? = null,
     foodHomeMenu: FoodHomeMenuActions? = null,
+    marketViewModel: MarketHomeDiscoveryViewModel? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val marketState = marketViewModel?.state?.collectAsStateWithLifecycle()?.value
     val onRetry = {
         viewModel.retry()
         onRetryAddress()
@@ -53,7 +55,10 @@ internal fun CustomerHomeDiscoveryRoute(
         foodCategoryNames = state.categoryNames,
         selectedFoodCategory = state.selectedCategory,
         onFoodCategory = viewModel::selectCategory,
-        onChannelVisible = viewModel::ensureLoaded,
+        onChannelVisible = { channel ->
+            viewModel.ensureLoaded(channel)
+            marketViewModel?.ensureLoaded(channel)
+        },
         foodResultsReady = state.global?.ready ?: state.resultsReady,
         foodCategoryContent = state.global?.let { global ->
             { onCategorySelected ->
@@ -67,6 +72,16 @@ internal fun CustomerHomeDiscoveryRoute(
         onPreviewChannelChange = onPreviewChannelChange,
         onFoodUpdates = onFoodUpdates,
         foodHomeMenu = foodHomeMenu,
+        marketResultsReady = marketState?.ready ?: true,
+        marketResultKeys = marketState?.itemKeys().orEmpty(),
+        marketResults = {
+            if (marketState != null) marketHomeDiscovery(
+                marketState, imageBaseUrl, marketViewModel::retry,
+                onBrowse = { onBrowse(OrderChannel.MARKET) },
+                onSearch = { onSearch(OrderChannel.MARKET) },
+                onStore = onStore, onProduct = onProduct,
+            )
+        },
         foodResults = {
             val global = state.global
             if (global == null) homeDiscoveryResults(state, imageBaseUrl, onRetry, onStore, onBrowse = browseRestaurants)

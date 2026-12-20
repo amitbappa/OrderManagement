@@ -4,6 +4,7 @@ import androidx.compose.ui.text.style.TextDirection
 import com.thinking.orderapplication.domain.model.catalogPrice
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -18,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,13 +43,35 @@ fun ProductCard(
 ) {
     if (bazaarilla) {
         BazaarillaOutlinedAction(onClick, modifier.fillMaxWidth(), BazaarillaDesign.cardShape) {
-            Column(
-                Modifier.padding(BazaarillaDesign.spacingSmall),
-                verticalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingSmall),
-            ) {
-                CatalogImage(product.imageUrl, imageBaseUrl, product.name,
-                    Modifier.fillMaxWidth().height(144.dp).clip(BazaarillaDesign.controlShape))
-                ProductCardDetails(product, summary, Modifier.padding(BazaarillaDesign.spacingExtraSmall), bazaarilla = true, verifiedCurrency = verifiedCurrency, market = market)
+            if (compact) {
+                BoxWithConstraints(Modifier.fillMaxWidth().padding(BazaarillaDesign.spacingSmall)) {
+                    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+                    if (maxWidth >= 260.dp * scale) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingMedium)) {
+                            CatalogImage(product.imageUrl, imageBaseUrl, product.name,
+                                Modifier.size(86.dp).clip(BazaarillaDesign.controlShape))
+                            ProductCardDetails(product, summary, Modifier.weight(1f), compact = true,
+                                bazaarilla = true, verifiedCurrency = verifiedCurrency, market = market)
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingSmall)) {
+                            CatalogImage(product.imageUrl, imageBaseUrl, product.name,
+                                Modifier.fillMaxWidth().height(112.dp).clip(BazaarillaDesign.controlShape))
+                            ProductCardDetails(product, summary, Modifier.padding(BazaarillaDesign.spacingExtraSmall),
+                                compact = true, bazaarilla = true, verifiedCurrency = verifiedCurrency, market = market)
+                        }
+                    }
+                }
+            } else {
+                Column(
+                    Modifier.padding(BazaarillaDesign.spacingSmall),
+                    verticalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingSmall),
+                ) {
+                    CatalogImage(product.imageUrl, imageBaseUrl, product.name,
+                        Modifier.fillMaxWidth().height(144.dp).clip(BazaarillaDesign.controlShape))
+                    ProductCardDetails(product, summary, Modifier.padding(BazaarillaDesign.spacingExtraSmall),
+                        bazaarilla = true, verifiedCurrency = verifiedCurrency, market = market)
+                }
             }
         }
         return

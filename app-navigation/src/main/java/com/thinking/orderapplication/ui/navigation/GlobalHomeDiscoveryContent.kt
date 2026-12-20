@@ -17,6 +17,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.thinking.orderapplication.app.navigation.R
 import com.thinking.orderapplication.config.OrderChannel
+import com.thinking.orderapplication.domain.model.UnitType
+import com.thinking.orderapplication.domain.model.shortLabel
 import com.thinking.orderapplication.domain.model.*
 import com.thinking.orderapplication.ui.home.FoodIllustratedCategory
 import com.thinking.orderapplication.ui.home.RevealSelectedFoodCategory
@@ -98,9 +100,14 @@ internal fun LazyListScope.globalDiscoveryResults(
     onBrowse: (() -> Unit)? = null,
 ) {
     if (!remaining) item(key = "global-status", contentType = "discovery-status") {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("global-discovery-status"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (state.kind == DiscoveryResultKind.DISHES) HomeDiscoveryHeading(R.string.discovery_dishes)
-            else HomeDiscoveryHeading(R.string.home_restaurants, onBrowse)
+        val awaitingResults = !state.ready || state.dishes.isEmpty() && state.restaurants.isEmpty()
+        // Keep the category and its feedback area anchored while the selected
+        // query loses its previously loaded rows. Lower sections remain scrollable.
+        val feedbackArea = if (onBrowse != null && awaitingResults) Modifier.fillParentMaxHeight(.55f) else Modifier
+        Column(feedbackArea.fillMaxWidth().padding(horizontal = 16.dp).testTag("global-discovery-status"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (state.kind == DiscoveryResultKind.DISHES) {
+                HomeDiscoveryHeading(if (onBrowse != null) R.string.home_explore_dishes else R.string.discovery_dishes)
+            } else HomeDiscoveryHeading(if (onBrowse != null) R.string.home_explore_restaurants else R.string.home_restaurants, onBrowse)
             state.selectedCategory?.let { Text(it.label) }
             state.removedCategory?.let { Text(stringResource(R.string.discovery_category_removed, it), Modifier.testTag("global-category-removed")) }
             if (state.loading || state.refreshing) CircularProgressIndicator(Modifier.testTag("global-loading"))
@@ -119,15 +126,10 @@ internal fun LazyListScope.globalDiscoveryResults(
     }
     if (!state.ready) return
     if (state.kind == DiscoveryResultKind.DISHES) {
-        // Existing Dishes results are the only source for this section; a restaurant query gives no product data.
-        val highlight = state.dishes.firstOrNull()?.takeIf { dish ->
-            onBrowse != null && state.error == null && !state.partial &&
-                dish.product.orderChannel == OrderChannel.FOOD && dish.product.active && dish.product.available &&
-                dish.storeStatus == "AVAILABLE" && dish.hasOrderableVariant && !dish.browseOnly &&
-                dish.amount.signum() >= 0 && dish.currency.isNotBlank()
-        }
+        // Preserve the selected kind and loaded result order. The modern Home places
+        // all actual dish rows and their pagination ahead of the factual Offers note.
         val dishes = when {
-            highlight != null -> if (remaining) state.dishes else emptyList()
+            onBrowse != null -> if (remaining) emptyList() else state.dishes
             remaining -> state.dishes.drop(HOME_FIRST_RESTAURANTS)
             else -> state.dishes.take(HOME_FIRST_RESTAURANTS)
         }
@@ -136,13 +138,13 @@ internal fun LazyListScope.globalDiscoveryResults(
                 Modifier.padding(horizontal = 16.dp).testTag("global-dish-${dish.product.id}"),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (dish == highlight) HomeDiscoveryHeading(R.string.home_explore_dishes)
-                ProductCard(dish.product, imageBaseUrl, onClick = { onProduct(dish.product) }, compact = dish == highlight, summary = {
+                ProductCard(dish.product, imageBaseUrl, onClick = { onProduct(dish.product) }, compact = onBrowse != null, bazaarilla = onBrowse != null, summary = {
                     Text(dish.product.storeName.orEmpty(), style = MaterialTheme.typography.bodyMedium)
                     Text(stringResource(if (dish.priceKind == "REFERENCE") R.string.discovery_reference_price else R.string.discovery_price,
                         dish.currency, dish.amount.toPlainString()),
-                        style = if (dish == highlight) MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp)
-                            else MaterialTheme.typography.titleMedium)
+                        style = if (onBrowse != null) MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp)
+                            else MaterialTheme.typography.titleMedium,
+                        color = if (onBrowse != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                     Text(stringResource(when {
                         dish.storeStatus == "UNKNOWN" -> R.string.discovery_availability_unknown
                         !dish.product.available || !dish.hasOrderableVariant -> R.string.discovery_item_unavailable
@@ -152,8 +154,13 @@ internal fun LazyListScope.globalDiscoveryResults(
                     if (dish.storeStatus == "UNAVAILABLE") Text(dish.merchantMessage)
                     dish.product.variants.singleOrNull()?.let { preview ->
                         Text(stringResource(R.string.discovery_variant_preview, preview.displayLabel, preview.stock, dish.activeVariantCount), style = MaterialTheme.typography.labelMedium)
+                        if (onBrowse != null && preview.quantityValue.signum() > 0 && preview.unitType != UnitType.UNKNOWN) {
+                            val quantity = "${preview.quantityValue.stripTrailingZeros().toPlainString()} ${preview.unitType.shortLabel}"
+                            if (quantity != preview.displayLabel) Text(quantity, style = MaterialTheme.typography.labelMedium)
+                        }
                     }
-                    Text(stringResource(R.string.discovery_view_details), style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(R.string.discovery_view_details), style = MaterialTheme.typography.labelMedium,
+                        color = if (onBrowse != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                 })
             }
         }
@@ -163,7 +170,18 @@ internal fun LazyListScope.globalDiscoveryResults(
             remaining -> state.restaurants.drop(HOME_FIRST_RESTAURANTS)
             else -> state.restaurants.take(HOME_FIRST_RESTAURANTS)
         }
-        items(restaurants, key = { "global-store-${it.store.id}" }, contentType = { "discovery-store" }) { restaurant ->
+        val compact = if (onBrowse != null) restaurants.take(HOME_FIRST_RESTAURANTS) else emptyList()
+        if (compact.isNotEmpty()) item(key = "global-store-${compact.first().store.id}", contentType = "restaurant-shelf") {
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                HomeMerchantShelf(compact.map { it.store }, imageBaseUrl, { "global-store-${it.id}" }, onStore,
+                    availabilityLabel = { store ->
+                        if (compact.first { it.store.id == store.id }.availabilityStatus == "UNKNOWN") {
+                            stringResource(R.string.discovery_availability_unknown)
+                        } else null
+                    })
+            }
+        }
+        items(restaurants.drop(compact.size), key = { "global-store-${it.store.id}" }, contentType = { "discovery-store" }) { restaurant ->
             Box(Modifier.padding(horizontal = 16.dp).testTag("global-store-${restaurant.store.id}")) {
                 StoreCard(restaurant.store, imageBaseUrl, onClick = { onStore(restaurant.store) },
                     availabilityLabel = if (restaurant.availabilityStatus == "UNKNOWN") stringResource(R.string.discovery_availability_unknown) else null,

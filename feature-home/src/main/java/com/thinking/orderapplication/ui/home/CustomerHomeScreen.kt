@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -119,6 +120,9 @@ fun CustomerHomeRoute(
     onPreviewChannelChange: ((OrderChannel) -> Unit)? = null,
     onFoodUpdates: (() -> Unit)? = null,
     foodHomeMenu: FoodHomeMenuActions? = null,
+    marketResults: LazyListScope.() -> Unit = {},
+    marketResultsReady: Boolean = true,
+    marketResultKeys: List<String> = emptyList(),
 ) {
     var localSelection by rememberSaveable { mutableStateOf(initialChannel) }
     val selectedChannel = previewChannel ?: localSelection
@@ -168,7 +172,44 @@ fun CustomerHomeRoute(
                 val restoredListState = rememberLazyListState()
                 val loadingListState = rememberLazyListState()
                 // Keep the modern feed mounted while categories and result states change.
-                val listState = if (!modernFood && selectedChannel == OrderChannel.FOOD && !foodResultsReady) loadingListState else restoredListState
+                // Restore by stable section/product key once MARKET discovery is hydrated,
+                // so an inserted or removed product cannot redirect a saved list index.
+                var marketAnchor by rememberSaveable { mutableStateOf<String?>(null) }
+                var marketOffset by rememberSaveable { mutableStateOf(0) }
+                val initialMarketAnchor = remember { marketAnchor }
+                val waitingForMarketProduct = initialMarketAnchor?.startsWith("market-home-product-") == true && !marketResultsReady
+                val marketListState = if (modernMarket) remember(marketResultsReady, scrollHeader) {
+                    val keys = buildList {
+                        if (scrollHeader) add("market-header")
+                        addAll(listOf("search-MARKET", "market-discovery-banner", "categories-MARKET"))
+                        addAll(marketResultKeys)
+                        addAll(listOf("sponsored-MARKET", "offers-MARKET", "popular-MARKET", "order-again-MARKET"))
+                    }
+                    val exact = keys.indexOf(marketAnchor)
+                    val fallback = if (marketAnchor?.startsWith("market-home-product-") == true) {
+                        keys.indexOf("market-discovery-products-status").coerceAtLeast(0)
+                    } else 0
+                    if (!waitingForMarketProduct) {
+                        LazyListState(if (exact >= 0) exact else fallback, if (exact >= 0) marketOffset else 0)
+                    } else LazyListState()
+                } else null
+                val listState = marketListState ?: if (!modernFood && selectedChannel == OrderChannel.FOOD && !foodResultsReady) {
+                    loadingListState
+                } else restoredListState
+                LaunchedEffect(marketListState, marketResultsReady) {
+                    if (marketListState != null && !waitingForMarketProduct) {
+                        snapshotFlow {
+                            val first = marketListState.firstVisibleItemIndex
+                            val key = marketListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == first }?.key as? String
+                            key to marketListState.firstVisibleItemScrollOffset
+                        }.collect { (key, offset) ->
+                            if (key != null) {
+                                marketAnchor = key
+                                marketOffset = offset
+                            }
+                        }
+                    }
+                }
                 // This tags the scroll anchor's query; selectedFoodCategory remains authoritative.
                 var scrollCategory by rememberSaveable { mutableStateOf(selectedFoodCategory) }
                 LaunchedEffect(selectedFoodCategory) {
@@ -235,6 +276,9 @@ fun CustomerHomeRoute(
                     if (modernFood) item(key = "food-discovery-banner") {
                         FoodDiscoveryBanner { onBrowse(OrderChannel.FOOD) }
                     }
+                    if (modernMarket) item(key = "market-discovery-banner") {
+                        MarketDiscoveryBanner { onBrowse(OrderChannel.MARKET) }
+                    }
                     item(key = "categories-${selectedChannel.name}") {
                         if (selectedChannel == OrderChannel.FOOD && foodCategoryContent != null) {
                             foodCategoryContent(revealResults)
@@ -258,10 +302,11 @@ fun CustomerHomeRoute(
                     }
                     if (selectedChannel == OrderChannel.FOOD) foodResults()
                     if (modernFood) {
-                        item(key = "food-checkout-promo-note") { FoodHomeOffers() }
                         remainingFoodResults()
+                        item(key = "food-checkout-promo-note") { FoodHomeOffers() }
                         item(key = "food-order-history") { FoodHomeOrderHistory(onFoodOrderHistory) }
                     } else if (modernMarket) {
+                        marketResults()
                         marketSections(content) { onBrowse(selectedChannel) }
                     } else {
                         item(key = "sponsored-${selectedChannel.name}") { SponsoredSection(content.sponsored) { onBrowse(selectedChannel) } }

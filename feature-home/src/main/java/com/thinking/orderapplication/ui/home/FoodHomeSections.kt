@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.List
@@ -26,6 +27,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -35,25 +38,44 @@ import com.thinking.orderapplication.ui.common.BazaarillaPrimaryButton
 import com.thinking.orderapplication.ui.theme.BazaarillaDesign
 
 @Composable
-internal fun FoodDiscoveryBanner(onBrowse: () -> Unit) {
+internal fun FoodDiscoveryBanner(onBrowse: () -> Unit) = DiscoveryBanner(
+    R.drawable.bazaarilla_food_discovery_banner, R.string.home_explore_food,
+    R.string.home_browse_restaurants, Color(0xFF2A170E), Color(0xFF24150F), onBrowse,
+)
+
+@Composable
+internal fun MarketDiscoveryBanner(onBrowse: () -> Unit) = DiscoveryBanner(
+    R.drawable.bazaarilla_market_discovery_banner, R.string.home_explore_market,
+    R.string.home_browse_local_stores, Color(0xFF263C14), Color(0xFF263C14), onBrowse,
+)
+
+@Composable
+private fun DiscoveryBanner(
+    @DrawableRes image: Int,
+    @StringRes title: Int,
+    @StringRes browseLabel: Int,
+    backdrop: Color,
+    scrimColor: Color,
+    onBrowse: () -> Unit,
+) {
     Box(
         Modifier.fillMaxWidth().padding(horizontal = BazaarillaDesign.screenInset).clip(BazaarillaDesign.cardShape)
-            .heightIn(min = 144.dp).background(Color(0xFF2A170E)),
+            .heightIn(min = 144.dp).background(backdrop),
         contentAlignment = Alignment.CenterStart,
     ) {
         Image(
-            painterResource(R.drawable.bazaarilla_food_discovery_banner),
+            painterResource(image),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.matchParentSize(),
         )
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val backgroundGradient = if (rtl) {
-            Brush.horizontalGradient(0.25f to Color.Transparent, 0.48f to Color(0x4024150F), 1f to Color(0xA024150F))
+            Brush.horizontalGradient(0.25f to Color.Transparent, 0.48f to scrimColor.copy(alpha = 64 / 255f), 1f to scrimColor.copy(alpha = 160 / 255f))
         } else {
-            Brush.horizontalGradient(0f to Color(0xA024150F), 0.52f to Color(0x4024150F), 0.75f to Color.Transparent)
+            Brush.horizontalGradient(0f to scrimColor.copy(alpha = 160 / 255f), 0.52f to scrimColor.copy(alpha = 64 / 255f), 0.75f to Color.Transparent)
         }
-        val scrim = if (rtl || LocalDensity.current.fontScale > 1.15f) Color(0xAA24150F) else Color.Transparent
+        val scrim = if (rtl || LocalDensity.current.fontScale > 1.15f) scrimColor.copy(alpha = 170 / 255f) else Color.Transparent
         Box(
             Modifier.matchParentSize().background(
                 backgroundGradient,
@@ -64,12 +86,13 @@ internal fun FoodDiscoveryBanner(onBrowse: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingMedium),
         ) {
             Text(
-                stringResource(R.string.home_explore_food),
+                stringResource(title),
+                modifier = if (title == R.string.home_explore_market && LocalDensity.current.fontScale <= 1.15f) Modifier.widthIn(max = 160.dp) else Modifier,
                 style = MaterialTheme.typography.headlineSmall,
                 color = Color.White,
             )
             BazaarillaPrimaryButton(onClick = onBrowse) {
-                Text(stringResource(R.string.home_browse_restaurants), modifier = Modifier.weight(1f, fill = false))
+                Text(stringResource(browseLabel), modifier = Modifier.weight(1f, fill = false))
                 Icon(
                     Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null,
                     modifier = Modifier.padding(start = BazaarillaDesign.spacingSmall).size(BazaarillaDesign.compactIconSize),
