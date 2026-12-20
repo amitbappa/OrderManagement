@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.common.ApiResult
 import com.thinking.orderapplication.domain.model.Category
+import com.thinking.orderapplication.domain.model.DiscoveryResultKind
 import com.thinking.orderapplication.domain.model.Store
 import com.thinking.orderapplication.domain.model.StoreType
 import com.thinking.orderapplication.domain.repository.StoreRepository
@@ -59,15 +60,17 @@ class HomeDiscoveryViewModel @Inject constructor(
         publish = { _state.value = HomeDiscoveryState(global = it) },
         disabled = { legacy = true; if (activeChannel == OrderChannel.FOOD) load() })
 
-    fun ensureLoaded(channel: OrderChannel) {
+    fun ensureLoaded(channel: OrderChannel, combined: Boolean = false, ownerId: String? = null) {
         activeChannel = channel
         if (legacy) {
             if (channel == OrderChannel.FOOD && !requested) load()
-        } else global.activate(channel)
+        } else global.activate(channel, combined, ownerId)
     }
     fun selectGlobalCategory(key: String) = global.selectCategory(key)
-    fun selectResultKind(kind: com.thinking.orderapplication.domain.model.DiscoveryResultKind) = global.selectKind(kind)
+    fun selectResultKind(kind: DiscoveryResultKind) = global.selectKind(kind)
     fun loadMore() = global.loadMore()
+    fun loadMore(kind: DiscoveryResultKind) = global.loadMore(kind)
+    fun retry(kind: DiscoveryResultKind) { if (!legacy) global.retry(kind) }
 
     fun selectCategory(name: String?) {
         val selection = name?.trim()?.takeIf(String::isNotEmpty)

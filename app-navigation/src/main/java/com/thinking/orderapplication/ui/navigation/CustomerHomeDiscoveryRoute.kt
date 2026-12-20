@@ -34,6 +34,7 @@ internal fun CustomerHomeDiscoveryRoute(
     onFoodUpdates: (() -> Unit)? = null,
     foodHomeMenu: FoodHomeMenuActions? = null,
     marketViewModel: MarketHomeDiscoveryViewModel? = null,
+    homeOwnerId: String? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val marketState = marketViewModel?.state?.collectAsStateWithLifecycle()?.value
@@ -56,10 +57,12 @@ internal fun CustomerHomeDiscoveryRoute(
         selectedFoodCategory = state.selectedCategory,
         onFoodCategory = viewModel::selectCategory,
         onChannelVisible = { channel ->
-            viewModel.ensureLoaded(channel)
+            viewModel.ensureLoaded(channel, combined = browseRestaurants != null, ownerId = homeOwnerId)
             marketViewModel?.ensureLoaded(channel)
         },
-        foodResultsReady = state.global?.ready ?: state.resultsReady,
+        homeOwnerId = homeOwnerId,
+        foodResultsReady = state.global?.let { if (browseRestaurants != null) it.allSectionsReady else it.ready } ?: state.resultsReady,
+        foodResultKeys = state.global?.takeIf { browseRestaurants != null }?.combinedItemKeys(),
         foodCategoryContent = state.global?.let { global ->
             { onCategorySelected ->
                 GlobalDiscoveryControls(global, viewModel::selectGlobalCategory, viewModel::selectResultKind,
@@ -85,12 +88,15 @@ internal fun CustomerHomeDiscoveryRoute(
         foodResults = {
             val global = state.global
             if (global == null) homeDiscoveryResults(state, imageBaseUrl, onRetry, onStore, onBrowse = browseRestaurants)
+            else if (browseRestaurants != null) combinedGlobalDiscoveryResults(
+                global, imageBaseUrl, onRetry, viewModel::retry, viewModel::loadMore, onProduct, onStore, browseRestaurants,
+            )
             else globalDiscoveryResults(global, imageBaseUrl, onRetry, viewModel::loadMore, onProduct, onStore, onBrowse = browseRestaurants)
         },
         remainingFoodResults = {
             val global = state.global
             if (global == null) homeDiscoveryResults(state, imageBaseUrl, onRetry, onStore, remaining = true, onBrowse = browseRestaurants)
-            else globalDiscoveryResults(
+            else if (browseRestaurants == null) globalDiscoveryResults(
                 global, imageBaseUrl, onRetry, viewModel::loadMore, onProduct, onStore,
                 remaining = true, onBrowse = browseRestaurants,
             )

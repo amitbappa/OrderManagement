@@ -9,12 +9,10 @@ import java.util.Locale
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-data class GlobalDiscoveryState(
-    val metadata: DiscoveryMetadata? = null,
-    val categoryKey: String = "all",
-    val kind: DiscoveryResultKind = DiscoveryResultKind.RESTAURANTS,
+data class GlobalDiscoverySection(
     val dishes: List<DiscoveryDish> = emptyList(),
     val restaurants: List<DiscoveryRestaurant> = emptyList(),
     val ready: Boolean = false,
@@ -25,13 +23,42 @@ data class GlobalDiscoveryState(
     val partial: Boolean = false,
     val error: String? = null,
     val errorCode: String? = null,
+)
+
+data class GlobalDiscoveryState(
+    val metadata: DiscoveryMetadata? = null,
+    val categoryKey: String = "all",
+    val kind: DiscoveryResultKind = DiscoveryResultKind.RESTAURANTS,
+    val sections: Map<DiscoveryResultKind, GlobalDiscoverySection> = emptyMap(),
+    val combined: Boolean = false,
+    val metadataLoading: Boolean = true,
+    val metadataError: String? = null,
+    val metadataErrorCode: String? = null,
     val removedCategory: String? = null,
 ) {
-    val queryKey: String get() = "global:$categoryKey:${kind.name}"
     val selectedCategory: DiscoveryCategory? get() = metadata?.categories?.firstOrNull { it.key == categoryKey }
+    val visibleKinds: List<DiscoveryResultKind>
+        get() = selectedCategory?.takeIf { combined }?.let { category ->
+            listOf(DiscoveryResultKind.RESTAURANTS, DiscoveryResultKind.DISHES)
+                .filter { it in category.supportedResultKinds }
+        } ?: listOf(kind)
+    fun section(kind: DiscoveryResultKind): GlobalDiscoverySection = sections[kind] ?: GlobalDiscoverySection()
+    private val selected get() = section(kind)
+    val queryKey: String get() = "global:$categoryKey:${kind.name}"
+    val dishes get() = selected.dishes
+    val restaurants get() = selected.restaurants
+    val ready get() = selected.ready
+    val loading get() = if (metadataLoading || metadataError != null) metadataLoading && !ready else selected.loading
+    val refreshing get() = metadataLoading && ready || selected.refreshing
+    val appending get() = selected.appending
+    val hasNext get() = selected.hasNext
+    val partial get() = selected.partial
+    val error get() = metadataError ?: selected.error
+    val errorCode get() = if (metadataError != null) metadataErrorCode else selected.errorCode
+    val allSectionsReady get() = metadata != null && !metadataLoading && visibleKinds.all { section(it).ready }
 }
 
-/** Home query state only. All catalog membership, prices and pagination remain server-owned. */
+/** Each visible result kind has its own server cursor, saved depth, retry state and request. */
 internal class GlobalHomeDiscovery(
     private val repository: StoreRepository,
     private val saved: SavedStateHandle,
@@ -45,10 +72,18 @@ internal class GlobalHomeDiscovery(
     private data class Entry(
         val dishes: List<DiscoveryDish> = emptyList(),
         val restaurants: List<DiscoveryRestaurant> = emptyList(),
-        val pages: Int = 0, val cursor: String? = null, val hasNext: Boolean = false,
-        val partial: Boolean = false, val ready: Boolean = false,
-    )
-    // LRU bounds inactive query count. Large active lists are driven solely by explicit Load More.
+        val pages: Int = 0,
+        val cursor: String? = null,
+        val hasNext: Boolean = false,
+        val partial: Boolean = false,
+        val ready: Boolean = false,
+    ) {
+        fun section() = GlobalDiscoverySection(dishes, restaurants, ready, loading = false,
+            hasNext = hasNext, partial = partial)
+    }
+    private enum class Operation { INITIAL, APPEND, RESTART }
+
+    // Keep both active result kinds in the same bounded, category-and-kind cache.
     private val cache = linkedMapOf<Query, Entry>()
     private val overrides = saved.get<ArrayList<String>>("globalFoodKinds").orEmpty().mapNotNull {
         val parts = it.split('|')
@@ -61,54 +96,88 @@ internal class GlobalHomeDiscovery(
     private var state = GlobalDiscoveryState(categoryKey = saved["globalFoodCategory"] ?: "all")
     private var active = false
     private var generation = 0L
-    private var job: Job? = null
+    private var metadataJob: Job? = null
+    private val jobs = mutableMapOf<DiscoveryResultKind, Job>()
+    private val operations = mutableMapOf<DiscoveryResultKind, Operation>()
     private var metadataNeeded = true
-    private var lastAppend = false
-    private var lastRestart = false
+    private var capabilityDisabled = false
 
-    fun activate(channel: OrderChannel) {
+    fun activate(channel: OrderChannel, combined: Boolean = false, ownerId: String? = null) {
+        if (ownerId != null) {
+            val previousOwner = saved.get<String>("globalFoodOwner")
+            if (previousOwner != null && previousOwner != ownerId) {
+                cancelRequests()
+                cache.clear()
+                overrides.clear()
+                restorePages.clear()
+                saved.remove<String>("globalFoodCategory")
+                saved.remove<ArrayList<String>>("globalFoodKinds")
+                saved.remove<ArrayList<String>>("globalFoodPages")
+                state = GlobalDiscoveryState()
+                metadataNeeded = true
+                capabilityDisabled = false
+            }
+            saved["globalFoodOwner"] = ownerId
+        }
+        val modeChanged = state.combined != combined
+        state = state.copy(combined = combined)
         active = channel == OrderChannel.FOOD
         if (!active) {
-            generation++
-            job?.cancel()
-            job = null
-            state = state.copy(loading = !state.ready, refreshing = false, appending = false)
+            cancelRequests()
+            state = state.copy(sections = state.sections.mapValues { (_, section) ->
+                section.copy(loading = !section.ready, refreshing = false, appending = false)
+            })
             publish(state)
-        } else if (job?.isActive != true) {
-            if (metadataNeeded) metadata() else if (!state.ready) load() else publish(state)
+        } else if (!capabilityDisabled && metadataJob?.isActive != true) {
+            if (metadataNeeded && jobs.isEmpty()) metadata()
+            else if (modeChanged && state.metadata != null) selectVisibleQueries()
+            else {
+                state.visibleKinds.filter { !state.section(it).ready && it !in jobs }.forEach { load(it) }
+                publish(state)
+            }
         }
     }
 
     fun selectCategory(key: String) {
         val category = state.metadata?.categories?.firstOrNull { it.key == key } ?: return
-        if (key == state.categoryKey) return
+        if (!active || key == state.categoryKey) return
         state = state.copy(removedCategory = null)
         choose(category)
-        load()
+        selectVisibleQueries()
     }
 
     fun selectKind(kind: DiscoveryResultKind) {
         val category = state.selectedCategory ?: return
-        if (kind !in category.supportedResultKinds || kind == state.kind) return
+        if (!active || state.combined || kind !in category.supportedResultKinds || kind == state.kind) return
         overrides[category.key] = kind
         saved["globalFoodKinds"] = ArrayList(overrides.map { "${it.key}|${it.value.name}" })
         state = state.copy(kind = kind, removedCategory = null)
-        load()
+        selectVisibleQueries()
     }
 
-    fun retry() {
-        if (!active || job?.isActive == true) return
+    fun retry(kind: DiscoveryResultKind = state.kind) {
+        if (!active || capabilityDisabled || metadataJob?.isActive == true || kind in jobs) return
+        val section = state.section(kind)
         when {
-            metadataNeeded || state.errorCode in setOf("DISCOVERY_QUERY_CHANGED", "DISCOVERY_CATEGORY_RETIRED", "DISCOVERY_CATEGORY_NOT_FOUND", "UNSUPPORTED_DISCOVERY_RESULT_KIND") -> metadata()
-            state.errorCode in setOf("INVALID_DISCOVERY_CURSOR", "DISCOVERY_CURSOR_EXPIRED") -> load(restart = true)
-            lastAppend -> load(append = true)
-            (state.partial && state.ready) || lastRestart -> load(restart = true)
-            else -> load()
+            metadataNeeded || section.errorCode in METADATA_ERRORS -> {
+                cancelRequests()
+                metadata(restartKind = kind)
+            }
+            kind !in state.visibleKinds -> return
+            section.errorCode in CURSOR_ERRORS -> load(kind, Operation.RESTART)
+            operations[kind] == Operation.APPEND -> load(kind, Operation.APPEND)
+            section.partial && section.ready || operations[kind] == Operation.RESTART -> load(kind, Operation.RESTART)
+            else -> load(kind)
         }
     }
 
-    fun refresh() { if (active && job?.isActive != true) metadata() }
-    fun loadMore() { if (active && state.hasNext && state.ready && job?.isActive != true) load(append = true) }
+    fun refresh() { if (active && !capabilityDisabled && metadataJob?.isActive != true && jobs.isEmpty()) metadata() }
+
+    fun loadMore(kind: DiscoveryResultKind = state.kind) {
+        val section = state.section(kind)
+        if (active && kind in state.visibleKinds && section.hasNext && section.ready &&
+            kind !in jobs && metadataJob?.isActive != true) load(kind, Operation.APPEND)
+    }
 
     private fun choose(category: DiscoveryCategory) {
         val override = overrides[category.key]?.takeIf { it in category.supportedResultKinds }
@@ -117,27 +186,39 @@ internal class GlobalHomeDiscovery(
         saved["globalFoodCategory"] = category.key
     }
 
-    private fun metadata() {
-        if (!active || job?.isActive == true) return
+    private fun cancelRequests() {
+        generation++
+        metadataJob?.cancel()
+        metadataJob = null
+        jobs.values.forEach(Job::cancel)
+        jobs.clear()
+    }
+
+    private fun valid(token: Long) = active && !capabilityDisabled && token == generation && scope.isActive
+
+    private fun disable() {
+        capabilityDisabled = true
+        cancelRequests()
+        cache.clear()
+        disabled()
+    }
+
+    private fun metadata(restartKind: DiscoveryResultKind = state.kind) {
+        if (!active || metadataJob?.isActive == true || jobs.isNotEmpty()) return
         metadataNeeded = true
         val token = ++generation
-        state = state.copy(loading = !state.ready, refreshing = state.ready, error = null, errorCode = null)
-        publish(state)
         val request = scope.launch(start = CoroutineStart.LAZY) {
-            // Backend accepts a BCP-47 language tag without extensions; labels fall back server-side.
             val locale = Locale.getDefault().let { Locale.Builder().setLanguage(it.language.ifBlank { "en" }).apply {
                 if (it.country.isNotBlank()) setRegion(it.country)
             }.build().toLanguageTag() }
             val result = repository.getDiscoveryMetadata(locale)
-            if (token != generation || !active) return@launch
-            job = null
+            if (!valid(token)) return@launch
+            metadataJob = null
             when (result) {
                 is ApiResult.Error -> {
-                    if (result.statusCode == 404 && result.code == "DISCOVERY_NOT_ENABLED") {
-                        cache.clear()
-                        disabled()
-                    } else {
-                        state = state.copy(loading = false, refreshing = false, error = result.message, errorCode = result.code)
+                    if (result.statusCode == 404 && result.code == "DISCOVERY_NOT_ENABLED") disable()
+                    else {
+                        state = state.copy(metadataLoading = false, metadataError = result.message, metadataErrorCode = result.code)
                         publish(state)
                     }
                 }
@@ -146,63 +227,83 @@ internal class GlobalHomeDiscovery(
                     if (state.metadata?.taxonomyRevision != null && state.metadata?.taxonomyRevision != metadata.taxonomyRevision) cache.clear()
                     val category = metadata.categories.firstOrNull { it.key == state.categoryKey }
                     val fallback = category ?: metadata.categories.first { it.key == "all" }
-                    state = state.copy(metadata = metadata, removedCategory = if (category == null) state.categoryKey else state.removedCategory)
+                    state = state.copy(metadata = metadata, metadataLoading = false, metadataError = null, metadataErrorCode = null,
+                        removedCategory = if (category == null) state.categoryKey else state.removedCategory)
                     choose(fallback)
                     metadataNeeded = false
-                    load(restart = true)
+                    // An explicit metadata retry/refresh restarts the requested kind. A valid cached
+                    // companion stays cached; a changed taxonomy invalidates both kinds.
+                    selectVisibleQueries(restartKind.takeIf { it in state.visibleKinds } ?: state.kind)
                 }
             }
         }
-        job = request
+        metadataJob = request
+        state = state.copy(metadataLoading = true, metadataError = null, metadataErrorCode = null,
+            sections = state.sections.mapValues { (_, section) ->
+                section.copy(loading = false, refreshing = false, appending = false)
+            })
+        publish(state)
         request.start()
     }
 
-    private fun load(append: Boolean = false, restart: Boolean = false) {
-        if (!active || state.metadata == null) return
-        generation++
-        job?.cancel()
+    private fun selectVisibleQueries(restartKind: DiscoveryResultKind? = null) {
+        cancelRequests()
+        operations.clear()
+        val kinds = state.visibleKinds
+        val activeQueries = kinds.map { Query(state.categoryKey, it) }.toSet()
+        cache.entries.removeAll { it.key !in activeQueries && it.value.dishes.size + it.value.restaurants.size > 200 }
+        state = state.copy(metadataLoading = false, metadataError = null, metadataErrorCode = null, sections = kinds.associateWith { kind ->
+            touch(Query(state.categoryKey, kind))?.takeIf { it.ready }?.section() ?: GlobalDiscoverySection()
+        })
+        publish(state)
+        kinds.forEach { kind ->
+            load(kind, if (kind == restartKind) Operation.RESTART else Operation.INITIAL)
+        }
+    }
+
+    private fun touch(query: Query): Entry? = cache.remove(query)?.also { cache[query] = it }
+
+    private fun trimCache() {
+        val activeQueries = state.visibleKinds.map { Query(state.categoryKey, it) }.toSet()
+        while (cache.size > 4) cache.remove(cache.keys.first { it !in activeQueries })
+    }
+
+    private fun load(kind: DiscoveryResultKind, operation: Operation = Operation.INITIAL) {
+        if (!active || state.metadata == null || capabilityDisabled || kind !in state.visibleKinds || kind in jobs) return
         val token = generation
-        val query = Query(state.categoryKey, state.kind)
-        // Inactive summaries have a bounded footprint; their saved page depth can be reloaded.
-        cache.entries.removeAll { it.key != query && it.value.dishes.size + it.value.restaurants.size > 200 }
-        val old = cache.remove(query)
-        if (old != null) cache[query] = old
-        while (cache.size > 4) cache.remove(cache.keys.first())
-        val target = if (append) (old?.pages ?: 0) + 1 else restorePages[query] ?: 1
-        if (!append && !restart && old?.ready == true) {
-            lastAppend = false
-            lastRestart = false
-            display(old)
+        val query = Query(state.categoryKey, kind)
+        val old = touch(query)
+        if (operation == Operation.INITIAL && old?.ready == true) {
+            operations.remove(kind)
+            saveDepth(query, old.pages)
+            setSection(kind, old.section())
             return
         }
-        if (append && old?.hasNext != true) return
-        lastAppend = append
-        lastRestart = restart && old?.ready == true
-        var pending = if (restart) Entry() else old ?: Entry()
-        val visible = old?.takeIf { it.ready && (restart || append) } ?: pending
-        display(visible)
-        state = state.copy(loading = !visible.ready, refreshing = visible.ready && !append, appending = append, error = null, errorCode = null)
-        publish(state)
+        if (operation == Operation.APPEND && old?.hasNext != true) return
+        operations[kind] = operation
+        // A new kind starts with one page. Additional pages here only replay the
+        // user-owned depth saved after earlier explicit pagination.
+        val target = if (operation == Operation.APPEND) (old?.pages ?: 0) + 1 else restorePages[query] ?: 1
+        var pending = if (operation == Operation.RESTART) Entry() else old ?: Entry()
+        val visible = old?.takeIf { it.ready } ?: pending
         val request = scope.launch(start = CoroutineStart.LAZY) {
             do {
                 val cursor = pending.cursor
                 val result = repository.getDiscoveryPage(query.key, query.kind, cursor)
-                if (token != generation || !active) return@launch
+                if (!valid(token)) return@launch
                 if (result is ApiResult.Error) {
                     if (result.statusCode == 404 && result.code == "DISCOVERY_NOT_ENABLED") {
-                        cache.clear(); job = null; disabled(); return@launch
+                        disable()
+                        return@launch
                     }
-                    // Staged restoration survives failed retries. Existing ready data stays visible.
                     if (old?.ready != true) cache[query] = pending
-                    state = state.copy(loading = false, refreshing = false, appending = false,
-                        error = result.message, errorCode = result.code)
-                    publish(state); job = null; return@launch
+                    fail(kind, result.message, result.code)
+                    return@launch
                 }
                 val page = (result as ApiResult.Success).data
                 if (page.taxonomyRevision != state.metadata?.taxonomyRevision || (page.hasNext && page.nextCursor == cursor)) {
-                    state = state.copy(loading = false, refreshing = false, appending = false,
-                        error = "Discovery changed. Refresh to continue.", errorCode = "DISCOVERY_QUERY_CHANGED")
-                    publish(state); job = null; return@launch
+                    fail(kind, "Discovery changed. Refresh to continue.", "DISCOVERY_QUERY_CHANGED")
+                    return@launch
                 }
                 pending = Entry(
                     dishes = (pending.dishes + page.dishes).distinctBy { it.product.id },
@@ -214,24 +315,44 @@ internal class GlobalHomeDiscovery(
                 if (old?.ready != true) cache[query] = pending
             } while (!pending.ready)
             cache[query] = pending
-            restorePages[query] = pending.pages
-            // Keep only four saved query page counts; never save catalog payloads or signed cursors.
-            while (restorePages.size > 4) restorePages.remove(restorePages.keys.first())
-            saved["globalFoodPages"] = ArrayList(restorePages.map { "${it.key.savedKey}|${it.value}" })
-            display(pending)
-            lastAppend = false
-            lastRestart = false
-            while (cache.size > 4) cache.remove(cache.keys.first())
-            job = null
+            trimCache()
+            saveDepth(query, pending.pages)
+            operations.remove(kind)
+            jobs.remove(kind)
+            setSection(kind, pending.section())
         }
-        job = request
+        jobs[kind] = request
+        setSection(kind, visible.section().copy(loading = !visible.ready,
+            refreshing = visible.ready && operation != Operation.APPEND, appending = operation == Operation.APPEND))
         request.start()
     }
 
-    private fun display(entry: Entry) {
-        state = state.copy(dishes = entry.dishes, restaurants = entry.restaurants, ready = entry.ready,
-            hasNext = entry.hasNext, partial = entry.partial, loading = false, refreshing = false,
-            appending = false, error = null, errorCode = null)
+    private fun fail(kind: DiscoveryResultKind, message: String, code: String?) {
+        jobs.remove(kind)
+        trimCache()
+        // A failed staged first load resumes at the last successfully read cursor.
+        if (operations[kind] == Operation.RESTART && !state.section(kind).ready && code !in CURSOR_ERRORS) {
+            operations[kind] = Operation.INITIAL
+        }
+        setSection(kind, state.section(kind).copy(loading = false, refreshing = false, appending = false,
+            error = message, errorCode = code))
+    }
+
+    private fun setSection(kind: DiscoveryResultKind, section: GlobalDiscoverySection) {
+        state = state.copy(sections = state.sections + (kind to section))
         publish(state)
+    }
+
+    private fun saveDepth(query: Query, pages: Int) {
+        restorePages.remove(query)
+        restorePages[query] = pages
+        // Only query depths survive process death; data and opaque cursors remain in memory.
+        while (restorePages.size > 4) restorePages.remove(restorePages.keys.first())
+        saved["globalFoodPages"] = ArrayList(restorePages.map { "${it.key.savedKey}|${it.value}" })
+    }
+
+    private companion object {
+        val METADATA_ERRORS = setOf("DISCOVERY_QUERY_CHANGED", "DISCOVERY_CATEGORY_RETIRED", "DISCOVERY_CATEGORY_NOT_FOUND", "UNSUPPORTED_DISCOVERY_RESULT_KIND")
+        val CURSOR_ERRORS = setOf("INVALID_DISCOVERY_CURSOR", "DISCOVERY_CURSOR_EXPIRED")
     }
 }

@@ -255,6 +255,102 @@ class GlobalHomeDiscoveryViewModelTest {
         assertEquals("pizza", vm.global().categoryKey)
     }
 
+    @Test fun `combined Home reads each supported kind once and reuses both cached pages`() = runTest {
+        val vm = vm()
+        vm.ensureLoaded(OrderChannel.FOOD, combined = true)
+        advanceUntilIdle()
+        assertEquals(listOf(DiscoveryResultKind.RESTAURANTS, DiscoveryResultKind.DISHES), vm.global().visibleKinds)
+        assertTrue(vm.global().allSectionsReady)
+        assertEquals(9L, vm.global().section(DiscoveryResultKind.DISHES).dishes.single().product.id)
+        vm.selectGlobalCategory("biryani"); advanceUntilIdle()
+        vm.selectGlobalCategory("all"); advanceUntilIdle()
+        repeat(4) { vm.ensureLoaded(OrderChannel.FOOD, combined = true) }
+        vm.ensureLoaded(OrderChannel.MARKET, combined = true)
+        vm.ensureLoaded(OrderChannel.FOOD, combined = true)
+        advanceUntilIdle()
+        DiscoveryResultKind.entries.forEach { kind ->
+            coVerify(exactly = 1) { repo.getDiscoveryPage("all", kind, null) }
+            coVerify(exactly = 1) { repo.getDiscoveryPage("biryani", kind, null) }
+        }
+        vm.selectGlobalCategory("chinese"); advanceUntilIdle()
+        assertEquals(listOf(DiscoveryResultKind.RESTAURANTS), vm.global().visibleKinds)
+        coVerify(exactly = 0) { repo.getDiscoveryPage("chinese", DiscoveryResultKind.DISHES, any()) }
+    }
+
+    @Test fun `combined pagination and retry stay independent and restore explicit depths`() = runTest {
+        val restaurants = DiscoveryResultKind.RESTAURANTS
+        val dishes = DiscoveryResultKind.DISHES
+        val saved = SavedStateHandle()
+        coEvery { repo.getDiscoveryPage("all", restaurants, null) } returns ApiResult.Success(page(cursor = "restaurant-cursor"))
+        coEvery { repo.getDiscoveryPage("all", restaurants, "restaurant-cursor") } returns ApiResult.Success(page())
+        coEvery { repo.getDiscoveryPage("all", dishes, null) } returns ApiResult.Success(page(listOf(dish(9), dish(8)), "dish-cursor"))
+        coEvery { repo.getDiscoveryPage("all", dishes, "dish-cursor") } returnsMany listOf(ApiResult.Error("Offline dish page"), ApiResult.Success(page(listOf(dish(8), dish(7)))))
+        val vm = vm(saved)
+        vm.ensureLoaded(OrderChannel.FOOD, combined = true); advanceUntilIdle()
+        vm.loadMore(dishes); vm.loadMore(dishes); advanceUntilIdle()
+        assertEquals("Offline dish page", vm.global().section(dishes).error)
+        assertNull(vm.global().section(restaurants).error)
+        vm.loadMore(restaurants); advanceUntilIdle()
+        vm.retry(dishes); advanceUntilIdle()
+        assertEquals(listOf(9L, 8L, 7L), vm.global().section(dishes).dishes.map { it.product.id })
+        assertFalse(vm.global().section(restaurants).hasNext)
+        assertEquals(setOf("all|RESTAURANTS|2", "all|DISHES|2"), saved.get<ArrayList<String>>("globalFoodPages")!!.toSet())
+        val restored = vm(saved)
+        restored.ensureLoaded(OrderChannel.FOOD, combined = true); advanceUntilIdle()
+        assertTrue(restored.global().allSectionsReady)
+        assertEquals(listOf(9L, 8L, 7L), restored.global().section(dishes).dishes.map { it.product.id })
+        coVerify(exactly = 2) { repo.getDiscoveryPage("all", restaurants, "restaurant-cursor") }
+        coVerify(exactly = 3) { repo.getDiscoveryPage("all", dishes, "dish-cursor") }
+    }
+
+    @Test fun `companion failure leaves restaurant results ready and retries only dishes`() = runTest {
+        val dishes = DiscoveryResultKind.DISHES
+        coEvery { repo.getDiscoveryPage("all", dishes, null) } returnsMany listOf(ApiResult.Error("Offline"), ApiResult.Success(page(listOf(dish(9)))))
+        val vm = vm()
+        vm.ensureLoaded(OrderChannel.FOOD, combined = true); advanceUntilIdle()
+        assertTrue(vm.global().section(DiscoveryResultKind.RESTAURANTS).ready)
+        assertEquals("Offline", vm.global().section(dishes).error)
+        vm.retry(dishes); vm.retry(dishes); advanceUntilIdle()
+        assertTrue(vm.global().allSectionsReady)
+        coVerify(exactly = 1) { repo.getDiscoveryPage("all", DiscoveryResultKind.RESTAURANTS, null) }
+        coVerify(exactly = 2) { repo.getDiscoveryPage("all", dishes, null) }
+    }
+
+    @Test fun `stale companion results cannot cross category channel or account scope`() = runTest {
+        val dishes = DiscoveryResultKind.DISHES
+        val late = CompletableDeferred<ApiResult<DiscoveryPage>>()
+        coEvery { repo.getDiscoveryPage("biryani", dishes, null) } coAnswers { withContext(NonCancellable) { late.await() } }
+        val saved = SavedStateHandle()
+        val vm = vm(saved)
+        vm.ensureLoaded(OrderChannel.FOOD, combined = true, ownerId = "account-a"); advanceUntilIdle()
+        vm.selectGlobalCategory("biryani"); runCurrent()
+        vm.ensureLoaded(OrderChannel.MARKET, combined = true, ownerId = "account-a")
+        vm.ensureLoaded(OrderChannel.FOOD, combined = true, ownerId = "account-b")
+        late.complete(ApiResult.Success(page(listOf(dish(1))))); advanceUntilIdle()
+        assertEquals("account-b", saved.get<String>("globalFoodOwner"))
+        assertEquals("all", vm.global().categoryKey)
+        assertEquals(9L, vm.global().section(dishes).dishes.single().product.id)
+        coVerify(exactly = 2) { repo.getDiscoveryPage("all", dishes, null) }
+    }
+
+    @Test fun `disabled companion cancels the other kind and uses the legacy fallback once`() = runTest {
+        val late = CompletableDeferred<ApiResult<DiscoveryPage>>()
+        coEvery { repo.getDiscoveryPage("all", DiscoveryResultKind.RESTAURANTS, null) } coAnswers {
+            withContext(NonCancellable) { late.await() }
+        }
+        coEvery { repo.getDiscoveryPage("all", DiscoveryResultKind.DISHES, null) } returns
+            ApiResult.Error("Disabled", 404, "DISCOVERY_NOT_ENABLED")
+        coEvery { repo.getStores(OrderChannel.FOOD) } returns ApiResult.Success(emptyList())
+        coEvery { repo.getChannelCategories(OrderChannel.FOOD) } returns ApiResult.Success(emptyList())
+        val vm = vm()
+        vm.ensureLoaded(OrderChannel.FOOD, combined = true); runCurrent()
+        late.complete(ApiResult.Success(page())); advanceUntilIdle()
+        assertNull(vm.state.value.global)
+        assertTrue(vm.state.value.resultsReady)
+        coVerify(exactly = 1) { repo.getStores(OrderChannel.FOOD) }
+        coVerify(exactly = 1) { repo.getChannelCategories(OrderChannel.FOOD) }
+    }
+
     private fun category(key: String, default: DiscoveryResultKind = DiscoveryResultKind.DISHES,
         kinds: List<DiscoveryResultKind> = DiscoveryResultKind.entries) = DiscoveryCategory(key, key, "en", if (key == "all") "ALL" else "DISH_FAMILY", default, kinds, "EXPLICIT_PRODUCT_CLASSIFICATION")
     private fun dish(id: Long) = DiscoveryDish(Product(id, "Dish $id", null, BigDecimal("220.00"), 7, null, null, true,

@@ -228,6 +228,7 @@ fun CustomerNavHost(
                         ?: if (addressState.isLoading) "Loading delivery address…" else "Choose delivery address"
                     CustomerHomeDiscoveryRoute(
                         marketViewModel = marketHomeViewModel,
+                        homeOwnerId = sessionId,
                         imageBaseUrl = config.apiBaseUrl,
                         onRetryAddress = addressViewModel::retryFailedLoad,
                         onProduct = { product ->

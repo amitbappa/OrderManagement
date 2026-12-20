@@ -36,6 +36,12 @@
     <string name="discovery_item_available">Item available · Check options in details</string>
     <string name="discovery_variant_preview">%1$s · Stock: %2$d · Active options: %3$d</string>
     <string name="home_discovery_variant_stock">Stock: %1$d · Active options: %2$d</string>
+    <string name="home_retry_restaurants">Retry restaurants</string>
+    <string name="home_retry_dishes">Retry dishes</string>
+    <string name="home_more_restaurants">More restaurants</string>
+    <string name="home_more_dishes">More dishes</string>
+    <string name="home_load_more_restaurants">Load more restaurants</string>
+    <string name="home_load_more_dishes">Load more dishes</string>
     <string name="discovery_view_details">View details and full options</string>
     <string name="home_explore_restaurants">Explore Restaurants</string>
     <string name="home_explore_stores">Explore Stores</string>

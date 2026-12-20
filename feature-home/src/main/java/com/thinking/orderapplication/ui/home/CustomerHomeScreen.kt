@@ -120,17 +120,19 @@ fun CustomerHomeRoute(
     onFoodOrderHistory: (() -> Unit)? = null,
     previewChannel: OrderChannel? = null,
     onPreviewChannelChange: ((OrderChannel) -> Unit)? = null,
+    homeOwnerId: String? = null,
     onFoodUpdates: (() -> Unit)? = null,
     foodHomeMenu: FoodHomeMenuActions? = null,
     marketResults: LazyListScope.() -> Unit = {},
     marketResultsReady: Boolean = true,
     marketResultKeys: List<String> = emptyList(),
+    foodResultKeys: List<String>? = null,
 ) {
     var localSelection by rememberSaveable { mutableStateOf(initialChannel) }
     val selectedChannel = previewChannel ?: localSelection
     val onSelect = onPreviewChannelChange ?: { channel -> localSelection = channel }
     val modeStateHolder = rememberSaveableStateHolder()
-    LaunchedEffect(selectedChannel) { onChannelVisible(selectedChannel) }
+    LaunchedEffect(selectedChannel, homeOwnerId) { onChannelVisible(selectedChannel) }
 
     DisposableEffect(Unit) {
         onDispose { onBottomBarVisibilityChange(true) }
@@ -201,9 +203,53 @@ fun CustomerHomeRoute(
                             LazyListState(if (exact >= 0) exact else fallback, if (exact >= 0) marketOffset else 0)
                         } else LazyListState()
                     } else null
-                    val listState = marketListState ?: if (!modernFood && selectedChannel == OrderChannel.FOOD && !foodResultsReady) {
+                    // Both FOOD kinds may hydrate at different times. Restore the saved item
+                    // key only after their previously loaded pages have been recovered.
+                    var foodAnchor by rememberSaveable { mutableStateOf<String?>(null) }
+                    var foodOffset by rememberSaveable { mutableStateOf(0) }
+                    val initialFoodAnchor = remember { foodAnchor }
+                    var restoringFood by remember { mutableStateOf(modernFood && foodResultKeys != null && initialFoodAnchor != null) }
+                    val foodPrefixKeys = listOf("search-FOOD", "food-discovery-banner", "categories-FOOD")
+                    val waitingForFood = restoringFood && foodResultKeys != null &&
+                        !foodResultsReady && initialFoodAnchor !in foodPrefixKeys
+                    LaunchedEffect(restoringFood, waitingForFood, foodResultKeys) {
+                        if (restoringFood && !waitingForFood) {
+                            val keys = foodPrefixKeys + foodResultKeys.orEmpty() +
+                                listOf("food-checkout-promo-note", "food-order-history")
+                            val exact = keys.indexOf(initialFoodAnchor)
+                            val section = when {
+                                initialFoodAnchor?.startsWith("global-dish-") == true ||
+                                    initialFoodAnchor?.endsWith("-DISHES") == true -> "global-section-DISHES"
+                                initialFoodAnchor?.startsWith("global-store-") == true ||
+                                    initialFoodAnchor?.endsWith("-RESTAURANTS") == true -> "global-section-RESTAURANTS"
+                                else -> "categories-FOOD"
+                            }
+                            val fallback = keys.indexOf(section).takeIf { it >= 0 } ?: 2
+                            restoredListState.requestScrollToItem(if (exact >= 0) exact else fallback,
+                                if (exact >= 0) foodOffset else 0)
+                            restoringFood = false
+                        }
+                    }
+                    val listState = marketListState ?: if (restoringFood ||
+                        !modernFood && selectedChannel == OrderChannel.FOOD && !foodResultsReady) {
                         loadingListState
                     } else restoredListState
+                    LaunchedEffect(listState, restoringFood, modernFood, foodResultKeys != null, foodResultsReady) {
+                        if (modernFood && foodResultKeys != null && !restoringFood) {
+                            snapshotFlow {
+                                val first = listState.firstVisibleItemIndex
+                                val key = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == first }?.key as? String
+                                key to listState.firstVisibleItemScrollOffset
+                            }.collect { (key, offset) ->
+                                // A temporarily shortened loading/error feed must never
+                                // replace the saved anchor of a previously hydrated query.
+                                if (key != null && (foodResultsReady || foodAnchor == null && key in foodPrefixKeys)) {
+                                    foodAnchor = key
+                                    foodOffset = offset
+                                }
+                            }
+                        }
+                    }
                     LaunchedEffect(marketListState, marketResultsReady) {
                         if (marketListState != null && !waitingForMarketProduct) {
                             snapshotFlow {

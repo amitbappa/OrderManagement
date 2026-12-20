@@ -107,19 +107,21 @@ class GlobalHomeDiscoveryTest {
         val horizontal = row.fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange].value()
         val vertical = position()
         rule.onNodeWithTag("global-category-pizza").performClick().assertIsSelected()
-        rule.onNodeWithTag("global-loading").assertIsDisplayed()
+        rule.onNodeWithTag("global-loading-RESTAURANTS").assertIsDisplayed()
         assertEquals(vertical, position(), 0.01f)
         pending.complete(ApiResult.Error("Fixture catalog is offline"))
-        rule.onNodeWithTag("global-error").assertIsDisplayed()
+        rule.onNodeWithTag("global-error-RESTAURANTS").assertIsDisplayed()
         rule.runOnIdle {
             repo.pizzaResult = CompletableDeferred(ApiResult.Success(DiscoveryPage(
                 12, dishes = emptyList(), restaurants = emptyList(), partial = false,
                 warningCodes = emptyList(), hasNext = false, nextCursor = null,
             )))
         }
-        rule.onNodeWithText("Retry").performClick()
-        rule.onNodeWithTag("global-error").assertDoesNotExist()
-        rule.onNodeWithText("No matching results.").assertIsDisplayed()
+        rule.onNodeWithTag("global-retry-RESTAURANTS").performClick()
+        rule.onNodeWithTag("global-retry-DISHES").performClick()
+        rule.onNodeWithTag("global-error-RESTAURANTS").assertDoesNotExist()
+        rule.onNodeWithTag("global-error-DISHES").assertDoesNotExist()
+        rule.onAllNodesWithText("No matching results.").onFirst().assertIsDisplayed()
         rule.onNodeWithTag("global-category-pizza").assertIsSelected()
         assertEquals(horizontal, row.fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange].value(), 0.01f)
         assertEquals(vertical, position(), 0.01f)
@@ -127,7 +129,7 @@ class GlobalHomeDiscoveryTest {
         rule.onNodeWithTag("global-store-12").assertExists()
     }
 
-    @Test fun foodV11UsesLoadedDishAndServerPriceWithoutCreatingAnotherCatalogRead() {
+    @Test fun foodV11ShowsBothSupportedShelvesWithExactlyOneReadPerKind() {
         val repo = Catalog()
         val vm = vm(repo, SavedStateHandle(mapOf("globalFoodCategory" to "biryani")))
         val opened = mutableListOf<Long>()
@@ -146,6 +148,11 @@ class GlobalHomeDiscoveryTest {
         list.performScrollToNode(hasTestTag("home-global-categories"))
         rule.onNodeWithTag("food-category-art-biryani", useUnmergedTree = true).assertIsDisplayed()
         rule.onNodeWithTag("global-category-biryani").assertIsSelected()
+        rule.onNodeWithTag("home-result-kinds").assertDoesNotExist()
+        list.performScrollToNode(hasText("Explore Restaurants"))
+        rule.onNodeWithText("Explore Restaurants").assertIsDisplayed()
+        list.performScrollToNode(hasTestTag("global-store-12"))
+        rule.onNodeWithTag("global-store-12").assertIsDisplayed()
         list.performScrollToNode(hasTestTag("global-dish-120"))
         list.performScrollToNode(hasText("Explore Dishes"))
         rule.onNodeWithText("Explore Dishes").assertIsDisplayed()
@@ -156,7 +163,76 @@ class GlobalHomeDiscoveryTest {
         rule.onNodeWithText("Biryani 120").performClick()
         rule.runOnIdle {
             assertEquals(listOf(120L), opened)
-            assertEquals(listOf("biryani|DISHES|null"), repo.reads)
+            assertEquals(setOf("biryani|DISHES|null", "biryani|RESTAURANTS|null"), repo.reads.toSet())
+            assertEquals(2, repo.reads.size)
+        }
+    }
+
+    @Test fun modernFoodRestoresSecondPageDishAnchorAcrossProcessStateRecreation() {
+        val repo = Catalog()
+        val saved = SavedStateHandle(mapOf("globalFoodCategory" to "biryani"))
+        var vm by mutableStateOf(vm(repo, saved))
+        val restoration = StateRestorationTester(rule)
+        restoration.setContent {
+            CustomerHomeDiscoveryRoute(
+                deliveryAddress = "Home · Synthetic Demo Drop-off", onDeliveryAddress = {}, onBrowse = {}, onSearch = {},
+                cartItemCount = 0, onCart = {}, imageBaseUrl = "", onStore = {}, viewModel = vm,
+                onFoodOrderHistory = {}, onFoodUpdates = {},
+            )
+        }
+        val feed = rule.onNodeWithTag("home-content")
+        feed.performScrollToNode(hasTestTag("global-load-more-DISHES"))
+        rule.onNodeWithTag("global-load-more-DISHES").performClick()
+        feed.performScrollToNode(hasTestTag("global-dish-108"))
+        val bounds = rule.onNodeWithTag("global-dish-108").fetchSemanticsNode().boundsInRoot
+        rule.runOnIdle { repo.failCursor = true; vm = HomeDiscoveryViewModel(repo, saved) }
+        restoration.emulateSavedInstanceStateRestore()
+        feed.performScrollToNode(hasTestTag("global-retry-DISHES"))
+        rule.runOnIdle { repo.failCursor = false }
+        rule.onNodeWithTag("global-retry-DISHES").performClick()
+        rule.waitForIdle()
+        assertEquals(bounds, rule.onNodeWithTag("global-dish-108").fetchSemanticsNode().boundsInRoot)
+        rule.runOnIdle {
+            assertTrue(vm.state.value.global!!.allSectionsReady)
+            assertEquals(2, repo.reads.count { it == "biryani|RESTAURANTS|null" })
+        }
+    }
+
+    @Test fun combinedFoodCardsAndSingleKindCategoryRemainAccessibleAtLargeRtlFont() {
+        val repo = Catalog()
+        val vm = vm(repo)
+        val opened = mutableListOf<Long>()
+        rule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(LocalDensity.current.density, 2f),
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+            ) {
+                Box(Modifier.width(320.dp)) {
+                    CustomerHomeDiscoveryRoute(
+                        deliveryAddress = "Home · Synthetic Demo Drop-off", onDeliveryAddress = {}, onBrowse = {},
+                        onSearch = {}, cartItemCount = 0, onCart = {}, imageBaseUrl = "", onStore = {},
+                        onProduct = { opened += it.id }, viewModel = vm, onFoodOrderHistory = {}, onFoodUpdates = {},
+                    )
+                }
+            }
+        }
+        val feed = rule.onNodeWithTag("home-content")
+        feed.performScrollToNode(hasText("Explore Restaurants"))
+        rule.onNodeWithText("Explore Restaurants").assertIsDisplayed()
+        feed.performScrollToNode(hasText("Explore Dishes"))
+        rule.onNodeWithText("Explore Dishes").assertIsDisplayed()
+        feed.performScrollToNode(hasTestTag("global-dish-120"))
+        rule.onNodeWithTag("global-dish-120").assertIsDisplayed()
+        rule.onNodeWithText("Biryani 120").assertHasClickAction().performClick()
+        rule.runOnIdle { assertEquals(listOf(120L), opened) }
+        feed.performScrollToNode(hasTestTag("home-global-categories"))
+        rule.onNodeWithTag("home-global-categories").performScrollToNode(hasTestTag("global-category-chinese"))
+        rule.onNodeWithTag("global-category-chinese").performClick().assertIsSelected()
+        feed.performScrollToNode(hasText("Explore Restaurants"))
+        rule.onNodeWithText("Explore Restaurants").assertIsDisplayed()
+        rule.runOnIdle {
+            assertEquals(listOf(DiscoveryResultKind.RESTAURANTS), vm.state.value.global!!.visibleKinds)
+            assertFalse(repo.reads.any { it.startsWith("chinese|DISHES") })
         }
     }
 
