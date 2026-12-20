@@ -6,6 +6,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -50,6 +53,7 @@ internal fun MarketCatalog(
     onLoadMore: () -> Unit,
     backLabel: String,
     modifier: Modifier,
+    onScroll: ((Long?, CatalogScroll) -> Unit)?,
 ) {
     val header: @Composable () -> Unit = {
         BazaarillaScreenHeader(
@@ -63,10 +67,38 @@ internal fun MarketCatalog(
         val scale = LocalDensity.current.fontScale
         val scrollHeader = scale >= 1.6f || maxHeight < 440.dp || (state.store?.name?.length ?: 0) > 40
         val grid = scale < 2f && maxWidth >= Design.screenInset * 2 + 10.dp + 162.dp * scale.coerceAtLeast(1f) * 2
+        val ready = !state.isLoading && state.store != null
+        val gridState = if (onScroll == null) {
+            rememberLazyGridState()
+        } else remember(ready, state.selectedCategoryId, grid, scrollHeader) {
+            // The initial loading grid has no products. Resolve the stable key only
+            // after the catalog and all previously loaded pages have been hydrated.
+            val keys = buildList {
+                if (scrollHeader) add("header")
+                if (state.store != null || state.disclosures.isNotEmpty()) add("merchant")
+                if (state.categories.isNotEmpty()) add("filters")
+                addAll(state.products.map { "product:${it.id}" })
+                if (!state.isLastPage) add("more")
+            }
+            val index = keys.indexOf(state.scroll.key)
+            if (ready && index >= 0) LazyGridState(index, state.scroll.offset) else LazyGridState()
+        }
+        LaunchedEffect(gridState, ready, state.selectedCategoryId) {
+            if (ready && onScroll != null) {
+                snapshotFlow {
+                    val item = gridState.layoutInfo.visibleItemsInfo
+                        .firstOrNull { it.index == gridState.firstVisibleItemIndex }
+                    item?.key?.let { CatalogScroll(it as String, gridState.firstVisibleItemScrollOffset) }
+                }.collect { scroll ->
+                    if (scroll != null) onScroll(state.selectedCategoryId, scroll)
+                }
+            }
+        }
         Column {
             if (!scrollHeader) header()
             LazyVerticalGrid(
                 columns = GridCells.Fixed(if (grid) 2 else 1),
+                state = gridState,
                 modifier = Modifier.fillMaxSize().testTag("market-grid"),
                 contentPadding = PaddingValues(Design.screenInset),
                 verticalArrangement = Arrangement.spacedBy(Design.spacingMedium),
@@ -95,7 +127,7 @@ internal fun MarketCatalog(
                         }
                     }
                     else -> {
-                        items(state.products, key = { it.id }) { product ->
+                        items(state.products, key = { "product:${it.id}" }) { product ->
                             ProductCard(
                                 product, imageBaseUrl, { onProductClick(product.id) },
                                 bazaarilla = true, market = true, verifiedCurrency = product.marketCurrency(state.store),

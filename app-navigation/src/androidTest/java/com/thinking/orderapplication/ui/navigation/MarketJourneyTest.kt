@@ -178,15 +178,19 @@ class MarketJourneyTest {
     }
 
     @Test fun catalogRestoresScrollAndVerifiedOffer() {
-        val restore = StateRestorationTester(compose)
-        restore.setContent {
-            StoreCatalogScreen(catalog, "", {}, {}, {}, 0, {}, {}, {}, bazaarilla = true, market = true)
+        val state = mutableStateOf(catalog)
+        compose.setContent {
+            StoreCatalogScreen(state.value, "", {}, {}, {}, 0, {}, {}, {}, bazaarilla = true, market = true,
+                onScroll = { _, scroll -> state.value = state.value.copy(scroll = scroll) })
         }
         val price = BigDecimal("74.00").catalogPrice("INR")
         compose.onAllNodesWithText("Price: $price")[0].assertExists()
         compose.onNodeWithTag("market-grid").performScrollToNode(hasText("Product 10"))
         val before = compose.onNodeWithText("Product 10").fetchSemanticsNode().boundsInRoot
-        restore.emulateSavedInstanceStateRestore()
+        val saved = state.value
+        compose.runOnIdle { state.value = StoreCatalogUiState() }
+        compose.onNodeWithTag("market-grid").assertIsDisplayed()
+        compose.runOnIdle { state.value = saved }
         assertEquals(before, compose.onNodeWithText("Product 10").fetchSemanticsNode().boundsInRoot)
     }
 

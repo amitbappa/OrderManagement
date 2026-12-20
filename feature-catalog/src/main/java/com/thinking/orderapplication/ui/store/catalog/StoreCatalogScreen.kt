@@ -77,6 +77,7 @@ fun StoreCatalogRoute(
         modifier = modifier,
         market = market,
         onUpdates = onUpdates,
+        onScroll = viewModel::rememberScroll,
     )
 }
 
@@ -97,10 +98,11 @@ fun StoreCatalogScreen(
     modifier: Modifier = Modifier,
     market: Boolean = false,
     onUpdates: (() -> Unit)? = null,
+    onScroll: ((Long?, CatalogScroll) -> Unit)? = null,
 ) = BazaarillaTheme(enabled = bazaarilla) {
     if (market) {
         MarketCatalog(state, imageBaseUrl, onBack, onProductClick, onCartClick, cartItemCount,
-            onCategorySelected, onRetry, onLoadMore, backLabel, modifier)
+            onCategorySelected, onRetry, onLoadMore, backLabel, modifier, onScroll)
         return@BazaarillaTheme
     }
     Scaffold(modifier = modifier, topBar = {
