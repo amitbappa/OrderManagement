@@ -122,7 +122,7 @@ fun StoreListScreen(
                 TextButton(onClick = onLogout) { Text("Logout") }
             }
         }
-        if (bazaarilla) BazaarillaScreenHeader("Stores", reflowTitle = market, actions = actions)
+        if (bazaarilla) BazaarillaScreenHeader("Stores", reflowTitle = market || onUpdates != null, actions = actions)
         else TopAppBar(title = { Text("Stores") }, actions = actions)
     }) { padding ->
         when {

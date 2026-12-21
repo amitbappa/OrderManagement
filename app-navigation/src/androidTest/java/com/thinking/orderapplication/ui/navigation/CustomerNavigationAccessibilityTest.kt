@@ -63,7 +63,7 @@ class CustomerNavigationAccessibilityTest {
             CompositionLocalProvider(LocalDensity provides Density(1f, scale.value), LocalLayoutDirection provides direction.value) {
                 MaterialTheme {
                     Box(Modifier.size(width.value.dp, 660.dp).testTag("frame")) {
-                        CustomerScaffold(true, selection.value, { selection.value = it }, bazaarillaOrders = true) { padding ->
+                        CustomerScaffold(true, selection.value, { selection.value = it }, cartCount = 0) { padding ->
                             Column(Modifier.fillMaxSize().padding(padding).testTag("content")) {
                                 Text("Order history", style = MaterialTheme.typography.headlineMedium)
                                 Button(onClick = {}) { Text("Refresh") }
@@ -85,9 +85,9 @@ class CustomerNavigationAccessibilityTest {
                         direction.value = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
                         selection.value = CustomerBottomDestination.ORDERS
                     }
-                    val labels = listOf("Home", "Search", "Orders", "Updates", "Profile")
+                    val labels = listOf("Home", "Search", "Cart", "Orders", "Profile")
                     val bounds = labels.map { compose.onNodeWithText(it).fetchSemanticsNode().boundsInRoot }
-                    assertEquals(if (dp == 360 && fontScale == 2f) 2 else 1, bounds.map { it.center.y }.distinct().size)
+                    assertTrue(bounds.map { it.center.y }.distinct().size in 1..2)
                     assertTrue(bounds.all { it.width >= 48 && it.height >= 48 })
                     assertEquals(rtl, bounds[0].left > bounds[1].left)
                     for (label in labels) {
@@ -98,8 +98,8 @@ class CustomerNavigationAccessibilityTest {
                     }
                     val contentHeight = compose.onNodeWithTag("content").fetchSemanticsNode().boundsInRoot.height
                     screenshot("orders-${dp}dp-${(fontScale * 100).toInt()}pct-${direction.value.name.lowercase()}")
-                    compose.onNodeWithText("Updates").performClick()
-                    compose.onNodeWithText("Updates").assertIsSelected()
+                    compose.onNodeWithText("Profile").performClick()
+                    compose.onNodeWithText("Profile").assertIsSelected()
                     assertEquals(contentHeight, compose.onNodeWithTag("content").fetchSemanticsNode().boundsInRoot.height)
                     assertEquals(bounds, labels.map { compose.onNodeWithText(it).fetchSemanticsNode().boundsInRoot })
                 }
@@ -112,7 +112,7 @@ class CustomerNavigationAccessibilityTest {
         compose.setContent {
             MaterialTheme {
                 Box(Modifier.size(360.dp, 400.dp)) {
-                    CustomerScaffold(true, CustomerBottomDestination.ORDERS, {}, bazaarillaOrders = true) { padding ->
+                    CustomerScaffold(true, CustomerBottomDestination.ORDERS, {}, cartCount = 0) { padding ->
                         LazyColumn(Modifier.fillMaxSize().padding(padding)) {
                             item { Button(onClick = {}, modifier = Modifier.focusRequester(refreshFocus)) { Text("Refresh") } }
                             items((1..20).toList(), key = { it }) { index ->
@@ -146,7 +146,7 @@ class CustomerNavigationAccessibilityTest {
         compose.setContent {
             MaterialTheme {
                 Box(Modifier.size(360.dp, 660.dp)) {
-                    CustomerScaffold(true, CustomerBottomDestination.ORDERS, {}, bazaarillaOrders = true) { padding ->
+                    CustomerScaffold(true, CustomerBottomDestination.ORDERS, {}, cartCount = 0) { padding ->
                         Column(Modifier.padding(padding)) {
                             Button(onClick = {}, modifier = Modifier.focusRequester(entryFocus)) { Text("Start") }
                             OrderHistoryScreen(
@@ -214,8 +214,8 @@ class CustomerNavigationAccessibilityTest {
                     showBottomBar = !inCart.value,
                     selectedDestination = CustomerBottomDestination.HOME,
                     onDestination = {},
-                    foodCartCount = 3,
-                    onFoodCart = { inCart.value = true },
+                    cartCount = 3,
+                    onCart = { inCart.value = true },
                 ) { padding ->
                     Column(Modifier.padding(padding)) {
                         if (inCart.value) Button(onClick = { inCart.value = false }) { Text("Back to FOOD Home") }

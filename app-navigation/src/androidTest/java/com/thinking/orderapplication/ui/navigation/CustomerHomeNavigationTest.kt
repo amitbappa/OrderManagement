@@ -63,7 +63,7 @@ class CustomerHomeNavigationTest {
     @get:Rule val composeRule = createComposeRule()
 
     @Test
-    fun foodDiscoveryAndUpdatesUseExistingActionsWhileMarketKeepsItsHeaderCart() {
+    fun foodAndMarketDiscoveryShareUpdatesWithoutHeaderCart() {
         val preview = mutableStateOf(OrderChannel.FOOD)
         val actions = mutableListOf<String>()
         composeRule.setContent {
@@ -78,7 +78,7 @@ class CustomerHomeNavigationTest {
                     onFoodOrderHistory = { actions += "orders" },
                     previewChannel = preview.value,
                     onPreviewChannelChange = { preview.value = it },
-                    onFoodUpdates = { actions += "updates" },
+                    onUpdates = { actions += "updates" },
                 )
             }
         }
@@ -90,11 +90,11 @@ class CustomerHomeNavigationTest {
         composeRule.onNodeWithTag("home-content").performScrollToNode(hasText("View orders"))
         composeRule.onNodeWithText("View orders").performClick()
         composeRule.onNodeWithContentDescription("Market mode").performClick()
-        composeRule.onNodeWithContentDescription("Updates").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("Cart, 3 items").performClick()
+        composeRule.onNodeWithContentDescription("Updates").performClick()
+        composeRule.onNodeWithContentDescription("Cart, 3 items").assertDoesNotExist()
         composeRule.runOnIdle {
             assertEquals(OrderChannel.MARKET, preview.value)
-            assertEquals(listOf("updates", "search:FOOD", "browse:FOOD", "orders", "cart:MARKET"), actions)
+            assertEquals(listOf("updates", "search:FOOD", "browse:FOOD", "orders", "updates"), actions)
         }
     }
 
@@ -114,7 +114,7 @@ class CustomerHomeNavigationTest {
                             deliveryAddress = "Home · Synthetic Demo Drop-off",
                             onDeliveryAddress = { addressClicks++ },
                             onBrowse = {}, onSearch = {}, cartItemCount = 0, onCart = {},
-                            onFoodOrderHistory = {}, onFoodUpdates = { updatesClicks++ },
+                            onFoodOrderHistory = {}, onUpdates = { updatesClicks++ },
                         )
                     }
                 }

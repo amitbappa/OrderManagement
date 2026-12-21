@@ -82,7 +82,7 @@ class MarketJourneyTest {
                 LocalLayoutDirection provides direction.value,
             ) {
                 Box(Modifier.size(width.value.dp, 850.dp).testTag("frame")) {
-                    CustomerScaffold(true, CustomerBottomDestination.HOME, {}, bazaarillaMarket = true) { padding ->
+                    CustomerScaffold(true, CustomerBottomDestination.HOME, {}, cartCount = 2) { padding ->
                         Box(Modifier.padding(padding).consumeWindowInsets(padding)) {
                             key(width.value, scale.value, direction.value, scene.value) {
                                 MarketScene(scene.value, 2)
@@ -101,8 +101,8 @@ class MarketJourneyTest {
                     scene.value = page
                 }
                 val name = "$page-$dp-${(font * 100).toInt()}-$dir"
-                compose.onNodeWithContentDescription("Cart, 2 items").assertIsDisplayed()
-                compose.onNodeWithText("Updates").assertIsDisplayed()
+                compose.onNodeWithContentDescription("Cart, 2 items across FOOD and MARKET").assertIsDisplayed()
+                compose.onNodeWithContentDescription("Updates").assertExists()
                 compose.onNodeWithText("Profile").assertIsDisplayed()
                 capture(name)
                 when (page) {
@@ -143,14 +143,14 @@ class MarketJourneyTest {
         when (scene) {
             "Home" -> CustomerHomeRoute(
                 "Home · Synthetic Demo Drop-off, Kolkata", {}, {}, {}, count, {},
-                initialChannel = OrderChannel.MARKET, onFoodOrderHistory = {},
+                initialChannel = OrderChannel.MARKET, onFoodOrderHistory = {}, onUpdates = {},
             )
             "Stores" -> StoreListScreen(
                 StoreListUiState(false, listOf(store)), "", {}, {}, {}, {}, {}, {},
-                count, showLegacyAccountActions = false, bazaarilla = true, market = true,
+                count, showLegacyAccountActions = false, bazaarilla = true, market = true, onUpdates = {},
             )
             "Catalog" -> StoreCatalogScreen(catalog, "", {}, {}, {}, count, {}, {}, {},
-                bazaarilla = true, market = true)
+                bazaarilla = true, market = true, onUpdates = {})
             else -> ProductDetailsScreen(
                 "", ProductDetailsUiState(false, products.first().copy(
                         currency = "INR", variants = listOf(products.first().variants.single().copy(currency = "INR")),
@@ -158,7 +158,7 @@ class MarketJourneyTest {
                     selectedVariantId = 1,
                     disclosures = ProductDisclosureState.Verified(mapOf("quantity" to "250", "unit" to "GRAM")),
                 ), {}, {}, {}, {}, {}, {}, {}, {}, count, { _, _ -> }, {},
-                bazaarilla = true, market = true,
+                bazaarilla = true, market = true, onUpdates = {},
             )
         }
     }
@@ -175,7 +175,7 @@ class MarketJourneyTest {
                 LocalLayoutDirection provides direction.value,
             ) {
                 Box(Modifier.size(width.value.dp, 850.dp).testTag("frame")) {
-                    CustomerScaffold(true, CustomerBottomDestination.HOME, {}, bazaarillaMarket = true) { padding ->
+                    CustomerScaffold(true, CustomerBottomDestination.HOME, {}, cartCount = count.value) { padding ->
                         Box(Modifier.padding(padding).consumeWindowInsets(padding)) {
                             key(width.value, scale.value, direction.value, scene.value) {
                                 MarketScene(scene.value, count.value)
@@ -197,9 +197,8 @@ class MarketJourneyTest {
                     }
                     val name = "badge-$n-$page-$dp-${(font * 100).toInt()}-$dir"
                     val description = when (n) {
-                        0 -> "Cart"
-                        1 -> "Cart, 1 item"
-                        else -> "Cart, $n items"
+                        1 -> "Cart, 1 item across FOOD and MARKET"
+                        else -> "Cart, $n items across FOOD and MARKET"
                     }
                     val cart = compose.onNodeWithContentDescription(description).assertIsDisplayed().assertHasClickAction()
                     val badge = compose.onNodeWithTag("cart-badge", useUnmergedTree = true)
@@ -230,7 +229,7 @@ class MarketJourneyTest {
                             "$description | $visible | action=$action | text=$bounds | glyph=${lineWidth}x$lineHeight")
                         capture("$name-cart", cart)
                     }
-                    compose.onNodeWithText("Updates").assertIsDisplayed()
+                    compose.onNodeWithContentDescription("Updates").assertExists()
                     compose.onNodeWithText("Profile").assertIsDisplayed()
                     capture(name)
                 }

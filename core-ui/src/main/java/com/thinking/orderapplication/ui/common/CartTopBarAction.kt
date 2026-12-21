@@ -2,6 +2,7 @@ package com.thinking.orderapplication.ui.common
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -22,9 +23,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -88,16 +92,44 @@ fun CartBadgeIcon(
     contentDescription: String?,
     badgeColor: Color = MaterialTheme.colorScheme.error,
     outlined: Boolean = false,
+    inlineBadge: Boolean = false,
 ) {
+    val icon = if (outlined) Icons.Outlined.ShoppingCart else Icons.Filled.ShoppingCart
+    if (inlineBadge && itemCount > 0) {
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = contentDescription)
+            Box(Modifier.clearAndSetSemantics {}.background(badgeColor, CircleShape).padding(horizontal = 4.dp, vertical = 2.dp)) {
+                Text(cartBadgeText(itemCount), Modifier.testTag("cart-badge"),
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Ltr),
+                    maxLines = 1, softWrap = false)
+            }
+        }
+        return
+    }
     BadgedBox(
         badge = {
             if (itemCount > 0) {
-                Badge(containerColor = badgeColor) { Text(cartBadgeText(itemCount)) }
+                Badge(containerColor = badgeColor) {
+                    Text(cartBadgeText(itemCount), Modifier.testTag("cart-badge"),
+                        style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Ltr))
+                }
             }
         },
     ) {
-        Icon(if (outlined) Icons.Outlined.ShoppingCart else Icons.Filled.ShoppingCart, contentDescription = contentDescription)
+        Icon(icon, contentDescription = contentDescription)
     }
 }
+
+@Composable
+fun cartNavigationIconWidth(count: Int): Dp {
+    if (!useInlineCartNavigationBadge(count)) return BazaarillaDesign.touchTarget
+    val style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Ltr)
+    val width = rememberTextMeasurer().measure(cartBadgeText(count), style, softWrap = false).size.width
+    return with(LocalDensity.current) { width.toDp() } + 24.dp + 2.dp + 8.dp
+}
+
+@Composable
+fun useInlineCartNavigationBadge(count: Int): Boolean = count >= 10 || count > 0 && LocalDensity.current.fontScale > 1.15f
 
 private fun cartBadgeText(count: Int) = if (count > 99) "99+" else count.toString()

@@ -59,6 +59,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -121,8 +122,8 @@ fun CustomerHomeRoute(
     previewChannel: OrderChannel? = null,
     onPreviewChannelChange: ((OrderChannel) -> Unit)? = null,
     homeOwnerId: String? = null,
-    onFoodUpdates: (() -> Unit)? = null,
-    foodHomeMenu: FoodHomeMenuActions? = null,
+    onUpdates: (() -> Unit)? = null,
+    homeMenu: HomeMenuActions? = null,
     marketResults: LazyListScope.() -> Unit = {},
     marketResultsReady: Boolean = true,
     marketResultKeys: List<String> = emptyList(),
@@ -143,22 +144,25 @@ fun CustomerHomeRoute(
     val modernMarket = selectedChannel == OrderChannel.MARKET && onFoodOrderHistory != null
     val scale = LocalDensity.current.fontScale
     val shortWindow = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() < 500.dp }
-    val marketHeader: @Composable () -> Unit = {
-        MarketHeader(deliveryAddress, onDeliveryAddress, onSelect, cartItemCount) { onCart(selectedChannel) }
+    val modernHome = modernFood || modernMarket
+    val headerKey = if (modernFood) "food-header" else "market-header"
+    val homeHeader: @Composable () -> Unit = {
+        key(homeOwnerId) {
+            HomeDeliveryContext(
+                deliveryAddress, selectedChannel, onDeliveryAddress, onUpdates,
+                cartItemCount, { onCart(selectedChannel) },
+            ) { HomeMasthead(selectedChannel, onSelect, onDeliveryAddress, homeMenu) }
+        }
     }
-    BazaarillaTheme(enabled = modernFood || modernMarket) {
-        val scrollHeader = modernMarket && (scale >= 1.6f || shortWindow)
+    BazaarillaTheme(enabled = modernHome) {
+        val scrollHeader = modernHome && (scale >= 1.6f || shortWindow)
         Scaffold(modifier = modifier) { scaffoldPadding ->
             val direction = LocalLayoutDirection.current
             // Compose the fixed header and discovery feed in reading order. A separate
             // Scaffold top-bar slot puts the feed before the header in keyboard traversal.
             Column(Modifier.fillMaxSize()) {
-                if (modernFood && onFoodUpdates != null) {
-                    FoodHomeDeliveryContext(deliveryAddress, onDeliveryAddress, onFoodUpdates) {
-                        FoodHomeMasthead(selectedChannel, onSelect, onDeliveryAddress, foodHomeMenu)
-                    }
-                } else if (modernMarket) {
-                    if (!scrollHeader) marketHeader()
+                if (modernHome) {
+                    if (!scrollHeader) homeHeader()
                 } else {
                     CompactDeliveryHeader(
                         address = deliveryAddress,
@@ -209,7 +213,10 @@ fun CustomerHomeRoute(
                     var foodOffset by rememberSaveable { mutableStateOf(0) }
                     val initialFoodAnchor = remember { foodAnchor }
                     var restoringFood by remember { mutableStateOf(modernFood && foodResultKeys != null && initialFoodAnchor != null) }
-                    val foodPrefixKeys = listOf("search-FOOD", "food-discovery-banner", "categories-FOOD")
+                    val foodPrefixKeys = buildList {
+                        if (scrollHeader) add(headerKey)
+                        addAll(listOf("search-FOOD", "food-discovery-banner", "categories-FOOD"))
+                    }
                     val waitingForFood = restoringFood && foodResultKeys != null &&
                         !foodResultsReady && initialFoodAnchor !in foodPrefixKeys
                     LaunchedEffect(restoringFood, waitingForFood, foodResultKeys) {
@@ -222,9 +229,10 @@ fun CustomerHomeRoute(
                                     initialFoodAnchor?.endsWith("-DISHES") == true -> "global-section-DISHES"
                                 initialFoodAnchor?.startsWith("global-store-") == true ||
                                     initialFoodAnchor?.endsWith("-RESTAURANTS") == true -> "global-section-RESTAURANTS"
+                                initialFoodAnchor == "food-header" -> "search-FOOD"
                                 else -> "categories-FOOD"
                             }
-                            val fallback = keys.indexOf(section).takeIf { it >= 0 } ?: 2
+                            val fallback = keys.indexOf(section).takeIf { it >= 0 } ?: 0
                             restoredListState.requestScrollToItem(if (exact >= 0) exact else fallback,
                                 if (exact >= 0) foodOffset else 0)
                             restoringFood = false
@@ -305,6 +313,7 @@ fun CustomerHomeRoute(
                                 val nearTop = index == 0 && offset < 32
                                 val scrollingDown = index > previousIndex || index == previousIndex && offset > previousOffset
                                 when {
+                                    modernHome -> onBottomBarVisibilityChange(true)
                                     nearTop -> onBottomBarVisibilityChange(true)
                                     isScrollInProgress -> onBottomBarVisibilityChange(!scrollingDown)
                                 }
@@ -318,7 +327,7 @@ fun CustomerHomeRoute(
                         contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(if (modernFood) BazaarillaDesign.screenInset else 20.dp),
                     ) {
-                        if (scrollHeader) item(key = "market-header") { marketHeader() }
+                        if (scrollHeader) item(key = headerKey) { homeHeader() }
                         item(key = "search-${selectedChannel.name}") {
                             ScopedSearchBar(
                                 channel = selectedChannel,
@@ -497,10 +506,13 @@ private fun CompactDeliveryHeader(
 }
 
 @Composable
-private fun FoodHomeDeliveryContext(
+private fun HomeDeliveryContext(
     address: String,
+    channel: OrderChannel,
     onAddress: () -> Unit,
-    onUpdates: () -> Unit,
+    onUpdates: (() -> Unit)?,
+    cartItemCount: Int,
+    onCart: () -> Unit,
     channelSelector: @Composable () -> Unit,
 ) {
     Surface(color = MaterialTheme.colorScheme.background) {
@@ -516,8 +528,10 @@ private fun FoodHomeDeliveryContext(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingSmall),
                 ) {
-                    DeliveryAddress(address, onAddress, Modifier.weight(1f), grouped = true, singleLinePreview = singleLinePreview)
-                    BazaarillaUpdatesAction(onUpdates)
+                    DeliveryAddress(address, onAddress, Modifier.weight(1f), grouped = true,
+                        singleLinePreview = singleLinePreview, market = channel == OrderChannel.MARKET)
+                    if (onUpdates != null) BazaarillaUpdatesAction(onUpdates)
+                    else CartTopBarAction(cartItemCount, onCart, bazaarilla = true, inlineBadge = true)
                 }
             }
         }
@@ -531,9 +545,15 @@ private fun DeliveryAddress(
     modifier: Modifier = Modifier,
     grouped: Boolean = false,
     singleLinePreview: Boolean = false,
+    market: Boolean = false,
 ) {
     val description = stringResource(R.string.home_delivery_address)
-    val containerColor = if (grouped) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
+    val containerColor = when {
+        grouped && market -> BazaarillaDesign.marketSupportingSurface
+        grouped -> MaterialTheme.colorScheme.primaryContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    val accent = if (market) BazaarillaDesign.statusSuccess else MaterialTheme.colorScheme.primary
     val addressDirection = remember(address) {
         if (Bidi(address, Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT).baseIsLeftToRight()) LayoutDirection.Ltr else LayoutDirection.Rtl
     }
@@ -549,7 +569,7 @@ private fun DeliveryAddress(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(horizontal = if (grouped) BazaarillaDesign.spacingMedium else 0.dp, vertical = 4.dp),
         ) {
-            Icon(if (grouped) Icons.Outlined.Place else Icons.Filled.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Icon(if (grouped) Icons.Outlined.Place else Icons.Filled.LocationOn, contentDescription = null, tint = accent)
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -563,12 +583,12 @@ private fun DeliveryAddress(
                         modifier = Modifier.fillMaxWidth(),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = if (singleLinePreview) 1 else 2,
+                        maxLines = if (singleLinePreview) 1 else if (grouped) Int.MAX_VALUE else 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            if (grouped) Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            if (grouped) Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = accent)
         }
     }
 }

@@ -29,7 +29,6 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Text
@@ -55,6 +54,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.thinking.orderapplication.app.navigation.R
 import com.thinking.orderapplication.ui.common.CartBadgeIcon
+import com.thinking.orderapplication.ui.common.cartNavigationIconWidth
+import com.thinking.orderapplication.ui.common.useInlineCartNavigationBadge
 import com.thinking.orderapplication.ui.common.BazaarillaNavigationBar
 import com.thinking.orderapplication.ui.common.bazaarillaNavigationItemColors
 import com.thinking.orderapplication.ui.theme.BazaarillaDesign
@@ -69,6 +70,7 @@ internal enum class CustomerBottomDestination(
     HOME(CustomerRoute.HOME, R.string.customer_nav_home, Icons.Filled.Home),
     SEARCH(CustomerRoute.SEARCH, R.string.customer_nav_search, Icons.Filled.Search, Icons.Outlined.Search),
     ORDERS(CustomerRoute.ACCOUNT_ORDERS, R.string.customer_nav_orders, Icons.AutoMirrored.Filled.List, Icons.AutoMirrored.Outlined.List),
+    // Preserve the serialized value used by older saved navigation states. It is never displayed.
     NOTIFICATIONS(CustomerRoute.NOTIFICATIONS, R.string.customer_nav_updates, Icons.Filled.Notifications),
     PROFILE(CustomerRoute.PROFILE, R.string.customer_nav_profile, Icons.Filled.Person, Icons.Outlined.Person),
 }
@@ -78,14 +80,10 @@ internal fun CustomerScaffold(
     showBottomBar: Boolean,
     selectedDestination: CustomerBottomDestination,
     onDestination: (CustomerBottomDestination) -> Unit,
-    foodCartCount: Int? = null,
-    onFoodCart: () -> Unit = {},
-    bazaarillaOrders: Boolean = false,
-    bazaarillaSearch: Boolean = false,
-    bazaarillaMarket: Boolean = false,
+    cartCount: Int = 0,
+    onCart: () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    val bazaarilla = foodCartCount != null || bazaarillaOrders || bazaarillaSearch || bazaarillaMarket
     val visibility = remember { MutableTransitionState(showBottomBar) }
     visibility.targetState = showBottomBar
     var restoreCartFocus by remember { mutableStateOf(false) }
@@ -102,7 +100,7 @@ internal fun CustomerScaffold(
     Column(Modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.weight(1f).focusRestorer().focusGroup().semantics { isTraversalGroup = true },
-            containerColor = if (bazaarilla) BazaarillaDesign.background else MaterialTheme.colorScheme.background,
+            containerColor = if (showBottomBar) BazaarillaDesign.background else MaterialTheme.colorScheme.background,
             contentWindowInsets = contentInsets,
         ) { padding -> Box(Modifier.fillMaxSize()) { content(padding) } }
         AnimatedVisibility(
@@ -110,21 +108,17 @@ internal fun CustomerScaffold(
             enter = slideInVertically(initialOffsetY = { it }),
             exit = slideOutVertically(targetOffsetY = { it }),
         ) {
-            BazaarillaTheme(enabled = bazaarilla) {
-                val destinations = if (foodCartCount == null) CustomerBottomDestination.entries
-                else CustomerBottomDestination.entries.filter { it != CustomerBottomDestination.NOTIFICATIONS }
-                val items = buildList<CustomerBottomDestination?> {
-                    destinations.forEach { destination ->
-                        if (foodCartCount != null && destination == CustomerBottomDestination.ORDERS) add(null)
-                        add(destination)
-                    }
-                }
+            BazaarillaTheme {
+                val items = listOf(CustomerBottomDestination.HOME, CustomerBottomDestination.SEARCH, null,
+                    CustomerBottomDestination.ORDERS, CustomerBottomDestination.PROFILE)
                 val labels = items.map { stringResource(it?.labelRes ?: R.string.customer_nav_cart) }
-                val colors = if (bazaarilla) bazaarillaNavigationItemColors() else NavigationBarItemDefaults.colors()
-                BazaarillaNavigationBar(labels, bazaarilla) { index, labelLines ->
+                val colors = bazaarillaNavigationItemColors()
+                val count = cartCount.coerceAtLeast(0)
+                val cartWidth = cartNavigationIconWidth(count)
+                val minimumWidths = items.map { if (it == null) cartWidth else BazaarillaDesign.touchTarget }
+                BazaarillaNavigationBar(labels, true, minimumWidths) { index, labelLines ->
                     val destination = items[index]
                     val selected = destination == selectedDestination
-                    val count = foodCartCount?.coerceAtLeast(0) ?: 0
                     val description = if (destination == null)
                         pluralStringResource(R.plurals.customer_nav_cart_total, count, count) else null
                     var focused by remember { mutableStateOf(false) }
@@ -144,7 +138,7 @@ internal fun CustomerScaffold(
                             if (destination == null) {
                                 restoreCartFocus = focused
                                 cartHidden = false
-                                onFoodCart()
+                                onCart()
                             } else onDestination(destination)
                         },
                         modifier = Modifier.focusRequester(focusRequester)
@@ -154,9 +148,10 @@ internal fun CustomerScaffold(
                             },
                         icon = {
                             if (destination == null) {
-                                CartBadgeIcon(count, null, MaterialTheme.colorScheme.primary, outlined = true)
+                                CartBadgeIcon(count, null, MaterialTheme.colorScheme.primary, outlined = true,
+                                    inlineBadge = useInlineCartNavigationBadge(count))
                             } else {
-                                val icon = if (bazaarilla && !selected) destination.outline else destination.icon
+                                val icon = if (!selected) destination.outline else destination.icon
                                 Icon(icon, contentDescription = null)
                             }
                         },
@@ -190,12 +185,6 @@ internal fun isCustomerBottomBarRoute(route: String?): Boolean = route in setOf(
 )
 
 internal fun isCustomerTopCartRoute(route: String?): Boolean = route in setOf(
-    CustomerRoute.HOME,
-    CustomerRoute.SEARCH,
-    CustomerRoute.STORES,
-    CustomerRoute.STORE_CATALOG,
-    CustomerRoute.PRODUCTS,
-    CustomerRoute.PRODUCT,
     CustomerRoute.WISHLIST,
     CustomerRoute.ACCOUNT_WISHLIST,
 )

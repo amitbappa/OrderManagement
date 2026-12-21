@@ -126,6 +126,7 @@ fun CustomerSearchRoute(
     imageBaseUrl: String = "",
     requestedChannel: OrderChannel? = null,
     onSearchRequestConsumed: () -> Unit = {},
+    onUpdates: (() -> Unit)? = null,
     viewModel: CustomerSearchViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -139,6 +140,7 @@ fun CustomerSearchRoute(
         state = state,
         cartItemCount = cartItemCount,
         onCart = onCart,
+        onUpdates = onUpdates,
         onQuery = viewModel::updateQuery,
         onFilter = viewModel::selectFilter,
         onRetry = viewModel::load,

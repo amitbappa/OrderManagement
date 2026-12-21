@@ -96,7 +96,7 @@ class GlobalHomeDiscoveryTest {
                 CustomerHomeDiscoveryRoute(
                     deliveryAddress = "Home · Synthetic Demo Drop-off",
                     onDeliveryAddress = {}, onBrowse = {}, onSearch = {}, cartItemCount = 0, onCart = {},
-                    imageBaseUrl = "", onStore = {}, viewModel = vm, onFoodOrderHistory = {}, onFoodUpdates = {},
+                    imageBaseUrl = "", onStore = {}, viewModel = vm, onFoodOrderHistory = {}, onUpdates = {},
                 )
             }
         }
@@ -177,7 +177,7 @@ class GlobalHomeDiscoveryTest {
             CustomerHomeDiscoveryRoute(
                 deliveryAddress = "Home · Synthetic Demo Drop-off", onDeliveryAddress = {}, onBrowse = {}, onSearch = {},
                 cartItemCount = 0, onCart = {}, imageBaseUrl = "", onStore = {}, viewModel = vm,
-                onFoodOrderHistory = {}, onFoodUpdates = {},
+                onFoodOrderHistory = {}, onUpdates = {},
             )
         }
         val feed = rule.onNodeWithTag("home-content")
@@ -211,7 +211,7 @@ class GlobalHomeDiscoveryTest {
                     CustomerHomeDiscoveryRoute(
                         deliveryAddress = "Home · Synthetic Demo Drop-off", onDeliveryAddress = {}, onBrowse = {},
                         onSearch = {}, cartItemCount = 0, onCart = {}, imageBaseUrl = "", onStore = {},
-                        onProduct = { opened += it.id }, viewModel = vm, onFoodOrderHistory = {}, onFoodUpdates = {},
+                        onProduct = { opened += it.id }, viewModel = vm, onFoodOrderHistory = {}, onUpdates = {},
                     )
                 }
             }

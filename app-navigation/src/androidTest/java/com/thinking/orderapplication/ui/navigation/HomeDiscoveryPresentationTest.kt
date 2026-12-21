@@ -51,11 +51,11 @@ class HomeDiscoveryPresentationTest {
     @Composable
     private fun Home(channel: OrderChannel, state: MarketHomeDiscoveryState = market, events: MutableList<String> = mutableListOf()) {
         CustomerScaffold(showBottomBar = true, selectedDestination = CustomerBottomDestination.HOME,
-            onDestination = {}, bazaarillaMarket = channel == OrderChannel.MARKET, foodCartCount = 123.takeIf { channel == OrderChannel.FOOD }, onFoodCart = { events += "cart:FOOD" }) { padding ->
+            onDestination = {}, cartCount = 123, onCart = { events += "cart:${channel.name}" }) { padding ->
             CustomerHomeRoute("Home · Synthetic Discovery Drop-off, Kolkata", {}, { events += "browse:${it.name}" },
                 { events += "search:${it.name}" }, 123, { events += "cart:${it.name}" },
                 modifier = Modifier.padding(padding).consumeWindowInsets(padding), initialChannel = channel,
-                onFoodOrderHistory = { events += "orders" }, onFoodUpdates = { events += "updates" },
+                onFoodOrderHistory = { events += "orders" }, onUpdates = { events += "updates" },
                 foodResults = { homeDiscoveryResults(food, "https://example.invalid/", {}, { events += "store:${it.id}" }, onBrowse = { events += "browse:FOOD" }) },
                 marketResultsReady = state.ready, marketResultKeys = state.itemKeys(),
                 marketResults = { marketHomeDiscovery(state, "https://example.invalid/", { events += "retry" },
@@ -118,7 +118,7 @@ class HomeDiscoveryPresentationTest {
     @Test fun keyboardTraversesMarketDiscoveryAfterTheFixedHeader() {
         rule.setContent { Home(OrderChannel.MARKET) }
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
-        rule.onNodeWithContentDescription("Cart, 123 items").performSemanticsAction(SemanticsActions.RequestFocus)
+        rule.onNodeWithContentDescription("Updates").performSemanticsAction(SemanticsActions.RequestFocus)
         for (label in listOf("Search groceries or products", "Browse local stores", "Vegetables", "Fruits", "Fish & Meat", "Dairy", "Snacks", "Beverages", "View all", "Fixture merchant 1", "Fixture merchant 2", "Fixture merchant 3", "Search products", "Fixture product 101")) {
             rule.onRoot().performKeyInput { pressKey(Key.Tab) }
             rule.onAllNodes(hasText(label) and isFocused()).assertCountEquals(1)

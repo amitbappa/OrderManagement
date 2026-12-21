@@ -20,6 +20,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.thinking.orderapplication.domain.model.UserProfile
+import com.thinking.orderapplication.ui.common.BazaarillaBackAction
+import com.thinking.orderapplication.ui.common.BazaarillaScreenHeader
+import com.thinking.orderapplication.ui.common.BazaarillaUpdatesAction
+import com.thinking.orderapplication.ui.theme.BazaarillaDesign
+import com.thinking.orderapplication.ui.theme.BazaarillaTheme
 import com.thinking.orderapplication.ui.common.CustomerActionRow
 import com.thinking.orderapplication.ui.common.CustomerLeadingIcon
 import com.thinking.orderapplication.ui.common.CustomerSectionHeader
@@ -39,6 +44,7 @@ fun ProfileRoute(
     showTopLevelBack: Boolean = true,
     showOrderHistory: Boolean = true,
     customerRootStyle: Boolean = false,
+    onUpdates: (() -> Unit)? = null,
     viewModel: ProfileViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -49,16 +55,17 @@ fun ProfileRoute(
         onPhone = viewModel::updatePhone, onSave = viewModel::saveProfile,
         onDeleteAccount = viewModel::beginAccountDeletion, onBecomeSeller = onBecomeSeller,
         showTopLevelBack = showTopLevelBack, showOrderHistory = showOrderHistory,
-        customerRootStyle = customerRootStyle)
+        customerRootStyle = customerRootStyle, onUpdates = onUpdates)
     if (state.deletionState == AccountDeletionUiState.Confirming ||
         state.deletionState == AccountDeletionUiState.Submitting
     ) {
-        DeleteAccountDialog(
+        BazaarillaTheme(enabled = customerRootStyle) { DeleteAccountDialog(
+            combinedCustomer = customerRootStyle,
             submitting = state.deletionState == AccountDeletionUiState.Submitting,
             error = state.deletionError,
             onDismiss = viewModel::cancelAccountDeletion,
             onConfirm = viewModel::deleteAccount,
-        )
+        ) }
     }
 }
 
@@ -84,25 +91,13 @@ fun ProfileScreen(
     showTopLevelBack: Boolean = true,
     showOrderHistory: Boolean = true,
     customerRootStyle: Boolean = false,
-) {
-    Scaffold(topBar = { TopAppBar(
-        title = { Text("Profile") },
-        navigationIcon = {
-            if (showTopLevelBack) TextButton(onClick = onBack) { Text("Back") }
-        },
-        actions = {
-            if (customerRootStyle) {
-                IconButton(onClick = onRefresh) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh profile")
-                }
-            } else {
-                TextButton(onClick = onRefresh) { Text("Refresh") }
-            }
-        },
-    ) }) { padding ->
+    onUpdates: (() -> Unit)? = null,
+) = BazaarillaTheme(enabled = customerRootStyle) {
+    val content: @Composable (PaddingValues) -> Unit = { padding ->
         when {
             state.isLoading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            state.profile == null -> Column(Modifier.fillMaxSize().padding(padding).padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) { ErrorContent(state.errorMessage ?: "Profile unavailable."); Button(onClick = onRetry) { Text("Retry") } }
+            state.profile == null -> Column(Modifier.fillMaxSize().padding(padding)
+                .then(if (customerRootStyle) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) { ErrorContent(state.errorMessage ?: "Profile unavailable."); Button(onClick = onRetry) { Text("Retry") } }
             else -> if (customerRootStyle) {
                 CustomerProfileContent(
                     state = state,
@@ -142,6 +137,28 @@ fun ProfileScreen(
             }
         }
     }
+    if (customerRootStyle) {
+        Column(Modifier.fillMaxSize()) {
+            BazaarillaScreenHeader(
+                title = "Profile", reflowTitle = true, titleReflowWidth = 200.dp,
+                windowInsets = WindowInsets(0),
+                navigation = { if (showTopLevelBack) BazaarillaBackAction("Back", onBack) },
+                actions = {
+                    IconButton(onClick = onRefresh, modifier = Modifier.size(BazaarillaDesign.touchTarget)) {
+                        Icon(Icons.Filled.Refresh, contentDescription = "Refresh profile", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    onUpdates?.let { BazaarillaUpdatesAction(it) }
+                },
+            )
+            Box(Modifier.weight(1f)) { content(PaddingValues(0.dp)) }
+        }
+    } else {
+        Scaffold(topBar = { TopAppBar(
+            title = { Text("Profile") },
+            navigationIcon = { if (showTopLevelBack) TextButton(onClick = onBack) { Text("Back") } },
+            actions = { TextButton(onClick = onRefresh) { Text("Refresh") } },
+        ) }, content = content)
+    }
 }
 
 @Composable
@@ -171,7 +188,7 @@ private fun CustomerProfileContent(
             ProfileEditor(state, onName, onEmail, onPhone, onSave, onCancel)
             return@Column
         }
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -205,34 +222,38 @@ private fun CustomerProfileContent(
             title = "Edit profile",
             supportingText = "Name, email and phone",
             icon = Icons.Filled.Edit,
-            iconContentDescription = "Edit profile",
+            iconContentDescription = null,
             onClick = onEdit,
             modifier = Modifier.fillMaxWidth(),
+            containerColor = MaterialTheme.colorScheme.surface,
         )
         CustomerActionRow(
-            title = "Manage addresses",
+            title = "Addresses",
             supportingText = "Saved delivery locations",
             icon = Icons.Filled.LocationOn,
-            iconContentDescription = "Addresses",
+            iconContentDescription = null,
             onClick = onAddresses,
             modifier = Modifier.fillMaxWidth(),
+            containerColor = MaterialTheme.colorScheme.surface,
         )
         CustomerActionRow(
             title = "Wishlist",
             supportingText = "Saved products",
             icon = Icons.Filled.FavoriteBorder,
-            iconContentDescription = "Wishlist",
+            iconContentDescription = null,
             onClick = onWishlist,
             modifier = Modifier.fillMaxWidth(),
+            containerColor = MaterialTheme.colorScheme.surface,
         )
         onBecomeSeller?.let { action ->
             CustomerActionRow(
                 title = "Become a seller",
-                supportingText = "Apply to sell on FoodNest",
+                supportingText = "Apply to sell on Bazaarilla",
                 icon = Icons.Filled.Home,
-                iconContentDescription = "Become a seller",
+                iconContentDescription = null,
                 onClick = action,
                 modifier = Modifier.fillMaxWidth(),
+                containerColor = MaterialTheme.colorScheme.surface,
             )
         }
         HorizontalDivider(Modifier.padding(vertical = 4.dp))
@@ -240,22 +261,24 @@ private fun CustomerProfileContent(
         CustomerActionRow(
             title = "Logout",
             icon = Icons.AutoMirrored.Filled.ExitToApp,
-            iconContentDescription = "Logout",
+            iconContentDescription = null,
             onClick = onLogout,
             showChevron = false,
             modifier = Modifier.fillMaxWidth(),
+            containerColor = MaterialTheme.colorScheme.surface,
         )
         CustomerActionRow(
             title = "Delete account",
             supportingText = "Permanently remove this account",
             icon = Icons.Filled.Delete,
-            iconContentDescription = "Delete account",
+            iconContentDescription = null,
             onClick = onDeleteAccount,
             showChevron = false,
             contentColor = MaterialTheme.colorScheme.error,
             iconTint = MaterialTheme.colorScheme.error,
             iconContainerColor = MaterialTheme.colorScheme.errorContainer,
             modifier = Modifier.fillMaxWidth(),
+            containerColor = MaterialTheme.colorScheme.surface,
         )
     }
 }
@@ -340,6 +363,7 @@ private val DATE_PREFIX = Regex("(\\d{4})-(\\d{2})")
 
 @Composable
 private fun DeleteAccountDialog(
+    combinedCustomer: Boolean,
     submitting: Boolean,
     error: String?,
     onDismiss: () -> Unit,
@@ -348,7 +372,8 @@ private fun DeleteAccountDialog(
     var password by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = { if (!submitting) { password = ""; onDismiss() } },
-        title = { Text("Delete FoodNest account?") },
+        title = { Text(if (combinedCustomer) "Delete Bazaarilla account?" else "Delete FoodNest account?") },
+        containerColor = if (combinedCustomer) MaterialTheme.colorScheme.surface else AlertDialogDefaults.containerColor,
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("This deletes your shared Food and Market login. Carts, wishlist, addresses, and reviews will be removed. Some detached transaction records may be retained for order, business, or legal obligations. Your previous account cannot be restored.")

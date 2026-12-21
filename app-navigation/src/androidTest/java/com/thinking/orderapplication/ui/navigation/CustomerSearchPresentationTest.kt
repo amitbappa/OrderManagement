@@ -85,10 +85,10 @@ class CustomerSearchPresentationTest {
                 LocalLayoutDirection provides direction.value,
             ) {
                 Box(Modifier.size(width.value.dp, 850.dp).testTag("frame")) {
-                    CustomerScaffold(true, CustomerBottomDestination.SEARCH, {}, bazaarillaSearch = true) { padding ->
+                    CustomerScaffold(true, CustomerBottomDestination.SEARCH, {}, cartCount = 2) { padding ->
                         Box(Modifier.padding(padding)) {
                             key(width.value, scale.value, direction.value, filter.value) {
-                                CustomerSearchScreen(sample(filter.value), 2, {}, {}, {}, {}, {}, {}, { _, _, _ -> })
+                                CustomerSearchScreen(sample(filter.value), 2, {}, {}, {}, {}, {}, {}, { _, _, _ -> }, onUpdates = {})
                             }
                         }
                     }
@@ -106,7 +106,7 @@ class CustomerSearchPresentationTest {
                 val label = scope.displayName()
                 val selected = compose.onNodeWithText(label).assertIsSelected().fetchSemanticsNode().boundsInRoot
                 assertTrue("Filter $label at $dp, $font, $dir", selected.width >= 48 && selected.height >= 48)
-                compose.onNodeWithContentDescription("Cart, 2 items").assertIsDisplayed()
+                compose.onNodeWithContentDescription("Cart, 2 items across FOOD and MARKET").assertIsDisplayed()
                 compose.onNodeWithText("Profile").assertIsDisplayed()
                 val name = "$label-$dp-${(font * 100).toInt()}-$dir"
                 capture(name)
@@ -128,15 +128,15 @@ class CustomerSearchPresentationTest {
 
     @Test fun tabTraversesLazyProductsBeforeNavigation() {
         compose.setContent {
-            CustomerScaffold(true, CustomerBottomDestination.SEARCH, {}, bazaarillaSearch = true) { padding ->
+            CustomerScaffold(true, CustomerBottomDestination.SEARCH, {}, cartCount = 2) { padding ->
                 Box(Modifier.padding(padding)) {
-                    CustomerSearchScreen(sample(CustomerSearchFilter.MARKET), 0, {}, {}, {}, {}, {}, {}, { _, _, _ -> })
+                    CustomerSearchScreen(sample(CustomerSearchFilter.MARKET), 0, {}, {}, {}, {}, {}, {}, { _, _, _ -> }, onUpdates = {})
                 }
             }
         }
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
-        compose.onNodeWithContentDescription("Cart").performSemanticsAction(SemanticsActions.RequestFocus)
-        compose.onNodeWithContentDescription("Cart").assertIsFocused()
+        compose.onNodeWithContentDescription("Updates").performSemanticsAction(SemanticsActions.RequestFocus)
+        compose.onNodeWithContentDescription("Updates").assertIsFocused()
         compose.onRoot().performKeyInput { pressKey(Key.Tab) }
         compose.onNode(hasSetTextAction()).assertIsFocused()
         for (label in listOf("All", "Food", "Market")) {

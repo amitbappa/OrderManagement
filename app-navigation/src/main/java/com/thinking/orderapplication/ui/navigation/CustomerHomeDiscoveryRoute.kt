@@ -9,7 +9,7 @@ import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.model.Store
 import com.thinking.orderapplication.domain.model.Product
 import com.thinking.orderapplication.ui.home.CustomerHomeRoute
-import com.thinking.orderapplication.ui.home.FoodHomeMenuActions
+import com.thinking.orderapplication.ui.home.HomeMenuActions
 
 /** Root composes Home and catalog without a feature-to-feature dependency. */
 @Composable
@@ -31,8 +31,8 @@ internal fun CustomerHomeDiscoveryRoute(
     onFoodOrderHistory: (() -> Unit)? = null,
     previewChannel: OrderChannel? = null,
     onPreviewChannelChange: ((OrderChannel) -> Unit)? = null,
-    onFoodUpdates: (() -> Unit)? = null,
-    foodHomeMenu: FoodHomeMenuActions? = null,
+    onUpdates: (() -> Unit)? = null,
+    homeMenu: HomeMenuActions? = null,
     marketViewModel: MarketHomeDiscoveryViewModel? = null,
     homeOwnerId: String? = null,
 ) {
@@ -73,8 +73,8 @@ internal fun CustomerHomeDiscoveryRoute(
         onFoodOrderHistory = onFoodOrderHistory,
         previewChannel = previewChannel,
         onPreviewChannelChange = onPreviewChannelChange,
-        onFoodUpdates = onFoodUpdates,
-        foodHomeMenu = foodHomeMenu,
+        onUpdates = onUpdates,
+        homeMenu = homeMenu,
         marketResultsReady = marketState?.ready ?: true,
         marketResultKeys = marketState?.itemKeys().orEmpty(),
         marketResults = {

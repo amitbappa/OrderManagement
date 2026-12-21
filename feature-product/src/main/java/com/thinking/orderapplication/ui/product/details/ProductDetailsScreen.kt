@@ -124,7 +124,7 @@ fun ProductDetailsScreen(
         topBar = {
             if (bazaarilla) BazaarillaScreenHeader(
                 title = "Product details",
-                reflowTitle = market,
+                reflowTitle = market || onUpdates != null,
                 navigation = { BazaarillaBackAction("Back", onBack) },
                 actions = {
                     if (onUpdates != null) BazaarillaUpdatesAction(onUpdates)
