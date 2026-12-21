@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
@@ -265,8 +266,10 @@ private fun parseNotificationInstant(value: String, zoneId: ZoneId): Instant? =
 private fun NotificationPermissionCard(bazaarilla: Boolean) {
     if (Build.VERSION.SDK_INT < 33) return
     val context = LocalContext.current
-    var requested by remember { mutableStateOf(false) }
-    var granted by remember {
+    // The permission card now scrolls with the inbox. Keep the existing prompt
+    // result when the lazy item leaves and re-enters the visible viewport.
+    var requested by rememberSaveable { mutableStateOf(false) }
+    var granted by rememberSaveable {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED)
     }
