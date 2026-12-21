@@ -25,4 +25,6 @@
     <string name="home_promo_checkout">Enter it at checkout.</string>
     <string name="home_order_history">Order history</string>
     <string name="home_view_orders">View orders</string>
+    <string name="home_explore_market">Explore MARKET</string>
+    <string name="home_browse_local_stores">Browse local stores</string>
 </resources>

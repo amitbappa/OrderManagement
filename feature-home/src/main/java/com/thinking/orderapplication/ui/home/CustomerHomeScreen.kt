@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,6 +29,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -117,14 +120,19 @@ fun CustomerHomeRoute(
     onFoodOrderHistory: (() -> Unit)? = null,
     previewChannel: OrderChannel? = null,
     onPreviewChannelChange: ((OrderChannel) -> Unit)? = null,
+    homeOwnerId: String? = null,
     onFoodUpdates: (() -> Unit)? = null,
     foodHomeMenu: FoodHomeMenuActions? = null,
+    marketResults: LazyListScope.() -> Unit = {},
+    marketResultsReady: Boolean = true,
+    marketResultKeys: List<String> = emptyList(),
+    foodResultKeys: List<String>? = null,
 ) {
     var localSelection by rememberSaveable { mutableStateOf(initialChannel) }
     val selectedChannel = previewChannel ?: localSelection
     val onSelect = onPreviewChannelChange ?: { channel -> localSelection = channel }
     val modeStateHolder = rememberSaveableStateHolder()
-    LaunchedEffect(selectedChannel) { onChannelVisible(selectedChannel) }
+    LaunchedEffect(selectedChannel, homeOwnerId) { onChannelVisible(selectedChannel) }
 
     DisposableEffect(Unit) {
         onDispose { onBottomBarVisibilityChange(true) }
@@ -140,9 +148,11 @@ fun CustomerHomeRoute(
     }
     BazaarillaTheme(enabled = modernFood || modernMarket) {
         val scrollHeader = modernMarket && (scale >= 1.6f || shortWindow)
-        Scaffold(
-            modifier = modifier,
-            topBar = {
+        Scaffold(modifier = modifier) { scaffoldPadding ->
+            val direction = LocalLayoutDirection.current
+            // Compose the fixed header and discovery feed in reading order. A separate
+            // Scaffold top-bar slot puts the feed before the header in keyboard traversal.
+            Column(Modifier.fillMaxSize()) {
                 if (modernFood && onFoodUpdates != null) {
                     FoodHomeDeliveryContext(deliveryAddress, onDeliveryAddress, onFoodUpdates) {
                         FoodHomeMasthead(selectedChannel, onSelect, onDeliveryAddress, foodHomeMenu)
@@ -160,120 +170,210 @@ fun CustomerHomeRoute(
                         solidSelection = onFoodOrderHistory != null,
                     )
                 }
-            },
-        ) { scaffoldPadding ->
-            // Each mode owns its list and nested row state, including saved-instance restoration.
-            val scrollKey = if (selectedChannel == OrderChannel.FOOD && !modernFood) foodScrollKey ?: selectedChannel.name else selectedChannel.name
-            modeStateHolder.SaveableStateProvider(scrollKey) {
-                val restoredListState = rememberLazyListState()
-                val loadingListState = rememberLazyListState()
-                // Keep the modern feed mounted while categories and result states change.
-                val listState = if (!modernFood && selectedChannel == OrderChannel.FOOD && !foodResultsReady) loadingListState else restoredListState
-                // This tags the scroll anchor's query; selectedFoodCategory remains authoritative.
-                var scrollCategory by rememberSaveable { mutableStateOf(selectedFoodCategory) }
-                LaunchedEffect(selectedFoodCategory) {
-                    if (!modernFood && selectedChannel == OrderChannel.FOOD && foodScrollKey == null &&
-                        scrollCategory?.trim()?.lowercase(Locale.ROOT) != selectedFoodCategory?.trim()?.lowercase(Locale.ROOT)) {
-                        scrollCategory = selectedFoodCategory
-                        // Non-suspending: retain the request even while the result list is detached.
-                        restoredListState.requestScrollToItem(1)
-                        loadingListState.requestScrollToItem(1)
-                    }
-                }
-                val resultsScope = rememberCoroutineScope()
-                val resultsPeek = with(LocalDensity.current) { BazaarillaDesign.touchTarget.roundToPx() }
-                val revealResults: () -> Unit = {
-                    if (modernFood) {
-                        val layout = listState.layoutInfo
-                        val categoryRow = layout.visibleItemsInfo.firstOrNull { it.key == "categories-FOOD" }
-                        if (categoryRow != null) {
-                            val headingTop = categoryRow.offset + categoryRow.size + layout.mainAxisItemSpacing
-                            val visibleResults = layout.viewportEndOffset - layout.afterContentPadding - headingTop
-                            if (visibleResults < resultsPeek) {
-                                resultsScope.launch { listState.animateScrollBy((resultsPeek - visibleResults).toFloat()) }
+                val feedPadding = PaddingValues(
+                    start = scaffoldPadding.calculateStartPadding(direction),
+                    end = scaffoldPadding.calculateEndPadding(direction),
+                    top = if (scrollHeader) scaffoldPadding.calculateTopPadding() else 0.dp,
+                    bottom = scaffoldPadding.calculateBottomPadding(),
+                )
+                // Each mode owns its list and nested row state, including saved-instance restoration.
+                val scrollKey = if (selectedChannel == OrderChannel.FOOD && !modernFood) foodScrollKey ?: selectedChannel.name else selectedChannel.name
+                modeStateHolder.SaveableStateProvider(scrollKey) {
+                    val restoredListState = rememberLazyListState()
+                    val loadingListState = rememberLazyListState()
+                    // Keep the modern feed mounted while categories and result states change.
+                    // Restore by stable section/product key once MARKET discovery is hydrated,
+                    // so an inserted or removed product cannot redirect a saved list index.
+                    var marketAnchor by rememberSaveable { mutableStateOf<String?>(null) }
+                    var marketOffset by rememberSaveable { mutableStateOf(0) }
+                    val initialMarketAnchor = remember { marketAnchor }
+                    val waitingForMarketProduct = initialMarketAnchor?.startsWith("market-home-product-") == true && !marketResultsReady
+                    val marketListState = if (modernMarket) remember(marketResultsReady, scrollHeader) {
+                        val keys = buildList {
+                            if (scrollHeader) add("market-header")
+                            addAll(listOf("search-MARKET", "market-discovery-banner", "categories-MARKET"))
+                            addAll(marketResultKeys)
+                            addAll(listOf("sponsored-MARKET", "offers-MARKET", "popular-MARKET", "order-again-MARKET"))
+                        }
+                        val exact = keys.indexOf(marketAnchor)
+                        val fallback = if (marketAnchor?.startsWith("market-home-product-") == true) {
+                            keys.indexOf("market-discovery-products-status").coerceAtLeast(0)
+                        } else 0
+                        if (!waitingForMarketProduct) {
+                            LazyListState(if (exact >= 0) exact else fallback, if (exact >= 0) marketOffset else 0)
+                        } else LazyListState()
+                    } else null
+                    // Both FOOD kinds may hydrate at different times. Restore the saved item
+                    // key only after their previously loaded pages have been recovered.
+                    var foodAnchor by rememberSaveable { mutableStateOf<String?>(null) }
+                    var foodOffset by rememberSaveable { mutableStateOf(0) }
+                    val initialFoodAnchor = remember { foodAnchor }
+                    var restoringFood by remember { mutableStateOf(modernFood && foodResultKeys != null && initialFoodAnchor != null) }
+                    val foodPrefixKeys = listOf("search-FOOD", "food-discovery-banner", "categories-FOOD")
+                    val waitingForFood = restoringFood && foodResultKeys != null &&
+                        !foodResultsReady && initialFoodAnchor !in foodPrefixKeys
+                    LaunchedEffect(restoringFood, waitingForFood, foodResultKeys) {
+                        if (restoringFood && !waitingForFood) {
+                            val keys = foodPrefixKeys + foodResultKeys.orEmpty() +
+                                listOf("food-checkout-promo-note", "food-order-history")
+                            val exact = keys.indexOf(initialFoodAnchor)
+                            val section = when {
+                                initialFoodAnchor?.startsWith("global-dish-") == true ||
+                                    initialFoodAnchor?.endsWith("-DISHES") == true -> "global-section-DISHES"
+                                initialFoodAnchor?.startsWith("global-store-") == true ||
+                                    initialFoodAnchor?.endsWith("-RESTAURANTS") == true -> "global-section-RESTAURANTS"
+                                else -> "categories-FOOD"
                             }
+                            val fallback = keys.indexOf(section).takeIf { it >= 0 } ?: 2
+                            restoredListState.requestScrollToItem(if (exact >= 0) exact else fallback,
+                                if (exact >= 0) foodOffset else 0)
+                            restoringFood = false
                         }
                     }
-                }
-                LaunchedEffect(listState) {
-                    var previousIndex = listState.firstVisibleItemIndex
-                    var previousOffset = listState.firstVisibleItemScrollOffset
-                    snapshotFlow {
-                        Triple(
-                            listState.firstVisibleItemIndex,
-                            listState.firstVisibleItemScrollOffset,
-                            listState.isScrollInProgress,
-                        )
-                    }
-                        .distinctUntilChanged()
-                        .collect { (index, offset, isScrollInProgress) ->
-                            val nearTop = index == 0 && offset < 32
-                            val scrollingDown = index > previousIndex || index == previousIndex && offset > previousOffset
-                            when {
-                                nearTop -> onBottomBarVisibilityChange(true)
-                                isScrollInProgress -> onBottomBarVisibilityChange(!scrollingDown)
-                            }
-                            previousIndex = index
-                            previousOffset = offset
-                        }
-                }
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize().padding(scaffoldPadding).testTag("home-content"),
-                    contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(if (modernFood) BazaarillaDesign.screenInset else 20.dp),
-                ) {
-                    if (scrollHeader) item(key = "market-header") { marketHeader() }
-                    item(key = "search-${selectedChannel.name}") {
-                        ScopedSearchBar(
-                            channel = selectedChannel,
-                            onClick = { onSearch(selectedChannel) },
-                            modifier = Modifier.padding(horizontal = BazaarillaDesign.screenInset),
-                            modern = modernFood || modernMarket,
-                        )
-                    }
-                    if (modernFood) item(key = "food-discovery-banner") {
-                        FoodDiscoveryBanner { onBrowse(OrderChannel.FOOD) }
-                    }
-                    item(key = "categories-${selectedChannel.name}") {
-                        if (selectedChannel == OrderChannel.FOOD && foodCategoryContent != null) {
-                            foodCategoryContent(revealResults)
-                        } else if (selectedChannel == OrderChannel.FOOD) {
-                            val categories = remember(content.categories, foodCategoryNames, selectedFoodCategory) {
-                                // Keep the pending query visible while metadata is loading or failed.
-                                // Authoritative removal changes selection to All in the ViewModel.
-                                (content.categories + foodCategoryNames + listOfNotNull(selectedFoodCategory))
-                                    .distinctBy { it.trim().lowercase(Locale.ROOT) }
-                            }
-                            FoodCategoryRow(categories, selectedFoodCategory, illustrated = modernFood) { category ->
-                                if (category != selectedFoodCategory) {
-                                    onFoodCategory(category)
-                                    revealResults()
+                    val listState = marketListState ?: if (restoringFood ||
+                        !modernFood && selectedChannel == OrderChannel.FOOD && !foodResultsReady) {
+                        loadingListState
+                    } else restoredListState
+                    LaunchedEffect(listState, restoringFood, modernFood, foodResultKeys != null, foodResultsReady) {
+                        if (modernFood && foodResultKeys != null && !restoringFood) {
+                            snapshotFlow {
+                                val first = listState.firstVisibleItemIndex
+                                val key = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == first }?.key as? String
+                                key to listState.firstVisibleItemScrollOffset
+                            }.collect { (key, offset) ->
+                                // A temporarily shortened loading/error feed must never
+                                // replace the saved anchor of a previously hydrated query.
+                                if (key != null && (foodResultsReady || foodAnchor == null && key in foodPrefixKeys)) {
+                                    foodAnchor = key
+                                    foodOffset = offset
                                 }
                             }
-                        } else {
-                            if (modernMarket) MarketCategories(content.categories) { onBrowse(selectedChannel) }
-                            else CategoryRow(content.categories) { onBrowse(selectedChannel) }
                         }
                     }
-                    if (selectedChannel == OrderChannel.FOOD) foodResults()
-                    if (modernFood) {
-                        item(key = "food-checkout-promo-note") { FoodHomeOffers() }
-                        remainingFoodResults()
-                        item(key = "food-order-history") { FoodHomeOrderHistory(onFoodOrderHistory) }
-                    } else if (modernMarket) {
-                        marketSections(content) { onBrowse(selectedChannel) }
-                    } else {
-                        item(key = "sponsored-${selectedChannel.name}") { SponsoredSection(content.sponsored) { onBrowse(selectedChannel) } }
-                        item(key = "offers-${selectedChannel.name}") { OfferSection(content.offers) { onBrowse(selectedChannel) } }
-                        item(key = "popular-${selectedChannel.name}") { PopularSection(content.popular) { onBrowse(selectedChannel) } }
-                        if (selectedChannel == OrderChannel.FOOD) remainingFoodResults()
-                        item(key = "order-again-${selectedChannel.name}") {
-                            OrderAgainSection(
-                                message = content.orderAgain,
-                                onBrowse = { onBrowse(selectedChannel) },
-                                modifier = Modifier.padding(horizontal = 16.dp),
+                    LaunchedEffect(marketListState, marketResultsReady) {
+                        if (marketListState != null && !waitingForMarketProduct) {
+                            snapshotFlow {
+                                val first = marketListState.firstVisibleItemIndex
+                                val key = marketListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == first }?.key as? String
+                                key to marketListState.firstVisibleItemScrollOffset
+                            }.collect { (key, offset) ->
+                                if (key != null) {
+                                    marketAnchor = key
+                                    marketOffset = offset
+                                }
+                            }
+                        }
+                    }
+                    // This tags the scroll anchor's query; selectedFoodCategory remains authoritative.
+                    var scrollCategory by rememberSaveable { mutableStateOf(selectedFoodCategory) }
+                    LaunchedEffect(selectedFoodCategory) {
+                        if (!modernFood && selectedChannel == OrderChannel.FOOD && foodScrollKey == null &&
+                            scrollCategory?.trim()?.lowercase(Locale.ROOT) != selectedFoodCategory?.trim()?.lowercase(Locale.ROOT)) {
+                            scrollCategory = selectedFoodCategory
+                            // Non-suspending: retain the request even while the result list is detached.
+                            restoredListState.requestScrollToItem(1)
+                            loadingListState.requestScrollToItem(1)
+                        }
+                    }
+                    val resultsScope = rememberCoroutineScope()
+                    val resultsPeek = with(LocalDensity.current) { BazaarillaDesign.touchTarget.roundToPx() }
+                    val revealResults: () -> Unit = {
+                        if (modernFood) {
+                            val layout = listState.layoutInfo
+                            val categoryRow = layout.visibleItemsInfo.firstOrNull { it.key == "categories-FOOD" }
+                            if (categoryRow != null) {
+                                val headingTop = categoryRow.offset + categoryRow.size + layout.mainAxisItemSpacing
+                                val visibleResults = layout.viewportEndOffset - layout.afterContentPadding - headingTop
+                                if (visibleResults < resultsPeek) {
+                                    resultsScope.launch { listState.animateScrollBy((resultsPeek - visibleResults).toFloat()) }
+                                }
+                            }
+                        }
+                    }
+                    LaunchedEffect(listState) {
+                        var previousIndex = listState.firstVisibleItemIndex
+                        var previousOffset = listState.firstVisibleItemScrollOffset
+                        snapshotFlow {
+                            Triple(
+                                listState.firstVisibleItemIndex,
+                                listState.firstVisibleItemScrollOffset,
+                                listState.isScrollInProgress,
                             )
+                        }
+                            .distinctUntilChanged()
+                            .collect { (index, offset, isScrollInProgress) ->
+                                val nearTop = index == 0 && offset < 32
+                                val scrollingDown = index > previousIndex || index == previousIndex && offset > previousOffset
+                                when {
+                                    nearTop -> onBottomBarVisibilityChange(true)
+                                    isScrollInProgress -> onBottomBarVisibilityChange(!scrollingDown)
+                                }
+                                previousIndex = index
+                                previousOffset = offset
+                            }
+                    }
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.weight(1f).fillMaxWidth().padding(feedPadding).testTag("home-content"),
+                        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (modernFood) BazaarillaDesign.screenInset else 20.dp),
+                    ) {
+                        if (scrollHeader) item(key = "market-header") { marketHeader() }
+                        item(key = "search-${selectedChannel.name}") {
+                            ScopedSearchBar(
+                                channel = selectedChannel,
+                                onClick = { onSearch(selectedChannel) },
+                                modifier = Modifier.padding(horizontal = BazaarillaDesign.screenInset),
+                                modern = modernFood || modernMarket,
+                            )
+                        }
+                        if (modernFood) item(key = "food-discovery-banner") {
+                            FoodDiscoveryBanner { onBrowse(OrderChannel.FOOD) }
+                        }
+                        if (modernMarket) item(key = "market-discovery-banner") {
+                            MarketDiscoveryBanner { onBrowse(OrderChannel.MARKET) }
+                        }
+                        item(key = "categories-${selectedChannel.name}") {
+                            if (selectedChannel == OrderChannel.FOOD && foodCategoryContent != null) {
+                                foodCategoryContent(revealResults)
+                            } else if (selectedChannel == OrderChannel.FOOD) {
+                                val categories = remember(content.categories, foodCategoryNames, selectedFoodCategory) {
+                                    // Keep the pending query visible while metadata is loading or failed.
+                                    // Authoritative removal changes selection to All in the ViewModel.
+                                    (content.categories + foodCategoryNames + listOfNotNull(selectedFoodCategory))
+                                        .distinctBy { it.trim().lowercase(Locale.ROOT) }
+                                }
+                                FoodCategoryRow(categories, selectedFoodCategory, illustrated = modernFood) { category ->
+                                    if (category != selectedFoodCategory) {
+                                        onFoodCategory(category)
+                                        revealResults()
+                                    }
+                                }
+                            } else {
+                                if (modernMarket) MarketCategories(content.categories) { onBrowse(selectedChannel) }
+                                else CategoryRow(content.categories) { onBrowse(selectedChannel) }
+                            }
+                        }
+                        if (selectedChannel == OrderChannel.FOOD) foodResults()
+                        if (modernFood) {
+                            remainingFoodResults()
+                            item(key = "food-checkout-promo-note") { FoodHomeOffers() }
+                            item(key = "food-order-history") { FoodHomeOrderHistory(onFoodOrderHistory) }
+                        } else if (modernMarket) {
+                            marketResults()
+                            marketSections(content) { onBrowse(selectedChannel) }
+                        } else {
+                            item(key = "sponsored-${selectedChannel.name}") { SponsoredSection(content.sponsored) { onBrowse(selectedChannel) } }
+                            item(key = "offers-${selectedChannel.name}") { OfferSection(content.offers) { onBrowse(selectedChannel) } }
+                            item(key = "popular-${selectedChannel.name}") { PopularSection(content.popular) { onBrowse(selectedChannel) } }
+                            if (selectedChannel == OrderChannel.FOOD) remainingFoodResults()
+                            item(key = "order-again-${selectedChannel.name}") {
+                                OrderAgainSection(
+                                    message = content.orderAgain,
+                                    onBrowse = { onBrowse(selectedChannel) },
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                )
+                            }
                         }
                     }
                 }

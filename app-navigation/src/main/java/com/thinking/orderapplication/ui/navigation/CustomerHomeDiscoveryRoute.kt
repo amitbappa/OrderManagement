@@ -33,8 +33,11 @@ internal fun CustomerHomeDiscoveryRoute(
     onPreviewChannelChange: ((OrderChannel) -> Unit)? = null,
     onFoodUpdates: (() -> Unit)? = null,
     foodHomeMenu: FoodHomeMenuActions? = null,
+    marketViewModel: MarketHomeDiscoveryViewModel? = null,
+    homeOwnerId: String? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val marketState = marketViewModel?.state?.collectAsStateWithLifecycle()?.value
     val onRetry = {
         viewModel.retry()
         onRetryAddress()
@@ -53,8 +56,13 @@ internal fun CustomerHomeDiscoveryRoute(
         foodCategoryNames = state.categoryNames,
         selectedFoodCategory = state.selectedCategory,
         onFoodCategory = viewModel::selectCategory,
-        onChannelVisible = viewModel::ensureLoaded,
-        foodResultsReady = state.global?.ready ?: state.resultsReady,
+        onChannelVisible = { channel ->
+            viewModel.ensureLoaded(channel, combined = browseRestaurants != null, ownerId = homeOwnerId)
+            marketViewModel?.ensureLoaded(channel)
+        },
+        homeOwnerId = homeOwnerId,
+        foodResultsReady = state.global?.let { if (browseRestaurants != null) it.allSectionsReady else it.ready } ?: state.resultsReady,
+        foodResultKeys = state.global?.takeIf { browseRestaurants != null }?.combinedItemKeys(),
         foodCategoryContent = state.global?.let { global ->
             { onCategorySelected ->
                 GlobalDiscoveryControls(global, viewModel::selectGlobalCategory, viewModel::selectResultKind,
@@ -67,15 +75,28 @@ internal fun CustomerHomeDiscoveryRoute(
         onPreviewChannelChange = onPreviewChannelChange,
         onFoodUpdates = onFoodUpdates,
         foodHomeMenu = foodHomeMenu,
+        marketResultsReady = marketState?.ready ?: true,
+        marketResultKeys = marketState?.itemKeys().orEmpty(),
+        marketResults = {
+            if (marketState != null) marketHomeDiscovery(
+                marketState, imageBaseUrl, marketViewModel::retry,
+                onBrowse = { onBrowse(OrderChannel.MARKET) },
+                onSearch = { onSearch(OrderChannel.MARKET) },
+                onStore = onStore, onProduct = onProduct,
+            )
+        },
         foodResults = {
             val global = state.global
             if (global == null) homeDiscoveryResults(state, imageBaseUrl, onRetry, onStore, onBrowse = browseRestaurants)
+            else if (browseRestaurants != null) combinedGlobalDiscoveryResults(
+                global, imageBaseUrl, onRetry, viewModel::retry, viewModel::loadMore, onProduct, onStore, browseRestaurants,
+            )
             else globalDiscoveryResults(global, imageBaseUrl, onRetry, viewModel::loadMore, onProduct, onStore, onBrowse = browseRestaurants)
         },
         remainingFoodResults = {
             val global = state.global
             if (global == null) homeDiscoveryResults(state, imageBaseUrl, onRetry, onStore, remaining = true, onBrowse = browseRestaurants)
-            else globalDiscoveryResults(
+            else if (browseRestaurants == null) globalDiscoveryResults(
                 global, imageBaseUrl, onRetry, viewModel::loadMore, onProduct, onStore,
                 remaining = true, onBrowse = browseRestaurants,
             )

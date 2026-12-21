@@ -4,6 +4,7 @@ import androidx.compose.ui.text.style.TextDirection
 import com.thinking.orderapplication.domain.model.catalogPrice
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -18,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,13 +44,35 @@ fun ProductCard(
 ) {
     if (bazaarilla) {
         BazaarillaOutlinedAction(onClick, modifier.fillMaxWidth(), BazaarillaDesign.cardShape) {
-            Column(
-                Modifier.padding(BazaarillaDesign.spacingSmall),
-                verticalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingSmall),
-            ) {
-                CatalogImage(product.imageUrl, imageBaseUrl, product.name,
-                    Modifier.fillMaxWidth().height(144.dp).clip(BazaarillaDesign.controlShape))
-                ProductCardDetails(product, summary, Modifier.padding(BazaarillaDesign.spacingExtraSmall), bazaarilla = true, verifiedCurrency = verifiedCurrency, market = market)
+            if (compact) {
+                BoxWithConstraints(Modifier.fillMaxWidth().padding(6.dp)) {
+                    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+                    if (maxWidth >= 260.dp * scale) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingSmall), verticalAlignment = Alignment.CenterVertically) {
+                            CatalogImage(product.imageUrl, imageBaseUrl, product.name,
+                                Modifier.width(90.dp).height(76.dp).clip(BazaarillaDesign.controlShape))
+                            ProductCardDetails(product, summary, Modifier.weight(1f), compact = true,
+                                bazaarilla = true, verifiedCurrency = verifiedCurrency, market = market)
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingSmall)) {
+                            CatalogImage(product.imageUrl, imageBaseUrl, product.name,
+                                Modifier.fillMaxWidth().height(112.dp).clip(BazaarillaDesign.controlShape))
+                            ProductCardDetails(product, summary, Modifier.padding(BazaarillaDesign.spacingExtraSmall),
+                                compact = true, bazaarilla = true, verifiedCurrency = verifiedCurrency, market = market)
+                        }
+                    }
+                }
+            } else {
+                Column(
+                    Modifier.padding(BazaarillaDesign.spacingSmall),
+                    verticalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingSmall),
+                ) {
+                    CatalogImage(product.imageUrl, imageBaseUrl, product.name,
+                        Modifier.fillMaxWidth().height(144.dp).clip(BazaarillaDesign.controlShape))
+                    ProductCardDetails(product, summary, Modifier.padding(BazaarillaDesign.spacingExtraSmall),
+                        bazaarilla = true, verifiedCurrency = verifiedCurrency, market = market)
+                }
             }
         }
         return
@@ -93,7 +118,7 @@ private fun ProductCardDetails(
     verifiedCurrency: String? = null,
     market: Boolean = false,
 ) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(if (bazaarilla) BazaarillaDesign.spacingExtraSmall else 0.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(if (bazaarilla && compact) 2.dp else if (bazaarilla) BazaarillaDesign.spacingExtraSmall else 0.dp)) {
         Text(
             text = product.name,
             style = if (compact || bazaarilla) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,

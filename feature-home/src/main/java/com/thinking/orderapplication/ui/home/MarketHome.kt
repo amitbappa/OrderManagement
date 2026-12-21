@@ -1,24 +1,29 @@
 package com.thinking.orderapplication.ui.home
 
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.feature.home.R
 import com.thinking.orderapplication.ui.common.*
@@ -67,28 +72,38 @@ internal fun MarketHeader(
 
 @Composable
 internal fun MarketCategories(categories: List<String>, browse: () -> Unit) {
+    val artwork = ImageBitmap.imageResource(R.drawable.bazaarilla_market_categories)
     Column(Modifier.padding(horizontal = Design.screenInset)) {
         MarketTitle(stringResource(R.string.home_browse_categories))
         Surface(color = Design.marketSupportingSurface, shape = Design.cardShape) {
-            val scale = LocalDensity.current.fontScale
-            LazyRow(
-                contentPadding = PaddingValues(Design.spacingSmall),
-                horizontalArrangement = Arrangement.spacedBy(Design.spacingSmall),
-            ) {
-                items(categories, key = { it }) { label ->
-                    val art = when (label) {
-                        "Vegetables" -> R.drawable.market_vegetables
-                        "Fruits" -> R.drawable.market_fruits
-                        "Fish & Meat" -> R.drawable.market_fish
-                        "Dairy" -> R.drawable.market_dairy
-                        "Snacks" -> R.drawable.market_snacks
-                        "Beverages" -> R.drawable.market_beverages
-                        else -> null
-                    }
-                    BazaarillaOutlinedAction(browse, Modifier.width(84.dp * scale.coerceIn(1f, 2f))) {
-                        Column(Modifier.padding(Design.spacingExtraSmall), horizontalAlignment = Alignment.CenterHorizontally) {
-                            if (art != null) Image(painterResource(art), null, Modifier.size(68.dp))
-                            Text(label, Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(Design.spacingSmall)) {
+                val gap = Design.spacingSmall
+                val minWidth = 96.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                val columns = ((maxWidth + gap) / (minWidth + gap)).toInt().coerceIn(1, 3)
+                val tileWidth = (maxWidth - gap * (columns - 1)) / columns
+                Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                    categories.chunked(columns).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                            row.forEach { label ->
+                                val index = categories.indexOf(label)
+                                BazaarillaOutlinedAction(browse, Modifier.weight(1f)) {
+                                    Column(Modifier.padding(Design.spacingExtraSmall), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Canvas(Modifier.size(minOf(76.dp, tileWidth - 12.dp))
+                                            .clip(Design.controlShape).testTag("market-category-art-$index")) {
+                                            val cell = IntSize(artwork.width / 3, artwork.height / 2)
+                                            drawImage(
+                                                artwork,
+                                                srcOffset = IntOffset(cell.width * (index % 3), cell.height * (index / 3)),
+                                                srcSize = cell,
+                                                dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                                                filterQuality = FilterQuality.Medium,
+                                            )
+                                        }
+                                        Text(label, Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+                                    }
+                                }
+                            }
+                            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }

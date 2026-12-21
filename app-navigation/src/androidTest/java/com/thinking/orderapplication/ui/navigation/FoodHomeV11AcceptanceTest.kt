@@ -135,7 +135,7 @@ class FoodHomeV11AcceptanceTest {
         rule.onNodeWithContentDescription("Cart, 1 item across FOOD and MARKET").performClick()
         rule.onNodeWithContentDescription("Updates").performClick()
         rule.onNodeWithContentDescription("Market mode").performClick().assertIsSelected()
-        rule.onNodeWithText("Bazaarilla").assertDoesNotExist()
+        rule.onNodeWithText("Bazaarilla").assertIsDisplayed()
         menu.assertDoesNotExist()
         rule.onNodeWithContentDescription("Cart, 1 item").performClick()
         capture("market-existing-home")
@@ -148,7 +148,7 @@ class FoodHomeV11AcceptanceTest {
         }
 
         rule.runOnIdle { state.value = HomeDiscoveryState(isLoading = true) }
-        list.performScrollToNode(hasText("Restaurants"))
+        list.performScrollToNode(hasText("Explore Restaurants"))
         rule.onNodeWithTag("home-discovery-loading").assertIsDisplayed()
         capture("food-home-loading")
         rule.runOnIdle { state.value = HomeDiscoveryState(isLoading = false, resultsReady = true) }

@@ -1,6 +1,8 @@
 package com.thinking.orderapplication.ui.navigation
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.thinking.orderapplication.app.navigation.R
@@ -37,11 +40,14 @@ internal fun LazyListScope.homeDiscoveryResults(
     onBrowse: (() -> Unit)? = null,
 ) {
     if (!remaining) item(key = "food-discovery-status", contentType = "discovery-status") {
+        val feedbackArea = if (onBrowse != null && (!state.resultsReady || state.restaurants.isEmpty())) {
+            Modifier.fillParentMaxHeight(.55f)
+        } else Modifier
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("home-discovery-status"),
+            feedbackArea.fillMaxWidth().padding(horizontal = 16.dp).testTag("home-discovery-status"),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            HomeDiscoveryHeading(R.string.home_restaurants, onBrowse)
+            HomeDiscoveryHeading(if (onBrowse != null) R.string.home_explore_restaurants else R.string.home_restaurants, onBrowse)
             state.selectedCategory?.let {
                 Text(stringResource(R.string.home_menu_section_results, it), style = MaterialTheme.typography.bodyMedium)
             }
@@ -73,7 +79,13 @@ internal fun LazyListScope.homeDiscoveryResults(
         remaining -> state.restaurants.drop(HOME_FIRST_RESTAURANTS)
         else -> state.restaurants.take(HOME_FIRST_RESTAURANTS)
     }
-    items(restaurants, key = { "food-restaurant-${it.id}" }, contentType = { "restaurant" }) { store ->
+    val compact = if (onBrowse != null) restaurants.take(HOME_FIRST_RESTAURANTS) else emptyList()
+    if (compact.isNotEmpty()) item(key = "food-restaurant-${compact.first().id}", contentType = "restaurant-shelf") {
+        Box(Modifier.padding(horizontal = 16.dp)) {
+            HomeMerchantShelf(compact, imageBaseUrl, { "home-restaurant-${it.id}" }, onStore)
+        }
+    }
+    items(restaurants.drop(compact.size), key = { "food-restaurant-${it.id}" }, contentType = { "restaurant" }) { store ->
         Column(Modifier.padding(horizontal = 16.dp).testTag("home-restaurant-${store.id}")) {
             StoreCard(store, imageBaseUrl, photoLed = onBrowse != null) { onStore(store) }
         }
@@ -81,15 +93,25 @@ internal fun LazyListScope.homeDiscoveryResults(
 }
 
 @Composable
-internal fun HomeDiscoveryHeading(title: Int, onBrowse: (() -> Unit)? = null) {
+internal fun HomeDiscoveryHeading(title: Int, onBrowse: (() -> Unit)? = null, actionLabel: Int = R.string.home_view_all_restaurants) {
     if (onBrowse == null) {
         Text(stringResource(title), style = MaterialTheme.typography.titleLarge)
     } else {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        val action: @Composable () -> Unit = {
             TextButton(onClick = onBrowse) {
-                Text(stringResource(R.string.home_view_all_restaurants))
+                Text(stringResource(actionLabel))
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, Modifier.padding(start = 4.dp).size(20.dp))
+            }
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (maxWidth < 280.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)) {
+                Column(Modifier.fillMaxWidth()) {
+                    Text(stringResource(title), style = MaterialTheme.typography.titleLarge)
+                    Box(Modifier.align(Alignment.End)) { action() }
+                }
+            } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                action()
             }
         }
     }

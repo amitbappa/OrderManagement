@@ -218,6 +218,7 @@ fun CustomerNavHost(
             navigation(startDestination = CustomerRoute.HOME, route = CustomerGraph.MAIN) {
                 composable(CustomerRoute.HOME) {
                     val addressViewModel: AddressListViewModel = hiltViewModel()
+                    val marketHomeViewModel: MarketHomeDiscoveryViewModel = hiltViewModel()
                     val addressState by addressViewModel.uiState.collectAsStateWithLifecycle()
                     val deliveryAddress = addressState.addresses
                         .firstOrNull { it.isDefault }
@@ -226,6 +227,8 @@ fun CustomerNavHost(
                             ?.let { "${it.type.lowercase().replaceFirstChar(Char::uppercase)} · ${it.addressLine1}, ${it.city}" }
                         ?: if (addressState.isLoading) "Loading delivery address…" else "Choose delivery address"
                     CustomerHomeDiscoveryRoute(
+                        marketViewModel = marketHomeViewModel,
+                        homeOwnerId = sessionId,
                         imageBaseUrl = config.apiBaseUrl,
                         onRetryAddress = addressViewModel::retryFailedLoad,
                         onProduct = { product ->

@@ -3,7 +3,7 @@
     <string name="home_restaurants">Restaurants</string>
     <string name="home_browse_food_categories">Browse categories</string>
     <string name="home_view_all_restaurants">View all</string>
-    <string name="home_explore_dishes">Explore dishes</string>
+    <string name="home_explore_dishes">Explore Dishes</string>
     <string name="home_menu_section_results">Restaurants with a “%1$s” menu section</string>
     <string name="home_menu_section_unsupported">No restaurants with this menu section are available. Choose All to explore restaurants.</string>
     <string name="home_restaurants_empty">No restaurants are available.</string>
@@ -35,5 +35,24 @@
     <string name="discovery_ordering_unavailable">Ordering currently unavailable</string>
     <string name="discovery_item_available">Item available · Check options in details</string>
     <string name="discovery_variant_preview">%1$s · Stock: %2$d · Active options: %3$d</string>
+    <string name="home_discovery_variant_stock">Stock: %1$d · Active options: %2$d</string>
+    <string name="home_retry_restaurants">Retry restaurants</string>
+    <string name="home_retry_dishes">Retry dishes</string>
+    <string name="home_more_restaurants">More restaurants</string>
+    <string name="home_more_dishes">More dishes</string>
+    <string name="home_load_more_restaurants">Load more restaurants</string>
+    <string name="home_load_more_dishes">Load more dishes</string>
     <string name="discovery_view_details">View details and full options</string>
+    <string name="home_explore_restaurants">Explore Restaurants</string>
+    <string name="home_explore_stores">Explore Stores</string>
+    <string name="home_everyday_essentials">Everyday Essentials</string>
+    <string name="home_market_stores_empty">No stores are available.</string>
+    <string name="home_market_products_empty">No products can be shown right now.</string>
+    <string name="home_market_products_waiting">Product information needs verified store data.</string>
+    <string name="home_market_offer_unavailable">Verified price or pack size unavailable</string>
+    <string name="home_market_search_products">Search products</string>
+    <string name="home_market_store_unknown">Store availability unknown</string>
+    <string name="home_market_store_unavailable">Store currently unavailable</string>
+    <string name="home_market_stock">Stock: %1$d</string>
+    <string name="home_view_product_details">View details</string>
 </resources>
