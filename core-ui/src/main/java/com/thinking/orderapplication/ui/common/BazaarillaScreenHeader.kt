@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -43,9 +44,10 @@ fun BazaarillaScreenHeader(
     navigation: @Composable () -> Unit = {},
     reflowTitle: Boolean = false,
     titleReflowWidth: Dp = 280.dp,
+    windowInsets: WindowInsets = TopAppBarDefaults.windowInsets,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    Column(Modifier.background(MaterialTheme.colorScheme.background).windowInsetsPadding(TopAppBarDefaults.windowInsets)) {
+    Column(Modifier.background(MaterialTheme.colorScheme.background).windowInsetsPadding(windowInsets)) {
         if (reflowTitle) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val fontScale = LocalDensity.current.fontScale
@@ -65,6 +67,7 @@ fun BazaarillaScreenHeader(
                             title,
                             Modifier.padding(bottom = BazaarillaDesign.spacingSmall).semantics { heading() },
                             style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onBackground,
                         )
                     }
                 } else {
@@ -92,7 +95,8 @@ private fun HeaderRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         navigation()
-        Text(title, titleModifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+        Text(title, titleModifier.weight(1f), style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onBackground)
         actions()
     }
 }

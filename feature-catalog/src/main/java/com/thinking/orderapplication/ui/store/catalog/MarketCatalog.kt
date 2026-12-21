@@ -54,13 +54,17 @@ internal fun MarketCatalog(
     backLabel: String,
     modifier: Modifier,
     onScroll: ((Long?, CatalogScroll) -> Unit)?,
+    onUpdates: (() -> Unit)?,
 ) {
     val header: @Composable () -> Unit = {
         BazaarillaScreenHeader(
             state.store?.name ?: "Store catalog",
             navigation = { BazaarillaBackAction(backLabel, onBack) },
             reflowTitle = true,
-            actions = { CartTopBarAction(cartItemCount, onCartClick, bazaarilla = true, inlineBadge = true) },
+            actions = {
+                if (onUpdates != null) BazaarillaUpdatesAction(onUpdates)
+                else CartTopBarAction(cartItemCount, onCartClick, bazaarilla = true, inlineBadge = true)
+            },
         )
     }
     BoxWithConstraints(modifier.fillMaxSize()) {

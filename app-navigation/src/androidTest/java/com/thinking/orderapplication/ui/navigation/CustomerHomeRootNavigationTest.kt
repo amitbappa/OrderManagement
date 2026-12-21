@@ -35,8 +35,8 @@ class CustomerHomeRootNavigationTest {
                     showBottomBar = true,
                     selectedDestination = if (entry?.destination?.route == CustomerRoute.ACCOUNT_ORDERS)
                         CustomerBottomDestination.ORDERS else CustomerBottomDestination.HOME,
-                    onDestination = nav::selectCustomerBottomTab,
-                    foodCartCount = 0,
+                    onDestination = { nav.selectCustomerBottomTab(it) },
+                    cartCount = 0,
                 ) { padding ->
                     NavHost(nav, startDestination = CustomerGraph.MAIN, modifier = Modifier.padding(padding)) {
                         navigation(startDestination = CustomerRoute.HOME, route = CustomerGraph.MAIN) {
@@ -96,5 +96,49 @@ class CustomerHomeRootNavigationTest {
         openProduct()
         tap("Home")
         assertHome()
+    }
+    @Test fun contextualUpdatesReturnsToItsSourceAndExplicitHomeStillReturnsToRoot() {
+        rule.setContent {
+            MaterialTheme {
+                val nav = rememberNavController()
+                val entry by nav.currentBackStackEntryAsState()
+                val selected = if (entry?.destination?.route == CustomerRoute.SEARCH) CustomerBottomDestination.SEARCH
+                    else CustomerBottomDestination.HOME
+                CustomerScaffold(true, selected, { nav.selectCustomerBottomTab(it, selected) }) { padding ->
+                    NavHost(nav, startDestination = CustomerGraph.MAIN, modifier = Modifier.padding(padding)) {
+                        navigation(startDestination = CustomerRoute.HOME, route = CustomerGraph.MAIN) {
+                            composable(CustomerRoute.HOME) {
+                                Button(onClick = { nav.navigate(CustomerRoute.stores(OrderChannel.MARKET)) }) { Text("Open MARKET stores") }
+                            }
+                            composable(CustomerRoute.STORES) {
+                                var remembered by rememberSaveable { mutableStateOf(false) }
+                                Column {
+                                    Text(if (remembered) "Restored store selection" else "Store selection")
+                                    Button(onClick = { remembered = true }) { Text("Choose store") }
+                                    Button(onClick = { nav.openContextualUpdates(CustomerBottomDestination.HOME) }) { Text("Open Updates") }
+                                }
+                            }
+                            composable(CustomerRoute.NOTIFICATIONS) {
+                                Column {
+                                    Text("Updates inbox")
+                                    Button(onClick = { nav.popBackStack() }) { Text("Inbox Back") }
+                                }
+                            }
+                            composable(CustomerRoute.SEARCH) { Text("Search root") }
+                        }
+                    }
+                }
+            }
+        }
+        fun tap(label: String) = rule.onNodeWithText(label).performClick()
+        tap("Open MARKET stores")
+        tap("Choose store")
+        tap("Open Updates")
+        rule.onNodeWithText("Updates inbox").assertIsDisplayed()
+        tap("Inbox Back")
+        rule.onNodeWithText("Restored store selection").assertIsDisplayed()
+        tap("Open Updates")
+        tap("Home")
+        rule.onNodeWithText("Open MARKET stores").assertIsDisplayed()
     }
 }

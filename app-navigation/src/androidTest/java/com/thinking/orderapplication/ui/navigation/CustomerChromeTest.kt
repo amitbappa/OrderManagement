@@ -43,7 +43,7 @@ class CustomerChromeTest {
             }
         }
 
-        listOf("Home", "Search", "Orders", "Updates", "Profile").forEach {
+        listOf("Home", "Search", "Cart", "Orders", "Profile").forEach {
             composeRule.onNodeWithText(it).assertExists()
         }
         composeRule.onNodeWithText("Notifications").assertDoesNotExist()
@@ -74,8 +74,8 @@ class CustomerChromeTest {
                     showBottomBar = true,
                     selectedDestination = CustomerBottomDestination.HOME,
                     onDestination = { destinations += it },
-                    foodCartCount = 3,
-                    onFoodCart = { cartClicks++ },
+                    cartCount = 3,
+                    onCart = { cartClicks++ },
                 ) {}
             }
         }

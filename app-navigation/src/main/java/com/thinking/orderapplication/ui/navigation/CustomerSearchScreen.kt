@@ -54,6 +54,8 @@ import com.thinking.orderapplication.domain.model.Product
 import com.thinking.orderapplication.domain.model.Store
 import com.thinking.orderapplication.domain.model.StoreType
 import com.thinking.orderapplication.ui.common.CartTopBarAction
+import com.thinking.orderapplication.ui.common.BazaarillaScreenHeader
+import com.thinking.orderapplication.ui.common.BazaarillaUpdatesAction
 import com.thinking.orderapplication.ui.common.CatalogImage
 import com.thinking.orderapplication.ui.common.CustomerChannelIcon
 import com.thinking.orderapplication.ui.theme.BazaarillaDesign as Design
@@ -72,11 +74,15 @@ fun CustomerSearchScreen(
     onProduct: (Product) -> Unit,
     onScroll: (Int, Int, String?) -> Unit,
     imageBaseUrl: String = "",
+    onUpdates: (() -> Unit)? = null,
 ) = BazaarillaTheme {
     // The outer CustomerScaffold already handles the system bars. Compose the
     // header first so sequential focus follows the visual order into Search.
     Column(Modifier.fillMaxSize().background(Design.background)) {
-        TopAppBar(
+        if (onUpdates != null) {
+            BazaarillaScreenHeader("Search", reflowTitle = true, titleReflowWidth = 180.dp,
+                windowInsets = WindowInsets(0)) { BazaarillaUpdatesAction(onUpdates) }
+        } else TopAppBar(
             title = { Text("Search", style = MaterialTheme.typography.headlineSmall) },
             actions = {
                 CartTopBarAction(

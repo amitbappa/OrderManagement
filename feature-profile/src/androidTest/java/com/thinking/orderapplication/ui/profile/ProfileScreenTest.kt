@@ -104,7 +104,7 @@ class ProfileScreenTest {
         composeRule.onNodeWithText("Role: USER").assertDoesNotExist()
         composeRule.onNodeWithText("2026-09-14T11:47:40.545735").assertDoesNotExist()
         composeRule.onNodeWithText("Edit profile").performClick()
-        composeRule.onNodeWithText("Manage addresses").assertExists()
+        composeRule.onNodeWithText("Addresses").assertExists()
             .performScrollTo().performClick()
         composeRule.onNodeWithText("Wishlist").performScrollTo().performClick()
         composeRule.onNodeWithText("Become a seller").performScrollTo().performClick()

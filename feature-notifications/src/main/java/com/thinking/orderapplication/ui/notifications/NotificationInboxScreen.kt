@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
@@ -40,6 +41,10 @@ import com.thinking.orderapplication.domain.notification.AppNotification
 import com.thinking.orderapplication.domain.notification.NotificationType
 import com.thinking.orderapplication.feature.notifications.R
 import com.thinking.orderapplication.ui.common.CustomerLeadingIcon
+import com.thinking.orderapplication.ui.common.BazaarillaBackAction
+import com.thinking.orderapplication.ui.common.BazaarillaScreenHeader
+import com.thinking.orderapplication.ui.theme.BazaarillaDesign
+import com.thinking.orderapplication.ui.theme.BazaarillaTheme
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
@@ -51,11 +56,12 @@ import java.util.Locale
 @Composable
 fun NotificationInboxRoute(
     onOrder: (AppNotification) -> Unit,
+    onBack: (() -> Unit)? = null,
     viewModel: NotificationInboxViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     NotificationInboxScreen(state, { viewModel.markRead(it, onOrder) },
-        viewModel::markAllRead, viewModel::refresh, viewModel::loadMore)
+        viewModel::markAllRead, viewModel::refresh, viewModel::loadMore, onBack)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -66,44 +72,43 @@ fun NotificationInboxScreen(
     onReadAll: () -> Unit,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
-) {
-    Scaffold(topBar = {
-        TopAppBar(
-            title = { Text(stringResource(R.string.updates_title)) },
-            actions = {
-                if (state.unreadCount > 0) TextButton(onClick = onReadAll) { Text("Mark all read") }
-            },
-        )
-    }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
-            NotificationPermissionCard()
+    onBack: (() -> Unit)? = null,
+) = BazaarillaTheme(enabled = onBack != null) {
+    val readAll: @Composable () -> Unit = {
+        if (state.unreadCount > 0) TextButton(onClick = onReadAll,
+            modifier = Modifier.heightIn(min = BazaarillaDesign.touchTarget)) { Text("Mark all read") }
+    }
+    val content: @Composable (PaddingValues) -> Unit = { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item(key = "permission") { NotificationPermissionCard(bazaarilla = onBack != null) }
             when {
-                state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-                state.error != null && state.notifications.isEmpty() -> Column(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(state.error)
-                    Button(onClick = onRetry, modifier = Modifier.padding(top = 12.dp)) { Text("Try again") }
-                }
-                state.notifications.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        stringResource(R.string.no_updates_yet),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                else -> LazyColumn(
-                    contentPadding = PaddingValues(vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(state.notifications, key = AppNotification::id) { notification ->
-                        NotificationRow(notification) { onNotification(notification) }
+                state.loading -> item(key = "loading") {
+                    Box(Modifier.fillParentMaxHeight(0.5f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
                     }
-                    if (!state.lastPage) item {
+                }
+                state.error != null && state.notifications.isEmpty() -> item(key = "error") {
+                    Column(Modifier.fillParentMaxHeight(0.5f).fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Text(state.error, color = MaterialTheme.colorScheme.error)
+                        Button(onClick = onRetry, modifier = Modifier.padding(top = 12.dp)) { Text("Try again") }
+                    }
+                }
+                state.notifications.isEmpty() -> item(key = "empty") {
+                    Box(Modifier.fillParentMaxHeight(0.5f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text(stringResource(R.string.no_updates_yet), style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                else -> {
+                    items(state.notifications, key = AppNotification::id) { notification ->
+                        NotificationRow(notification, expandText = onBack != null) { onNotification(notification) }
+                    }
+                    if (!state.lastPage) item(key = "load-more") {
                         TextButton(onClick = onLoadMore, enabled = !state.loadingMore, modifier = Modifier.fillMaxWidth()) {
                             Text(if (state.loadingMore) "Loading…" else "Load more")
                         }
@@ -112,11 +117,27 @@ fun NotificationInboxScreen(
             }
         }
     }
+    if (onBack != null) {
+        Column(Modifier.fillMaxSize()) {
+            BazaarillaScreenHeader(
+                title = stringResource(R.string.updates_title),
+                navigation = { BazaarillaBackAction("Back", onBack) },
+                reflowTitle = true, titleReflowWidth = 320.dp, windowInsets = WindowInsets(0),
+                actions = { readAll() },
+            )
+            Box(Modifier.weight(1f)) { content(PaddingValues(0.dp)) }
+        }
+    } else {
+        Scaffold(topBar = {
+            TopAppBar(title = { Text(stringResource(R.string.updates_title)) }, actions = { readAll() })
+        }, content = content)
+    }
 }
 
 @Composable
 private fun NotificationRow(
     notification: AppNotification,
+    expandText: Boolean,
     onClick: () -> Unit,
 ) {
     val title = notification.type.displayTitle()
@@ -145,7 +166,7 @@ private fun NotificationRow(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (notification.read) FontWeight.Medium else FontWeight.Bold,
-                    maxLines = 2,
+                    maxLines = if (expandText) Int.MAX_VALUE else 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             },
@@ -154,7 +175,7 @@ private fun NotificationRow(
                     Text(
                         text = notification.body,
                         style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 2,
+                        maxLines = if (expandText) Int.MAX_VALUE else 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
@@ -242,11 +263,13 @@ private fun parseNotificationInstant(value: String, zoneId: ZoneId): Instant? =
         ?: runCatching { LocalDateTime.parse(value).atZone(zoneId).toInstant() }.getOrNull()
 
 @Composable
-private fun NotificationPermissionCard() {
+private fun NotificationPermissionCard(bazaarilla: Boolean) {
     if (Build.VERSION.SDK_INT < 33) return
     val context = LocalContext.current
-    var requested by remember { mutableStateOf(false) }
-    var granted by remember {
+    // The permission card now scrolls with the inbox. Keep the existing prompt
+    // result when the lazy item leaves and re-enters the visible viewport.
+    var requested by rememberSaveable { mutableStateOf(false) }
+    var granted by rememberSaveable {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED)
     }
@@ -254,7 +277,9 @@ private fun NotificationPermissionCard() {
         granted = it; requested = true
     }
     if (shouldOfferNotificationPermission(Build.VERSION.SDK_INT, granted, requested)) {
-        Card(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+        Card(Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            colors = if (bazaarilla) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+                else CardDefaults.cardColors()) {
             Column(Modifier.padding(16.dp)) {
                 Text("Get order updates", style = MaterialTheme.typography.titleMedium)
                 Text("Enable notifications for delivery and payment status changes.")

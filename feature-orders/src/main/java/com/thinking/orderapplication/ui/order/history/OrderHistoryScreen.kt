@@ -33,6 +33,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,6 +61,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.thinking.orderapplication.ui.common.BazaarillaFilterChip
 import com.thinking.orderapplication.ui.common.BazaarillaPrimaryButton
 import com.thinking.orderapplication.ui.common.BazaarillaScreenHeader
+import com.thinking.orderapplication.ui.common.BazaarillaUpdatesAction
 import com.thinking.orderapplication.ui.common.BazaarillaSecondaryButton
 import com.thinking.orderapplication.ui.common.CustomerChannelIcon
 import com.thinking.orderapplication.ui.theme.BazaarillaDesign
@@ -76,6 +78,7 @@ fun OrderHistoryRoute(
     topLevelTitle: String = "Order history",
     showTopLevelBack: Boolean = true,
     customerRootStyle: Boolean = false,
+    onUpdates: (() -> Unit)? = null,
     viewModel: OrderHistoryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -109,6 +112,7 @@ fun OrderHistoryRoute(
         topLevelTitle = topLevelTitle,
         showTopLevelBack = showTopLevelBack,
         customerRootStyle = customerRootStyle,
+        onUpdates = onUpdates,
         onRetry = viewModel::retry,
         onRefresh = viewModel::refresh,
         onLoadMore = viewModel::loadNextPage,
@@ -132,6 +136,7 @@ fun OrderHistoryScreen(
     onLoadMore: () -> Unit,
     onFilterSelected: (OrderFilter) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
+    onUpdates: (() -> Unit)? = null,
 ) = BazaarillaTheme(enabled = customerRootStyle) {
     val firstNewOrderFocus = remember(listState) { FocusRequester() }
     var keyboardPageStart by remember(listState, state.filter) { mutableStateOf<Int?>(null) }
@@ -232,6 +237,7 @@ fun OrderHistoryScreen(
     Scaffold(
         modifier = if (customerRootStyle) Modifier.focusGroup() else Modifier,
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = if (customerRootStyle) WindowInsets(0) else androidx.compose.material3.ScaffoldDefaults.contentWindowInsets,
         topBar = {
             if (!customerRootStyle) {
                 TopAppBar(
@@ -259,6 +265,9 @@ fun OrderHistoryScreen(
             Column(Modifier.fillMaxSize()) {
                 BazaarillaScreenHeader(
                     title = topLevelTitle,
+                    reflowTitle = onUpdates != null,
+                    titleReflowWidth = 200.dp,
+                    windowInsets = WindowInsets(0),
                     navigation = {
                         if (showTopLevelBack) TextButton(onClick = onBack) { Text("Back") }
                     },
@@ -270,8 +279,11 @@ fun OrderHistoryScreen(
                                 contentDescription = "Refresh orders"
                             },
                         ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = null)
+                            Icon(Icons.Filled.Refresh, contentDescription = null,
+                                tint = if (state.isRequestActive) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                    else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        onUpdates?.let { BazaarillaUpdatesAction(it) }
                     },
                 )
                 Box(Modifier.weight(1f)) {

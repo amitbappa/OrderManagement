@@ -30,47 +30,6 @@ import com.thinking.orderapplication.ui.common.*
 import com.thinking.orderapplication.ui.theme.BazaarillaDesign as Design
 
 @Composable
-internal fun MarketHeader(
-    address: String,
-    onAddress: () -> Unit,
-    onSelect: (OrderChannel) -> Unit,
-    count: Int,
-    onCart: () -> Unit,
-) {
-    val description = stringResource(R.string.home_delivery_address)
-    Column(
-        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = Design.screenInset, vertical = Design.spacingSmall),
-        verticalArrangement = Arrangement.spacedBy(Design.spacingSmall),
-    ) {
-        FlowRow(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(Design.spacingSmall),
-        ) {
-            Text(stringResource(R.string.home_brand_name), Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.titleLarge)
-            HomeChannelSwitch(OrderChannel.MARKET, onSelect)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Design.spacingSmall)) {
-            Surface(
-                onClick = onAddress,
-                color = Design.marketSupportingSurface,
-                shape = Design.controlShape,
-                modifier = Modifier.weight(1f).heightIn(min = Design.touchTarget).semantics { contentDescription = description },
-            ) {
-                Row(Modifier.padding(Design.spacingSmall), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Place, null, tint = Design.statusSuccess)
-                    Column(Modifier.padding(start = Design.spacingSmall)) {
-                        Text(stringResource(R.string.home_deliver_to), style = MaterialTheme.typography.labelMedium)
-                        Text(address, style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-            }
-            CartTopBarAction(count, onCart, bazaarilla = true, inlineBadge = true)
-        }
-    }
-}
-
-@Composable
 internal fun MarketCategories(categories: List<String>, browse: () -> Unit) {
     val artwork = ImageBitmap.imageResource(R.drawable.bazaarilla_market_categories)
     Column(Modifier.padding(horizontal = Design.screenInset)) {

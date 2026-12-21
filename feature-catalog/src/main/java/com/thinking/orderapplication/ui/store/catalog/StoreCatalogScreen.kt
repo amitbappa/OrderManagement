@@ -102,13 +102,14 @@ fun StoreCatalogScreen(
 ) = BazaarillaTheme(enabled = bazaarilla) {
     if (market) {
         MarketCatalog(state, imageBaseUrl, onBack, onProductClick, onCartClick, cartItemCount,
-            onCategorySelected, onRetry, onLoadMore, backLabel, modifier, onScroll)
+            onCategorySelected, onRetry, onLoadMore, backLabel, modifier, onScroll, onUpdates)
         return@BazaarillaTheme
     }
     Scaffold(modifier = modifier, topBar = {
         val title = state.store?.name ?: "Store catalog"
         if (bazaarilla) BazaarillaScreenHeader(
             title = title,
+            reflowTitle = onUpdates != null,
             navigation = { BazaarillaBackAction(backLabel, onBack) },
             actions = {
                 if (onUpdates != null) BazaarillaUpdatesAction(onUpdates)

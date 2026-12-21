@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,6 +26,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.thinking.orderapplication.ui.common.ErrorContent
 import com.thinking.orderapplication.ui.common.CartTopBarAction
+import com.thinking.orderapplication.ui.common.BazaarillaScreenHeader
+import com.thinking.orderapplication.ui.common.BazaarillaUpdatesAction
+import com.thinking.orderapplication.ui.theme.BazaarillaTheme
 
 @Composable
 fun ProductListRoute(
@@ -37,6 +41,7 @@ fun ProductListRoute(
     onLogout: () -> Unit,
     cartItemCount: Int = 0,
     showLegacyAccountActions: Boolean = true,
+    onUpdates: (() -> Unit)? = null,
     viewModel: ProductListViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -52,6 +57,7 @@ fun ProductListRoute(
         onProfileClick = onProfileClick,
         cartItemCount = cartItemCount,
         showLegacyAccountActions = showLegacyAccountActions,
+        onUpdates = onUpdates,
     )
 }
 
@@ -70,24 +76,9 @@ fun ProductListScreen(
     cartItemCount: Int = 0,
     showLegacyAccountActions: Boolean = true,
     modifier: Modifier = Modifier,
-) {
-    Scaffold(
-        modifier = modifier,
-        topBar = {
-            TopAppBar(
-                title = { Text("Products") },
-                actions = {
-                    CartTopBarAction(cartItemCount, onCartClick)
-                    if (showLegacyAccountActions) {
-                        TextButton(onClick = onProfileClick) { Text("Profile") }
-                        TextButton(onClick = onWishlistClick) { Text("Wishlist") }
-                        TextButton(onClick = onOrdersClick) { Text("Orders") }
-                        TextButton(onClick = onLogout) { Text("Logout") }
-                    }
-                },
-            )
-        },
-    ) { innerPadding ->
+    onUpdates: (() -> Unit)? = null,
+) = BazaarillaTheme(enabled = onUpdates != null) {
+    val content: @Composable (PaddingValues) -> Unit = { innerPadding ->
         when {
             state.isLoading -> ProductLoading(Modifier.padding(innerPadding))
             state.errorMessage != null -> ProductError(
@@ -111,10 +102,30 @@ fun ProductListScreen(
                         product = product,
                         imageBaseUrl = imageBaseUrl,
                         onClick = { onProductClick(product.id) },
+                        combinedFallback = onUpdates != null,
                     )
                 }
             }
         }
+    }
+    if (onUpdates != null) {
+        Column(modifier.fillMaxSize()) {
+            BazaarillaScreenHeader("Products", reflowTitle = true, titleReflowWidth = 200.dp,
+                windowInsets = WindowInsets(0)) { BazaarillaUpdatesAction(onUpdates) }
+            Box(Modifier.weight(1f)) { content(PaddingValues(0.dp)) }
+        }
+    } else {
+        Scaffold(modifier = modifier, topBar = {
+            TopAppBar(title = { Text("Products") }, actions = {
+                CartTopBarAction(cartItemCount, onCartClick)
+                if (showLegacyAccountActions) {
+                    TextButton(onClick = onProfileClick) { Text("Profile") }
+                    TextButton(onClick = onWishlistClick) { Text("Wishlist") }
+                    TextButton(onClick = onOrdersClick) { Text("Orders") }
+                    TextButton(onClick = onLogout) { Text("Logout") }
+                }
+            })
+        }, content = content)
     }
 }
 

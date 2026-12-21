@@ -61,7 +61,7 @@ fun CustomerLeadingIcon(
 fun CustomerActionRow(
     title: String,
     icon: ImageVector,
-    iconContentDescription: String,
+    iconContentDescription: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     supportingText: String? = null,
@@ -69,11 +69,12 @@ fun CustomerActionRow(
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     iconTint: Color = MaterialTheme.colorScheme.primary,
     iconContainerColor: Color = MaterialTheme.colorScheme.primaryContainer,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
 ) {
     Card(
         onClick = onClick,
         modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
     ) {
         ListItem(
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),

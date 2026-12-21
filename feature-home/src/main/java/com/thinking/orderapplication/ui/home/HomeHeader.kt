@@ -1,6 +1,8 @@
 package com.thinking.orderapplication.ui.home
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -43,16 +45,16 @@ import com.thinking.orderapplication.feature.home.R
 import com.thinking.orderapplication.ui.common.CustomerChannelIcon
 import com.thinking.orderapplication.ui.theme.BazaarillaDesign
 
-class FoodHomeMenuActions(val onProfile: () -> Unit, val onWishlist: () -> Unit)
+class HomeMenuActions(val onProfile: () -> Unit, val onWishlist: () -> Unit)
 
 @Composable
-internal fun FoodHomeMasthead(
+internal fun HomeMasthead(
     selectedChannel: OrderChannel,
     onSelectChannel: (OrderChannel) -> Unit,
     onAddress: () -> Unit,
-    menuActions: FoodHomeMenuActions?,
+    menuActions: HomeMenuActions?,
 ) {
-    var menuOpen by remember { mutableStateOf(false) }
+    var menuOpen by remember(selectedChannel, menuActions != null) { mutableStateOf(false) }
     FlowRow(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -70,7 +72,7 @@ internal fun FoodHomeMasthead(
         HomeChannelSwitch(selectedChannel, onSelectChannel)
     }
     if (menuOpen && menuActions != null) {
-        FoodHomeMenu(
+        HomeMenu(
             onClose = { menuOpen = false },
             onProfile = menuActions.onProfile,
             onAddresses = onAddress,
@@ -107,7 +109,6 @@ internal fun HomeChannelSwitch(selectedChannel: OrderChannel, onSelect: (OrderCh
                     ) {
                         CustomerChannelIcon(
                             channel, contentDescription = null, Modifier.size(BazaarillaDesign.compactIconSize),
-                            outlined = !selected,
                         )
                         Text(label, style = MaterialTheme.typography.labelMedium)
                     }
@@ -116,16 +117,12 @@ internal fun HomeChannelSwitch(selectedChannel: OrderChannel, onSelect: (OrderCh
         }
         val group = Modifier.selectableGroup().padding(horizontal = BazaarillaDesign.spacingExtraSmall)
         val gap = Arrangement.spacedBy(BazaarillaDesign.spacingExtraSmall)
-        if (selectedChannel == OrderChannel.MARKET) {
-            FlowRow(group, horizontalArrangement = gap) { controls() }
-        } else {
-            Row(group, horizontalArrangement = gap) { controls() }
-        }
+        FlowRow(group, horizontalArrangement = gap) { controls() }
     }
 }
 
 @Composable
-private fun FoodHomeMenu(onClose: () -> Unit, onProfile: () -> Unit, onAddresses: () -> Unit, onWishlist: () -> Unit) {
+private fun HomeMenu(onClose: () -> Unit, onProfile: () -> Unit, onAddresses: () -> Unit, onWishlist: () -> Unit) {
     Dialog(onDismissRequest = onClose) {
         Surface(shape = BazaarillaDesign.cardShape, color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -140,17 +137,19 @@ private fun FoodHomeMenu(onClose: () -> Unit, onProfile: () -> Unit, onAddresses
                     Triple(R.string.home_menu_addresses, Icons.Filled.LocationOn, onAddresses),
                     Triple(R.string.home_menu_wishlist, Icons.Filled.FavoriteBorder, onWishlist),
                 )
-                destinations.forEach { (title, icon, navigate) ->
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Surface(onClick = { onClose(); navigate() }, color = MaterialTheme.colorScheme.surface) {
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = BazaarillaDesign.touchTarget).padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Icon(icon, contentDescription = null)
-                            Text(stringResource(title), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    destinations.forEach { (title, icon, navigate) ->
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Surface(onClick = { onClose(); navigate() }, color = MaterialTheme.colorScheme.surface) {
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = BazaarillaDesign.touchTarget).padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Icon(icon, contentDescription = null)
+                                Text(stringResource(title), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                            }
                         }
                     }
                 }

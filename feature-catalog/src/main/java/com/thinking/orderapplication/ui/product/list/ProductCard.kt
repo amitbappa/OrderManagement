@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +42,7 @@ fun ProductCard(
     bazaarilla: Boolean = false,
     verifiedCurrency: String? = null,
     market: Boolean = false,
+    combinedFallback: Boolean = false,
 ) {
     if (bazaarilla) {
         BazaarillaOutlinedAction(onClick, modifier.fillMaxWidth(), BazaarillaDesign.cardShape) {
@@ -81,6 +83,8 @@ fun ProductCard(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
+        colors = if (combinedFallback) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+            else CardDefaults.cardColors(),
     ) {
         if (compact) {
             Row(
@@ -103,7 +107,7 @@ fun ProductCard(
                 contentDescription = product.name,
                 modifier = Modifier.fillMaxWidth().height(150.dp),
             )
-            ProductCardDetails(product, summary, Modifier.padding(16.dp))
+            ProductCardDetails(product, summary, Modifier.padding(16.dp), combinedFallback = combinedFallback)
         }
     }
 }
@@ -117,6 +121,7 @@ private fun ProductCardDetails(
     bazaarilla: Boolean = false,
     verifiedCurrency: String? = null,
     market: Boolean = false,
+    combinedFallback: Boolean = false,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(if (bazaarilla && compact) 2.dp else if (bazaarilla) BazaarillaDesign.spacingExtraSmall else 0.dp)) {
         Text(
@@ -147,6 +152,14 @@ private fun ProductCardDetails(
                 ) {
                     Text(price, style = MaterialTheme.typography.titleLarge.copy(fontSize = BazaarillaDesign.priceSize),
                         color = MaterialTheme.colorScheme.primary)
+                    Text(stock, style = MaterialTheme.typography.labelLarge,
+                        color = if (available) BazaarillaDesign.statusSuccess else MaterialTheme.colorScheme.error)
+                }
+            } else if (combinedFallback) {
+                FlowRow(Modifier.fillMaxWidth().padding(top = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingExtraSmall)) {
+                    Text(price, style = MaterialTheme.typography.titleMedium)
                     Text(stock, style = MaterialTheme.typography.labelLarge,
                         color = if (available) BazaarillaDesign.statusSuccess else MaterialTheme.colorScheme.error)
                 }

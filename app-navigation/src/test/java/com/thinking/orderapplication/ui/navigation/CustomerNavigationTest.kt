@@ -45,7 +45,7 @@ class CustomerNavigationTest {
         assertEquals("customer/products/FOOD/7?initialVariantId=9", CustomerRoute.product(OrderChannel.FOOD, 7, 9))
     }
 
-    @Test fun `frozen customer graphs and five bottom destinations are represented exactly once`() {
+    @Test fun `frozen customer graph and saved destination identifiers remain compatible`() {
         assertEquals(
             listOf(
                 com.thinking.orderapplication.app.navigation.R.string.customer_nav_home,
@@ -63,46 +63,40 @@ class CustomerNavigationTest {
         assertEquals(5, CustomerBottomDestination.entries.map { it.route }.distinct().size)
     }
 
-    @Test fun `amended connected navigation is restricted to the three explicit FOOD routes`() {
-        val connected = listOf(CustomerRoute.STORES, CustomerRoute.STORE_CATALOG, CustomerRoute.PRODUCT)
-        for (route in connected) {
-            assertTrue(isFoodConnectedDestination(route, "FOOD"))
-            assertFalse(isFoodConnectedDestination(route, "MARKET"))
-            assertFalse(isFoodConnectedDestination(route, "UNKNOWN"))
-            assertFalse(isFoodConnectedDestination(route, null))
+    @Test fun `common Cart routing preserves preview, scoped channel and shared fallback`() {
+        val food = OrderChannel.FOOD
+        val market = OrderChannel.MARKET
+        for ((preview, active) in listOf(food to market, market to food)) {
+            assertEquals(preview, resolveCustomerCartChannel(CustomerRoute.HOME, null, preview, active, null))
+            for (route in listOf(CustomerRoute.STORES, CustomerRoute.STORE_CATALOG, CustomerRoute.PRODUCTS, CustomerRoute.PRODUCT)) {
+                assertEquals(active, resolveCustomerCartChannel(route, active.name, preview, active, null))
+                assertEquals(null, resolveCustomerCartChannel(route, preview.name, preview, active, null))
+                assertEquals(null, resolveCustomerCartChannel(route, "UNKNOWN", preview, active, null))
+                assertEquals(null, resolveCustomerCartChannel(route, null, preview, active, null))
+            }
+            for (route in listOf(CustomerRoute.SEARCH, CustomerRoute.ACCOUNT_ORDERS, CustomerRoute.PROFILE, CustomerRoute.NOTIFICATIONS)) {
+                assertEquals(active, resolveCustomerCartChannel(route, null, preview, active, preview))
+                assertEquals(market, resolveCustomerCartChannel(route, null, preview, null, market))
+                assertEquals(food, resolveCustomerCartChannel(route, null, preview, null, null))
+            }
         }
-        for (route in listOf(null, CustomerRoute.HOME, CustomerRoute.SEARCH, CustomerRoute.PRODUCTS,
-            CustomerRoute.CART, CustomerRoute.CHECKOUT, CustomerRoute.NOTIFICATIONS, CustomerRoute.LOGIN)) {
-            assertFalse(isFoodConnectedDestination(route, "FOOD"))
+        assertEquals(null, resolveCustomerCartChannel(CustomerRoute.HOME, null, OrderChannel.UNKNOWN, food, market))
+        assertEquals(market, resolveCustomerCartChannel(CustomerRoute.SEARCH, null, food, OrderChannel.UNKNOWN, market))
+        for (route in listOf(null, CustomerRoute.CART, CustomerRoute.CHECKOUT, CustomerRoute.LOGIN, CustomerRoute.WISHLIST)) {
+            assertEquals(null, resolveCustomerCartChannel(route, null, food, market, food))
         }
     }
 
-    @Test fun `legacy top Cart is limited to browse surfaces`() {
+    @Test fun `legacy top Cart is limited to wishlist children`() {
+        listOf(CustomerRoute.WISHLIST, CustomerRoute.ACCOUNT_WISHLIST).forEach {
+            assertTrue("Expected top Cart on $it", isCustomerTopCartRoute(it))
+        }
         listOf(
-            CustomerRoute.HOME,
-            CustomerRoute.SEARCH,
-            CustomerRoute.STORES,
-            CustomerRoute.STORE_CATALOG,
-            CustomerRoute.PRODUCTS,
-            CustomerRoute.PRODUCT,
-            CustomerRoute.WISHLIST,
-            CustomerRoute.ACCOUNT_WISHLIST,
-        ).forEach { assertTrue("Expected top Cart on $it", isCustomerTopCartRoute(it)) }
-
-        listOf(
-            CustomerRoute.CART,
-            CustomerRoute.CHECKOUT,
-            CustomerRoute.PAYMENT,
-            CustomerRoute.ACCOUNT_ORDERS,
-            CustomerRoute.NOTIFICATIONS,
-            CustomerRoute.PROFILE,
-            CustomerRoute.ORDER_DETAILS,
-            CustomerRoute.TRACKING,
-            CustomerRoute.ISSUE_CREATE,
-            CustomerRoute.ISSUE_DETAILS,
-            CustomerRoute.REFUND_DETAILS,
-            CustomerRoute.PROFILE_ADDRESS_EDITOR,
-            CustomerRoute.CHECKOUT_ADDRESS_EDITOR,
+            CustomerRoute.HOME, CustomerRoute.SEARCH, CustomerRoute.STORES, CustomerRoute.STORE_CATALOG,
+            CustomerRoute.PRODUCTS, CustomerRoute.PRODUCT, CustomerRoute.CART, CustomerRoute.CHECKOUT,
+            CustomerRoute.PAYMENT, CustomerRoute.ACCOUNT_ORDERS, CustomerRoute.NOTIFICATIONS, CustomerRoute.PROFILE,
+            CustomerRoute.ORDER_DETAILS, CustomerRoute.TRACKING, CustomerRoute.ISSUE_CREATE, CustomerRoute.ISSUE_DETAILS,
+            CustomerRoute.REFUND_DETAILS, CustomerRoute.PROFILE_ADDRESS_EDITOR, CustomerRoute.CHECKOUT_ADDRESS_EDITOR,
         ).forEach { assertFalse("Expected top Cart hidden on $it", isCustomerTopCartRoute(it)) }
     }
 

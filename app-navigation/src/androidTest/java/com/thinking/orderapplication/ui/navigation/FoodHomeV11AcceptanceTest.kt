@@ -45,7 +45,7 @@ import com.thinking.orderapplication.domain.model.StoreAvailability
 import com.thinking.orderapplication.domain.model.StoreAvailabilityReason
 import com.thinking.orderapplication.domain.model.StoreType
 import com.thinking.orderapplication.ui.home.CustomerHomeRoute
-import com.thinking.orderapplication.ui.home.FoodHomeMenuActions
+import com.thinking.orderapplication.ui.home.HomeMenuActions
 import com.thinking.orderapplication.ui.store.list.StoreCard
 import com.thinking.orderapplication.ui.theme.BazaarillaTheme
 import java.io.File
@@ -67,13 +67,12 @@ class FoodHomeV11AcceptanceTest {
         val state = mutableStateOf(readyStore())
         rule.setContent {
             MaterialTheme {
-                val food = preview.value == OrderChannel.FOOD
                 CustomerScaffold(
                     showBottomBar = true,
                     selectedDestination = CustomerBottomDestination.HOME,
                     onDestination = {},
-                    foodCartCount = 1.takeIf { food },
-                    onFoodCart = { actions += "cart:${preview.value.name}" },
+                    cartCount = 1,
+                    onCart = { actions += "cart:${preview.value.name}" },
                 ) { padding ->
                     CustomerHomeRoute(
                         deliveryAddress = "Home · Synthetic Demo Drop-off",
@@ -86,8 +85,8 @@ class FoodHomeV11AcceptanceTest {
                         previewChannel = preview.value,
                         onPreviewChannelChange = { preview.value = it },
                         onFoodOrderHistory = { actions += "orders" },
-                        onFoodUpdates = { actions += "updates" },
-                        foodHomeMenu = FoodHomeMenuActions(
+                        onUpdates = { actions += "updates" },
+                        homeMenu = HomeMenuActions(
                             onProfile = { actions += "profile" },
                             onWishlist = { actions += "wishlist" },
                         ),
@@ -136,15 +135,19 @@ class FoodHomeV11AcceptanceTest {
         rule.onNodeWithContentDescription("Updates").performClick()
         rule.onNodeWithContentDescription("Market mode").performClick().assertIsSelected()
         rule.onNodeWithText("Bazaarilla").assertIsDisplayed()
-        menu.assertDoesNotExist()
-        rule.onNodeWithContentDescription("Cart, 1 item").performClick()
-        capture("market-existing-home")
+        menu.assertIsDisplayed().performClick()
+        rule.onNodeWithText("Navigation").assertIsDisplayed()
+        capture("market-home-menu")
+        rule.onNode(hasText("Wishlist") and hasAnyAncestor(isDialog())).performClick()
+        rule.onNodeWithContentDescription("Updates").performClick()
+        rule.onNodeWithContentDescription("Cart, 1 item across FOOD and MARKET").performClick()
+        capture("market-common-home")
         rule.onNodeWithContentDescription("Food mode").performClick().assertIsSelected()
         list.performScrollToNode(hasText("Biryani"))
         rule.onNodeWithText("Biryani").assertIsSelected()
         rule.runOnIdle {
             assertEquals("Biryani", category.value)
-            assertEquals(listOf("profile", "addresses", "wishlist", "restaurant:49", "orders", "cart:FOOD", "updates", "cart:MARKET"), actions)
+            assertEquals(listOf("profile", "addresses", "wishlist", "restaurant:49", "orders", "cart:FOOD", "updates", "wishlist", "updates", "cart:MARKET"), actions)
         }
 
         rule.runOnIdle { state.value = HomeDiscoveryState(isLoading = true) }
@@ -177,7 +180,7 @@ class FoodHomeV11AcceptanceTest {
                 onBrowse = {}, onSearch = {}, cartItemCount = 0, onCart = {},
                 selectedFoodCategory = category.value, onFoodCategory = { category.value = it },
                 foodCategoryNames = listOf(longLabel) + (1..12).map { "Section $it" },
-                onFoodOrderHistory = {}, onFoodUpdates = {}, foodResults = {
+                onFoodOrderHistory = {}, onUpdates = {}, foodResults = {
                     homeDiscoveryResults(readyStore(null), "", {}, {}, onBrowse = {})
                 },
             )

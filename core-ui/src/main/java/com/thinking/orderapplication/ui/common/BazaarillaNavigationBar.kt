@@ -25,12 +25,14 @@ import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 @Composable
 fun BazaarillaNavigationBar(
     labels: List<String>,
     bazaarilla: Boolean,
+    minimumItemWidths: List<Dp> = emptyList(),
     item: @Composable RowScope.(index: Int, labelLines: Int) -> Unit,
 ) {
     val spacing = if (bazaarilla) 0.dp else 8.dp
@@ -51,8 +53,9 @@ fun BazaarillaNavigationBar(
             if (bazaarilla) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(NavigationBarDefaults.windowInsets)) {
                 val width = constraints.maxWidth
-                val widths = labels.map {
-                    maxOf(measurer.measure(it, style).size.width, measurer.measure(it, selectedStyle).size.width)
+                val widths = labels.mapIndexed { index, label ->
+                    val iconWidth = minimumItemWidths.getOrNull(index)?.let { with(density) { it.roundToPx() } } ?: 0
+                    maxOf(measurer.measure(label, style).size.width, measurer.measure(label, selectedStyle).size.width, iconWidth)
                 }
                 val rows = navigationRows(widths, width, gap, minTarget)
                 Column {
