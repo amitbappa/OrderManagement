@@ -19,9 +19,20 @@ data class StoreCatalogUiState(
     val scroll: CatalogScroll = CatalogScroll(),
 )
 
-/** Stable grid item identity and offset in pixels within that item. */
-data class CatalogScroll(val key: String? = null, val offset: Int = 0) {
+/** Stable grid anchor and, when pinned to the bottom, the end of the measured viewport. */
+data class CatalogScroll(
+    val key: String? = null,
+    val offset: Int = 0,
+    val bottom: CatalogBottom? = null,
+) {
     internal fun isPresentIn(page: ProductPage): Boolean =
         key == null || !key.startsWith("product:") ||
             page.products.any { "product:${it.id}" == key && it.active && it.available }
 }
+
+data class CatalogBottom(
+    val lastKey: String,
+    val width: Int,
+    val height: Int,
+    val fontScale: Float,
+)
