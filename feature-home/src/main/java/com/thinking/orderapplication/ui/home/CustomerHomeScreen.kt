@@ -97,6 +97,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import java.util.Locale
 
+private const val MARKET_CATEGORIES_KEY = "categories-MARKET"
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CustomerHomeRoute(
@@ -128,11 +130,14 @@ fun CustomerHomeRoute(
     marketResultsReady: Boolean = true,
     marketResultKeys: List<String> = emptyList(),
     foodResultKeys: List<String>? = null,
+    marketCategories: List<MarketHomeCategory> = marketHomeShortcuts,
 ) {
     var localSelection by rememberSaveable { mutableStateOf(initialChannel) }
     val selectedChannel = previewChannel ?: localSelection
     val onSelect = onPreviewChannelChange ?: { channel -> localSelection = channel }
     val modeStateHolder = rememberSaveableStateHolder()
+    // The signed-in route supplies the session generation. Only MARKET adds new saved state here.
+    val marketModeStateHolder = key(homeOwnerId) { rememberSaveableStateHolder() }
     LaunchedEffect(selectedChannel, homeOwnerId) { onChannelVisible(selectedChannel) }
 
     DisposableEffect(Unit) {
@@ -145,6 +150,8 @@ fun CustomerHomeRoute(
     val scale = LocalDensity.current.fontScale
     val shortWindow = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() < 500.dp }
     val modernHome = modernFood || modernMarket
+    val marketShortcuts = remember(marketCategories) { marketCategories.marketShortcutsByIdentity() }
+    val hasMarketCategories = marketShortcuts.isNotEmpty()
     val headerKey = if (modernFood) "food-header" else "market-header"
     val homeHeader: @Composable () -> Unit = {
         key(homeOwnerId) {
@@ -182,7 +189,9 @@ fun CustomerHomeRoute(
                 )
                 // Each mode owns its list and nested row state, including saved-instance restoration.
                 val scrollKey = if (selectedChannel == OrderChannel.FOOD && !modernFood) foodScrollKey ?: selectedChannel.name else selectedChannel.name
-                modeStateHolder.SaveableStateProvider(scrollKey) {
+                val stateHolder = if (modernMarket) marketModeStateHolder else modeStateHolder
+                stateHolder.SaveableStateProvider(scrollKey) {
+                    val marketCategoryAnchor = if (modernMarket) rememberMarketCategoryAnchor() else null
                     val restoredListState = rememberLazyListState()
                     val loadingListState = rememberLazyListState()
                     // Keep the modern feed mounted while categories and result states change.
@@ -192,17 +201,22 @@ fun CustomerHomeRoute(
                     var marketOffset by rememberSaveable { mutableStateOf(0) }
                     val initialMarketAnchor = remember { marketAnchor }
                     val waitingForMarketProduct = initialMarketAnchor?.startsWith("market-home-product-") == true && !marketResultsReady
-                    val marketListState = if (modernMarket) remember(marketResultsReady, scrollHeader) {
+                    val marketListState = if (modernMarket) remember(marketResultsReady, scrollHeader, hasMarketCategories) {
                         val keys = buildList {
                             if (scrollHeader) add("market-header")
-                            addAll(listOf("search-MARKET", "market-discovery-banner", "categories-MARKET"))
+                            addAll(listOf("search-MARKET", "market-discovery-banner"))
+                            if (hasMarketCategories) add(MARKET_CATEGORIES_KEY)
                             addAll(marketResultKeys)
                             addAll(listOf("sponsored-MARKET", "offers-MARKET", "popular-MARKET", "order-again-MARKET"))
                         }
                         val exact = keys.indexOf(marketAnchor)
-                        val fallback = if (marketAnchor?.startsWith("market-home-product-") == true) {
-                            keys.indexOf("market-discovery-products-status").coerceAtLeast(0)
-                        } else 0
+                        val fallback = when {
+                            marketAnchor?.startsWith("market-home-product-") == true ->
+                                keys.indexOf("market-discovery-products-status").coerceAtLeast(0)
+                            marketAnchor == MARKET_CATEGORIES_KEY ->
+                                keys.indexOf(marketResultKeys.firstOrNull() ?: "sponsored-MARKET").coerceAtLeast(0)
+                            else -> 0
+                        }
                         if (!waitingForMarketProduct) {
                             LazyListState(if (exact >= 0) exact else fallback, if (exact >= 0) marketOffset else 0)
                         } else LazyListState()
@@ -342,7 +356,9 @@ fun CustomerHomeRoute(
                         if (modernMarket) item(key = "market-discovery-banner") {
                             MarketDiscoveryBanner { onBrowse(OrderChannel.MARKET) }
                         }
-                        item(key = "categories-${selectedChannel.name}") {
+                        if (!modernMarket || hasMarketCategories) item(
+                            key = if (modernMarket) MARKET_CATEGORIES_KEY else "categories-${selectedChannel.name}",
+                        ) {
                             if (selectedChannel == OrderChannel.FOOD && foodCategoryContent != null) {
                                 foodCategoryContent(revealResults)
                             } else if (selectedChannel == OrderChannel.FOOD) {
@@ -358,9 +374,10 @@ fun CustomerHomeRoute(
                                         revealResults()
                                     }
                                 }
+                            } else if (marketCategoryAnchor != null) {
+                                MarketCategories(marketShortcuts, marketCategoryAnchor, shortWindow) { onBrowse(OrderChannel.MARKET) }
                             } else {
-                                if (modernMarket) MarketCategories(content.categories) { onBrowse(selectedChannel) }
-                                else CategoryRow(content.categories) { onBrowse(selectedChannel) }
+                                CategoryRow(content.categories) { onBrowse(selectedChannel) }
                             }
                         }
                         if (selectedChannel == OrderChannel.FOOD) foodResults()
@@ -809,7 +826,7 @@ private fun commerceContent(channel: OrderChannel): CommerceContent = if (channe
     )
 } else {
     CommerceContent(
-        categories = listOf("Vegetables", "Fruits", "Fish & Meat", "Dairy", "Snacks", "Beverages"),
+        categories = marketHomeShortcuts.map(MarketHomeCategory::label),
         sponsored = listOf(
             PromoItem("Daily Basket", "Everyday store essentials", channel),
             PromoItem("Fresh Market", "Fresh produce and household staples", channel),
