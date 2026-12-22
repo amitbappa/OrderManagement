@@ -188,7 +188,12 @@ fun CustomerHomeRoute(
                     bottom = scaffoldPadding.calculateBottomPadding(),
                 )
                 // Each mode owns its list and nested row state, including saved-instance restoration.
-                val scrollKey = if (selectedChannel == OrderChannel.FOOD && !modernFood) foodScrollKey ?: selectedChannel.name else selectedChannel.name
+                val scrollKey = when {
+                    // A new holder alone can reuse the provider's composition when its key matches.
+                    modernMarket -> "MARKET:${homeOwnerId.orEmpty()}"
+                    selectedChannel == OrderChannel.FOOD && !modernFood -> foodScrollKey ?: selectedChannel.name
+                    else -> selectedChannel.name
+                }
                 val stateHolder = if (modernMarket) marketModeStateHolder else modeStateHolder
                 stateHolder.SaveableStateProvider(scrollKey) {
                     val marketCategoryAnchor = if (modernMarket) rememberMarketCategoryAnchor() else null
