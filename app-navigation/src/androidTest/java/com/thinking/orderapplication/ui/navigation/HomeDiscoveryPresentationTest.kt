@@ -95,11 +95,12 @@ class HomeDiscoveryPresentationTest {
             } else {
                 if (dp >= 411 && font == 1f) {
                     list.performScrollToNode(hasText("Vegetables"))
-                    val a = rule.onNodeWithTag("market-category-art-0", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-                    val b = rule.onNodeWithTag("market-category-art-2", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+                    val a = rule.onNodeWithTag("market-category-art-vegetables", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+                    val b = rule.onNodeWithTag("market-category-art-fish-meat", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
                     assertEquals(a.top, b.top)
                 }
-                list.performScrollToNode(hasText("Beverages"))
+                list.performScrollToNode(hasTestTag("market-category-shelf"))
+                rule.onNodeWithTag("market-category-shelf").performScrollToNode(hasText("Beverages"))
                 rule.onNodeWithText("Beverages").assertIsDisplayed()
                 capture("$name-categories")
                 list.performScrollToNode(hasTestTag("market-home-store-1"))
@@ -142,8 +143,11 @@ class HomeDiscoveryPresentationTest {
         val list = rule.onNodeWithTag("home-content")
         list.performScrollToNode(hasText("Browse local stores"))
         rule.onNodeWithText("Browse local stores").performClick()
+        list.performScrollToNode(hasTestTag("market-category-shelf"))
+        val shelf = rule.onNodeWithTag("market-category-shelf")
         for (label in listOf("Vegetables", "Fruits", "Fish & Meat", "Dairy", "Snacks", "Beverages")) {
-            list.performScrollToNode(hasText(label)); rule.onNodeWithText(label).performClick()
+            shelf.performScrollToNode(hasText(label))
+            rule.onNodeWithText(label).performClick()
         }
         list.performScrollToNode(hasTestTag("market-home-store-1"))
         rule.onNodeWithTag("market-home-store-1").performClick()
