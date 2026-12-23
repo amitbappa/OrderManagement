@@ -88,7 +88,8 @@ class StoreCatalogViewModelTest {
         original.loadMore()
         original.loadMore()
         idle()
-        original.rememberScroll(4, CatalogScroll("product:3", 73))
+        val bottom = CatalogScroll("product:3", 73, CatalogBottom("3:product:3", 720, 1000, 1f))
+        original.rememberScroll(4, bottom)
         val restored = createViewModel(copyHandle(handle))
         restored.loadCatalog()
         idle()
@@ -96,7 +97,7 @@ class StoreCatalogViewModelTest {
         assertEquals(4L, state.selectedCategoryId)
         assertEquals(listOf(2L, 3L), state.products.map { it.id })
         assertEquals(1, state.currentPage)
-        assertEquals(CatalogScroll("product:3", 73), state.scroll)
+        assertEquals(bottom, state.scroll)
         coVerify(exactly = 1) { products.getStoreProducts(1, OrderChannel.MARKET, null, 0, 20) }
         coVerify(exactly = 2) { products.getStoreProducts(1, OrderChannel.MARKET, 4, 0, 20) }
         coVerify(exactly = 2) { products.getStoreProducts(1, OrderChannel.MARKET, 4, 1, 20) }
@@ -110,7 +111,7 @@ class StoreCatalogViewModelTest {
         idle()
         original.selectCategory(4)
         idle()
-        original.rememberScroll(4, CatalogScroll("product:2", 41))
+        original.rememberScroll(4, CatalogScroll("product:2", 41, CatalogBottom("2:product:2", 720, 1000, 1f)))
         val previous = copyHandle(handle)
         coEvery { stores.getCategories(1, OrderChannel.MARKET) } returns ApiResult.Success(emptyList())
         val removed = createViewModel(copyHandle(previous))

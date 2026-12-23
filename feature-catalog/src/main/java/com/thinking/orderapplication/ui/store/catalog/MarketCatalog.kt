@@ -7,18 +7,26 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.model.Product
 import com.thinking.orderapplication.domain.model.Store
 import com.thinking.orderapplication.ui.common.*
 import com.thinking.orderapplication.ui.product.list.ProductCard
 import com.thinking.orderapplication.ui.theme.BazaarillaDesign as Design
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import java.util.Currency
 
 // Store.currency alone can contain a legacy fallback. Only a reported code is evidence.
@@ -72,29 +80,71 @@ internal fun MarketCatalog(
         val scrollHeader = scale >= 1.6f || maxHeight < 440.dp || (state.store?.name?.length ?: 0) > 40
         val grid = scale < 2f && maxWidth >= Design.screenInset * 2 + 10.dp + 162.dp * scale.coerceAtLeast(1f) * 2
         val ready = !state.isLoading && state.store != null
+        val hasMerchant = state.store != null || state.disclosures.isNotEmpty()
+        val hasFilters = state.categories.isNotEmpty()
+        val hasError = state.errorMessage != null
+        val keys = remember(scrollHeader, hasMerchant, hasFilters, state.isLoading, state.products, state.isLastPage, hasError) {
+            buildList {
+                if (scrollHeader) add("header")
+                if (hasMerchant) add("merchant")
+                if (hasFilters) add("filters")
+                when {
+                    state.isLoading -> add("loading")
+                    state.products.isEmpty() -> add("empty")
+                    else -> {
+                        addAll(state.products.map { "product:${it.id}" })
+                        if (!state.isLastPage) add("more")
+                        if (hasError) add("error")
+                    }
+                }
+            }
+        }
+        // A footer can keep its lazy key while a page is appended.
+        val endKey = state.products.lastOrNull()?.let { "${it.id}:${keys.last()}" }
         val gridState = if (onScroll == null) {
             rememberLazyGridState()
         } else remember(ready, state.selectedCategoryId, grid, scrollHeader) {
-            // The initial loading grid has no products. Resolve the stable key only
-            // after the catalog and all previously loaded pages have been hydrated.
-            val keys = buildList {
-                if (scrollHeader) add("header")
-                if (state.store != null || state.disclosures.isNotEmpty()) add("merchant")
-                if (state.categories.isNotEmpty()) add("filters")
-                addAll(state.products.map { "product:${it.id}" })
-                if (!state.isLastPage) add("more")
-            }
             val index = keys.indexOf(state.scroll.key)
             if (ready && index >= 0) LazyGridState(index, state.scroll.offset) else LazyGridState()
         }
-        LaunchedEffect(gridState, ready, state.selectedCategoryId) {
-            if (ready && onScroll != null) {
-                snapshotFlow {
-                    val item = gridState.layoutInfo.visibleItemsInfo
-                        .firstOrNull { it.index == gridState.firstVisibleItemIndex }
-                    item?.key?.let { CatalogScroll(it as String, gridState.firstVisibleItemScrollOffset) }
-                }.collect { scroll ->
-                    if (scroll != null) onScroll(state.selectedCategoryId, scroll)
+        if (onScroll != null && ready) {
+            val lifecycle = LocalLifecycleOwner.current.lifecycle
+            val latestKeys by rememberUpdatedState(keys)
+            val latestEndKey by rememberUpdatedState(endKey)
+            val latestScroll by rememberUpdatedState(state.scroll)
+            val publishScroll by rememberUpdatedState(onScroll)
+            LaunchedEffect(gridState, lifecycle, state.selectedCategoryId, scale) {
+                // Cart changes the shared bar and the outgoing Catalog can still be measured.
+                // Reapply the saved position before accepting measurements from the resumed entry.
+                lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    snapshotFlow {
+                        val layout = gridState.layoutInfo
+                        layout.viewportSize.height > 0 && layout.totalItemsCount == latestKeys.size
+                    }.first { it }
+                    withFrameNanos { }
+                    val saved = latestScroll
+                    val size = gridState.layoutInfo.viewportSize
+                    val bottom = saved.bottom
+                    if (bottom != null && bottom.lastKey == latestEndKey &&
+                        bottom.width == size.width && bottom.height == size.height && bottom.fontScale == scale
+                    ) {
+                        gridState.scrollToItem(latestKeys.lastIndex)
+                    } else if (saved.key != null) {
+                        val index = latestKeys.indexOf(saved.key)
+                        if (index >= 0) gridState.scrollToItem(index, saved.offset) else gridState.scrollToItem(0)
+                    }
+                    snapshotFlow {
+                        val layout = gridState.layoutInfo
+                        val index = gridState.firstVisibleItemIndex
+                        val key = layout.visibleItemsInfo.firstOrNull { it.index == index }?.key as? String
+                        if (key == null || latestKeys.getOrNull(index) != key ||
+                            layout.totalItemsCount != latestKeys.size
+                        ) return@snapshotFlow null
+                        val viewport = layout.viewportSize
+                        val end = latestEndKey?.takeIf { gridState.canScrollBackward && !gridState.canScrollForward }
+                            ?.let { CatalogBottom(it, viewport.width, viewport.height, scale) }
+                        CatalogScroll(key, gridState.firstVisibleItemScrollOffset, end)
+                    }.filterNotNull().collect { publishScroll(state.selectedCategoryId, it) }
                 }
             }
         }
@@ -109,10 +159,10 @@ internal fun MarketCatalog(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (scrollHeader) item("header", span = { GridItemSpan(maxLineSpan) }) { header() }
-                if (state.store != null || state.disclosures.isNotEmpty()) {
+                if (hasMerchant) {
                     item("merchant", span = { GridItemSpan(maxLineSpan) }) { MarketMerchant(state) }
                 }
-                if (state.categories.isNotEmpty()) item("filters", span = { GridItemSpan(maxLineSpan) }) {
+                if (hasFilters) item("filters", span = { GridItemSpan(maxLineSpan) }) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Design.spacingSmall)) {
                         MarketFilter("All", state.selectedCategoryId == null) { onCategorySelected(null) }
                         state.categories.forEach { category ->

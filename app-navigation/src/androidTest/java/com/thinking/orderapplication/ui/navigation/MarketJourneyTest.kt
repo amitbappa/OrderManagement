@@ -15,8 +15,11 @@ import com.thinking.orderapplication.domain.model.catalogPrice
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -30,6 +33,10 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
 import androidx.test.platform.app.InstrumentationRegistry
 import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.model.Product
@@ -265,13 +272,74 @@ class MarketJourneyTest {
         }
         val price = BigDecimal("74.00").catalogPrice("INR")
         compose.onAllNodesWithText("Price: $price")[0].assertExists()
-        compose.onNodeWithTag("market-grid").performScrollToNode(hasText("Product 10"))
-        val before = compose.onNodeWithText("Product 10").fetchSemanticsNode().boundsInRoot
-        val saved = state.value
-        compose.runOnIdle { state.value = StoreCatalogUiState() }
-        compose.onNodeWithTag("market-grid").assertIsDisplayed()
-        compose.runOnIdle { state.value = saved }
-        assertEquals(before, compose.onNodeWithText("Product 10").fetchSemanticsNode().boundsInRoot)
+        val grid = compose.onNodeWithTag("market-grid")
+        fun restoreAfterHydration(product: String, atBottom: Boolean) {
+            val before = compose.onNodeWithText(product).fetchSemanticsNode().boundsInRoot
+            val saved = compose.runOnIdle { state.value }
+            assertEquals(atBottom, saved.scroll.bottom != null)
+            compose.runOnIdle { state.value = StoreCatalogUiState() }
+            grid.assertIsDisplayed()
+            compose.runOnIdle { state.value = saved }
+            assertEquals(before, compose.onNodeWithText(product).fetchSemanticsNode().boundsInRoot)
+        }
+
+        grid.performScrollToNode(hasText("Product 8"))
+        restoreAfterHydration("Product 8", atBottom = false)
+        grid.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 10_000f) }
+        restoreAfterHydration("Product 12", atBottom = true)
+    }
+
+    @Test fun catalogCartBackKeepsInteriorAndBottomViewport() {
+        val state = mutableStateOf(catalog.copy(selectedCategoryId = 11, currentPage = 1, isLastPage = true))
+        compose.setContent {
+            val nav = rememberNavController()
+            val entry by nav.currentBackStackEntryAsState()
+            CustomerScaffold(
+                showBottomBar = entry?.destination?.route != "cart",
+                selectedDestination = CustomerBottomDestination.HOME,
+                onDestination = {},
+                cartCount = 2,
+                onCart = { nav.navigate("cart") },
+            ) { padding ->
+                NavHost(nav, "catalog", Modifier.padding(padding)) {
+                    composable("catalog") {
+                        StoreCatalogScreen(
+                            state.value, "", {}, {}, {}, 2, {}, {}, {},
+                            bazaarilla = true, market = true, onUpdates = {},
+                            modifier = Modifier.consumeWindowInsets(padding),
+                            onScroll = { _, scroll -> state.value = state.value.copy(scroll = scroll) },
+                        )
+                    }
+                    composable("cart") {
+                        Button(onClick = { nav.popBackStack() }) { Text("Cart Back") }
+                    }
+                }
+            }
+        }
+
+        val grid = compose.onNodeWithTag("market-grid")
+        fun roundTrip(product: String, atBottom: Boolean) {
+            val before = compose.onNodeWithText(product).fetchSemanticsNode().boundsInRoot
+            val saved = compose.runOnIdle { state.value.scroll }
+            assertEquals(atBottom, saved.bottom != null)
+            assertTrue(saved.offset > 0 || atBottom)
+            compose.onNodeWithContentDescription("Cart, 2 items across FOOD and MARKET").performClick()
+            compose.onNodeWithText("Cart Back").performClick()
+            assertEquals(before, compose.onNodeWithText(product).fetchSemanticsNode().boundsInRoot)
+            compose.runOnIdle {
+                assertEquals(saved, state.value.scroll)
+                assertEquals(11L, state.value.selectedCategoryId)
+                assertEquals(1, state.value.currentPage)
+                assertEquals(products, state.value.products)
+            }
+        }
+
+        grid.performScrollToNode(hasText("Product 8"))
+        grid.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 50f) }
+        roundTrip("Product 8", atBottom = false)
+
+        grid.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 10_000f) }
+        roundTrip("Product 12", atBottom = true)
     }
 
     @Test fun shortcutsOnlyBrowseAndModeRestores() {

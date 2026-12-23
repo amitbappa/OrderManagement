@@ -59,6 +59,7 @@ class StoreCatalogViewModel @Inject constructor(
             val savedPage = if (restore) savedStateHandle.get<Int>(PAGE_KEY)?.coerceAtLeast(0) ?: 0 else 0
             val savedScroll = if (restore) CatalogScroll(
                 savedStateHandle[ANCHOR_KEY], savedStateHandle.get<Int>(OFFSET_KEY)?.coerceAtLeast(0) ?: 0,
+                readBottom(),
             ) else CatalogScroll()
             val disclosures = async { storeRepository.getDisclosures(storeId) }
             val store = async { storeRepository.getStore(storeId, channel) }
@@ -219,6 +220,14 @@ class StoreCatalogViewModel @Inject constructor(
 
     private fun ApiResult.Error.isUnavailable() = statusCode == 404 || statusCode == 410
 
+    private fun readBottom(): CatalogBottom? {
+        val lastKey = savedStateHandle.get<String>(BOTTOM_KEY) ?: return null
+        val width = savedStateHandle.get<Int>(BOTTOM_WIDTH_KEY)?.takeIf { it > 0 } ?: return null
+        val height = savedStateHandle.get<Int>(BOTTOM_HEIGHT_KEY)?.takeIf { it > 0 } ?: return null
+        val scale = savedStateHandle.get<Float>(BOTTOM_SCALE_KEY)?.takeIf { it > 0 } ?: return null
+        return CatalogBottom(lastKey, width, height, scale)
+    }
+
     private fun savePosition() {
         if (channel != OrderChannel.MARKET || savedStateHandle.get<String>(SCOPE_KEY) == null) return
         val state = _uiState.value
@@ -226,6 +235,11 @@ class StoreCatalogViewModel @Inject constructor(
         savedStateHandle[PAGE_KEY] = state.currentPage
         savedStateHandle[ANCHOR_KEY] = state.scroll.key
         savedStateHandle[OFFSET_KEY] = state.scroll.offset
+        val bottom = state.scroll.bottom
+        savedStateHandle[BOTTOM_KEY] = bottom?.lastKey
+        savedStateHandle[BOTTOM_WIDTH_KEY] = bottom?.width
+        savedStateHandle[BOTTOM_HEIGHT_KEY] = bottom?.height
+        savedStateHandle[BOTTOM_SCALE_KEY] = bottom?.fontScale
     }
 
     companion object {
@@ -235,5 +249,9 @@ class StoreCatalogViewModel @Inject constructor(
         private const val PAGE_KEY = "catalogPage"
         private const val ANCHOR_KEY = "catalogAnchor"
         private const val OFFSET_KEY = "catalogOffset"
+        private const val BOTTOM_KEY = "catalogBottomKey"
+        private const val BOTTOM_WIDTH_KEY = "catalogBottomWidth"
+        private const val BOTTOM_HEIGHT_KEY = "catalogBottomHeight"
+        private const val BOTTOM_SCALE_KEY = "catalogBottomFontScale"
     }
 }
