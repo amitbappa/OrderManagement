@@ -31,6 +31,7 @@ import androidx.navigation.navigation
 import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.channel.ORDER_CHANNEL_ROUTE_ARGUMENT
 import com.thinking.orderapplication.domain.model.PaymentMethod
+import com.thinking.orderapplication.domain.model.MarketCheckoutScope
 import com.thinking.orderapplication.domain.notification.AppNotification
 import com.thinking.orderapplication.ui.address.AddressEditorRoute
 import com.thinking.orderapplication.ui.address.AddressEditorViewModel
@@ -496,9 +497,21 @@ fun CustomerNavHost(
                             }
                         },
                         onCheckout = { navController.navigateSingleTop(CustomerRoute.checkout(channel)) },
+                        onMarketCheckout = { scope ->
+                            if (sessionId != null && channel == OrderChannel.MARKET) {
+                                navController.navigateSingleTop(CustomerRoute.checkout(channel, scope, sessionId))
+                            }
+                        },
                     )
                 }
-                composable(CustomerRoute.CHECKOUT, channelArguments()) { entry ->
+                composable(
+                    CustomerRoute.CHECKOUT,
+                    channelArguments() + listOf(
+                        navArgument(MarketCheckoutScope.STORE_ARGUMENT) { type = NavType.LongType; defaultValue = -1L },
+                        navArgument(MarketCheckoutScope.CART_ARGUMENT) { type = NavType.LongType; defaultValue = -1L },
+                        navArgument(MarketCheckoutScope.SESSION_ARGUMENT) { type = NavType.StringType; nullable = true; defaultValue = null },
+                    ),
+                ) { entry ->
                     val channel = entry.requireChannel()
                     if (!entry.channelMatches(activeChannel, navController)) return@composable
                     val returnMessage by entry.savedStateHandle
@@ -708,7 +721,10 @@ internal object CustomerRoute {
     const val PRODUCTS = "customer/products/{$ORDER_CHANNEL_ROUTE_ARGUMENT}"
     const val PRODUCT = "$PRODUCTS/{$PRODUCT_ID}?$VARIANT_ID={$VARIANT_ID}"
     const val CART = "customer/cart/{$ORDER_CHANNEL_ROUTE_ARGUMENT}"
-    const val CHECKOUT = "customer/checkout/{$ORDER_CHANNEL_ROUTE_ARGUMENT}"
+    const val CHECKOUT = "customer/checkout/{$ORDER_CHANNEL_ROUTE_ARGUMENT}" +
+        "?${MarketCheckoutScope.STORE_ARGUMENT}={${MarketCheckoutScope.STORE_ARGUMENT}}" +
+        "&${MarketCheckoutScope.CART_ARGUMENT}={${MarketCheckoutScope.CART_ARGUMENT}}" +
+        "&${MarketCheckoutScope.SESSION_ARGUMENT}={${MarketCheckoutScope.SESSION_ARGUMENT}}"
     const val WISHLIST = "customer/wishlist/{$ORDER_CHANNEL_ROUTE_ARGUMENT}"
     const val ORDER_DETAILS = "customer/order/{$ORDER_CHANNEL_ROUTE_ARGUMENT}/{$ORDER_ID}?$ORIGIN={$ORIGIN}"
     const val TRACKING = "customer/order/{$ORDER_CHANNEL_ROUTE_ARGUMENT}/{$ORDER_ID}/tracking?$ORIGIN={$ORIGIN}&$DIRECT={$DIRECT}"
@@ -734,7 +750,11 @@ internal object CustomerRoute {
     fun product(channel: OrderChannel, id: Long, variant: Long? = null) =
         "${products(channel)}/$id" + (variant?.let { "?$VARIANT_ID=$it" } ?: "")
     fun cart(channel: OrderChannel) = "customer/cart/${channel.name}"
-    fun checkout(channel: OrderChannel) = "customer/checkout/${channel.name}"
+    fun checkout(channel: OrderChannel, scope: MarketCheckoutScope? = null, owner: String? = null) =
+        "customer/checkout/${channel.name}" + if (scope != null && owner != null) {
+            "?${MarketCheckoutScope.STORE_ARGUMENT}=${scope.storeId}&${MarketCheckoutScope.CART_ARGUMENT}=${scope.cartId}" +
+                "&${MarketCheckoutScope.SESSION_ARGUMENT}=${android.net.Uri.encode(owner)}"
+        } else ""
     fun wishlist(channel: OrderChannel) = "customer/wishlist/${channel.name}"
     fun orderDetails(
         channel: OrderChannel,

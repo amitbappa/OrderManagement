@@ -43,4 +43,5 @@ data class CheckoutRequestDto(
     val couponCode: String? = null,
     val quoteVersion: String? = null,
     val merchandiseTaxVerification: Boolean? = null,
+    val cartId: Long? = null,
 )

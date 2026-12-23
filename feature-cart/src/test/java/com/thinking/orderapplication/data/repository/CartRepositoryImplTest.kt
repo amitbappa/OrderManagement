@@ -36,24 +36,57 @@ class CartRepositoryImplTest {
     private lateinit var repository: CartRepositoryImpl
     private lateinit var session: TestAccountSession
     private lateinit var accountStateRegistry: AccountScopedStateRegistry
+    private lateinit var cartApi: CartApi
 
     @Before
     fun setUp() {
         server = MockWebServer()
         server.start()
         val gson = Gson()
-        val api = Retrofit.Builder()
+        cartApi = Retrofit.Builder()
             .baseUrl(server.url("/"))
             .addConverterFactory(GsonConverterFactory.create(gson))
             .build()
             .create(CartApi::class.java)
         accountStateRegistry = AccountScopedStateRegistry()
         session = TestAccountSession(accountStateRegistry)
-        repository = CartRepositoryImpl(api, gson, accountStateRegistry, session)
+        repository = CartRepositoryImpl(cartApi, gson, accountStateRegistry, session)
     }
 
     @After
     fun tearDown() = server.shutdown()
+
+    @Test
+    fun `grouped Market preserves Food and counts all store units after scoped mutations`() = runTest {
+        repository = CartRepositoryImpl(cartApi, Gson(), accountStateRegistry, session, marketBasketEndpoint = true)
+        val first = """{"storeId":7,"storeName":"Fresh","currency":"INR","cart":{
+            "cartId":71,"items":[{"id":710,"productId":1,"productName":"Tomatoes","variantName":"500 g",
+            "price":10,"quantity":2,"total":20}],"totalAmount":20}}"""
+        val second = """{"storeId":8,"storeName":"Pantry","currency":"INR","cart":{
+            "cartId":81,"items":[{"id":810,"productId":2,"productName":"Rice",
+            "price":30,"quantity":3,"total":90}],"totalAmount":90}}"""
+        server.enqueue(jsonResponse(CART_JSON))
+        server.enqueue(jsonResponse("""{"groups":[$first,$second]}"""))
+        repository.getCart(OrderChannel.FOOD)
+        val basket = (repository.addToCart(OrderChannel.MARKET, 2, 3, 21) as ApiResult.Success).data
+        assertEquals(listOf(7L, 8L), basket.marketGroups?.map { it.scope.storeId })
+        assertEquals("500 g", basket.marketGroups?.first()?.cart?.items?.single()?.variantName)
+        assertEquals(7, repository.totalItemCount.value)
+
+        server.enqueue(jsonResponse("""{"groups":[${first.replace("\"quantity\":2", "\"quantity\":4")},$second]}"""))
+        repository.updateQuantity(OrderChannel.MARKET, 710, 4)
+        assertEquals(9, repository.totalItemCount.value)
+
+        server.enqueue(jsonResponse("""{"groups":[$second]}"""))
+        repository.removeItem(OrderChannel.MARKET, 710)
+        assertEquals(5, repository.totalItemCount.value)
+        assertEquals(listOf(8L), repository.cart(OrderChannel.MARKET).value?.marketGroups?.map { it.scope.storeId })
+        assertEquals(2, repository.cart(OrderChannel.FOOD).value?.items?.single()?.quantity)
+        assertEquals("/api/cart?channel=FOOD", server.takeRequest().path)
+        assertEquals("/api/v2/market/basket/items", server.takeRequest().path)
+        assertEquals("/api/v2/market/basket/items/710?quantity=4", server.takeRequest().path)
+        assertEquals("/api/v2/market/basket/items/710", server.takeRequest().path)
+    }
 
     @Test
     fun `successful cart retrieval preserves backend totals`() =

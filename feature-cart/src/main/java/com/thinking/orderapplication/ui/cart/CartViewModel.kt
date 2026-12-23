@@ -3,6 +3,11 @@ package com.thinking.orderapplication.ui.cart
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.thinking.orderapplication.config.AppConfiguration
+import com.thinking.orderapplication.config.LegacyMarketAppConfiguration
+import com.thinking.orderapplication.config.OrderChannel
+import com.thinking.orderapplication.domain.auth.MarketCheckoutSession
+import com.thinking.orderapplication.domain.auth.InactiveMarketCheckoutSession
 import com.thinking.orderapplication.domain.channel.ScreenOrderChannelResolver
 import com.thinking.orderapplication.domain.channel.LegacyMarketScreenOrderChannelResolver
 import com.thinking.orderapplication.domain.channel.ORDER_CHANNEL_ROUTE_ARGUMENT
@@ -21,8 +26,11 @@ class CartViewModel @Inject constructor(
     private val cartRepository: CartRepository,
     savedStateHandle: SavedStateHandle = SavedStateHandle(),
     channelResolver: ScreenOrderChannelResolver = LegacyMarketScreenOrderChannelResolver,
+    configuration: AppConfiguration = LegacyMarketAppConfiguration,
+    checkoutSession: MarketCheckoutSession = InactiveMarketCheckoutSession,
 ) : ViewModel() {
     private val channel = channelResolver.resolve(savedStateHandle[ORDER_CHANNEL_ROUTE_ARGUMENT])
+    private val groupedMarket = channel == OrderChannel.MARKET && configuration.marketBasketEnabled
     private val _uiState = MutableStateFlow(CartUiState())
     val uiState: StateFlow<CartUiState> = _uiState.asStateFlow()
 
@@ -30,9 +38,19 @@ class CartViewModel @Inject constructor(
         viewModelScope.launch {
             cartRepository.cart(channel).collect { cart ->
                 if (cart != null) _uiState.update { it.copy(isLoading = false, cart = cart) }
+                else if (groupedMarket && _uiState.value.cart != null) _uiState.value = CartUiState()
+            }
+        }
+        if (groupedMarket) viewModelScope.launch {
+            checkoutSession.pendingMarketCheckout.collect { checkout ->
+                _uiState.update { it.copy(pendingMarketCheckout = checkout) }
             }
         }
         loadCart()
+    }
+
+    fun refreshMarketOnResume() {
+        if (groupedMarket && !_uiState.value.isLoading) loadCart()
     }
 
     fun loadCart() {

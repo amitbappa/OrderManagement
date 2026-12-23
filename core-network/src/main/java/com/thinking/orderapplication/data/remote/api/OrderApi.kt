@@ -17,6 +17,27 @@ import retrofit2.http.POST
 import retrofit2.http.Query
 
 interface OrderApi {
+    @POST("api/v2/market/basket/stores/{storeId}/preview")
+    suspend fun previewMarket(
+        @Path("storeId") storeId: Long,
+        @Body request: CheckoutRequestDto,
+        @Tag generation: SessionGeneration?,
+    ): Response<CheckoutPreviewResponseDto>
+
+    @POST("api/v2/market/basket/stores/{storeId}/checkout")
+    suspend fun checkoutMarket(
+        @Path("storeId") storeId: Long,
+        @Body request: CheckoutRequestDto,
+        @Tag generation: SessionGeneration?,
+    ): Response<OrderResponseDto>
+
+    @GET("api/v2/market/basket/stores/{storeId}/checkout")
+    suspend fun marketCheckoutReceipt(
+        @Path("storeId") storeId: Long,
+        @Query("cartId") cartId: Long,
+        @Tag generation: SessionGeneration?,
+    ): Response<OrderResponseDto>
+
     @GET("api/orders/{id}/billing")
     suspend fun getBillingDocuments(
         @Path("id") orderId: Long,

@@ -1,6 +1,7 @@
 package com.thinking.orderapplication.ui.cart
 
 import com.thinking.orderapplication.domain.model.Cart
+import com.thinking.orderapplication.domain.model.MarketCheckoutScope
 
 data class CartUiState(
     val isLoading: Boolean = true,
@@ -12,4 +13,5 @@ data class CartUiState(
     val isClearConfirmationVisible: Boolean = false,
     val isClearingCart: Boolean = false,
     val clearCartErrorMessage: String? = null,
+    val pendingMarketCheckout: MarketCheckoutScope? = null,
 )

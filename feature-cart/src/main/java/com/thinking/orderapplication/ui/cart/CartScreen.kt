@@ -26,11 +26,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.thinking.orderapplication.domain.model.MarketCheckoutScope
 import com.thinking.orderapplication.ui.common.ErrorContent
 import com.thinking.orderapplication.ui.common.BazaarillaPrimaryButton
+import com.thinking.orderapplication.ui.common.BazaarillaPanel
 import com.thinking.orderapplication.ui.common.BazaarillaScreenHeader
 import com.thinking.orderapplication.ui.theme.BazaarillaDesign
 import com.thinking.orderapplication.ui.theme.BazaarillaTheme
@@ -42,8 +48,13 @@ fun CartRoute(
     onCheckout: () -> Unit,
     viewModel: CartViewModel = hiltViewModel(),
     onBack: (() -> Unit)? = null,
+    onMarketCheckout: (MarketCheckoutScope) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(viewModel) {
+        viewModel.refreshMarketOnResume()
+        onPauseOrDispose { }
+    }
     CartScreen(
         state = state,
         onBackToProducts = onBackToProducts,
@@ -56,6 +67,7 @@ fun CartRoute(
         onDismissClearCart = viewModel::dismissClearCart,
         onMessageShown = viewModel::clearOperationMessage,
         onCheckout = onCheckout,
+        onMarketCheckout = onMarketCheckout,
     )
 }
 
@@ -73,8 +85,10 @@ fun CartScreen(
     onCheckout: () -> Unit,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    onMarketCheckout: (MarketCheckoutScope) -> Unit = {},
 ) = BazaarillaTheme {
     val snackbarHostState = remember { SnackbarHostState() }
+    val marketGroups = state.cart?.marketGroups
     val hasOperation = state.updatingItemId != null || state.removingItemId != null || state.isClearingCart
     LaunchedEffect(state.operationMessage) {
         state.operationMessage?.let { message ->
@@ -92,7 +106,8 @@ fun CartScreen(
             containerColor = MaterialTheme.colorScheme.surface,
             text = {
                 Column {
-                    Text("This will remove all items from your cart.")
+                    Text(if (state.cart?.marketGroups != null) "This will remove items from all MARKET stores."
+                        else "This will remove all items from your cart.")
                     state.clearCartErrorMessage?.let { message ->
                         ErrorContent(message, Modifier.padding(top = BazaarillaDesign.spacingMedium))
                     }
@@ -140,7 +155,12 @@ fun CartScreen(
                     }
                 },
                 actions = {
-                    if (!state.cart?.items.isNullOrEmpty()) {
+                    val pending = state.pendingMarketCheckout
+                    if (pending != null && marketGroups == null) {
+                        TextButton(onClick = { onMarketCheckout(pending) }, enabled = !hasOperation) {
+                            Text("Resume checkout")
+                        }
+                    } else if (!state.cart?.items.isNullOrEmpty()) {
                         TextButton(
                             onClick = onRequestClearCart,
                             enabled = !hasOperation,
@@ -167,6 +187,14 @@ fun CartScreen(
                 onRetry = onRetry,
                 modifier = Modifier.padding(innerPadding),
             )
+            marketGroups != null && (marketGroups.isNotEmpty() || state.pendingMarketCheckout != null) -> MarketCartContent(
+                    state = state,
+                    hasOperation = hasOperation,
+                    onQuantityChange = onQuantityChange,
+                    onRemove = onRemove,
+                    onCheckout = onMarketCheckout,
+                    modifier = Modifier.padding(innerPadding),
+                )
             state.cart == null || state.cart.items.isEmpty() -> EmptyCartContent(
                 onBrowseProducts = onBackToProducts,
                 modifier = Modifier.padding(innerPadding),
@@ -213,6 +241,70 @@ fun CartScreen(
                         onClick = onCheckout,
                         enabled = !hasOperation,
                         modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Checkout")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MarketCartContent(
+    state: CartUiState,
+    hasOperation: Boolean,
+    onQuantityChange: (Long, Int) -> Unit,
+    onRemove: (Long) -> Unit,
+    onCheckout: (MarketCheckoutScope) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cart = requireNotNull(state.cart)
+    val pending = state.pendingMarketCheckout
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(BazaarillaDesign.screenInset),
+        verticalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingMedium),
+    ) {
+        item("market-basket-summary") {
+            Column(verticalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingMedium)) {
+                val count = cart.items.sumOf { it.quantity }
+                Text(if (count == 1) "1 item" else "$count items", style = MaterialTheme.typography.titleMedium)
+                if (pending != null) {
+                    BazaarillaPrimaryButton(onClick = { onCheckout(pending) }, enabled = !hasOperation) {
+                        Text("Resume checkout")
+                    }
+                }
+            }
+        }
+        items(requireNotNull(cart.marketGroups), key = { it.scope.cartId }) { group ->
+            BazaarillaPanel(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(BazaarillaDesign.screenInset),
+                    verticalArrangement = Arrangement.spacedBy(BazaarillaDesign.spacingMedium),
+                ) {
+                    Text(group.storeName, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                    group.cart.items.forEach { line ->
+                        CartItemCard(
+                            item = line,
+                            isUpdating = state.updatingItemId == line.id,
+                            isRemoving = state.removingItemId == line.id,
+                            controlsEnabled = !hasOperation,
+                            onQuantityChange = { onQuantityChange(line.id, it) },
+                            onRemove = { onRemove(line.id) },
+                        )
+                    }
+                    Text("Store subtotal: ${group.currency} ${group.cart.totalAmount.toPlainString()}",
+                        style = MaterialTheme.typography.titleMedium)
+                    Text("Delivery, fees and tax awaiting checkout quote",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium)
+                    BazaarillaPrimaryButton(
+                        onClick = { onCheckout(group.scope) },
+                        enabled = !hasOperation && pending == null,
+                        modifier = Modifier.fillMaxWidth().semantics {
+                            contentDescription = "Checkout for ${group.storeName}"
+                        },
                     ) {
                         Text("Checkout")
                     }

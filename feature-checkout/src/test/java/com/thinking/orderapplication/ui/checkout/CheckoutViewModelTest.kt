@@ -36,6 +36,11 @@ import com.thinking.orderapplication.domain.model.OrderPriceBreakdown
 import com.thinking.orderapplication.domain.model.StoreType
 import com.thinking.orderapplication.domain.model.PaymentMethod
 import com.thinking.orderapplication.domain.model.AppliedPromotion
+import com.thinking.orderapplication.config.FixedAppConfiguration
+import com.thinking.orderapplication.config.OrderChannel
+import com.thinking.orderapplication.domain.auth.MarketCheckoutSession
+import com.thinking.orderapplication.domain.model.MarketCartGroup
+import com.thinking.orderapplication.domain.model.MarketCheckoutScope
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CheckoutViewModelTest {
@@ -56,6 +61,60 @@ class CheckoutViewModelTest {
         }
     }
     private val addressFlow = MutableStateFlow(listOf(address()))
+
+    @Test
+    fun `a lost Market placement response recovers only the selected store order`() = runTest {
+        val scope = MarketCheckoutScope(7, 71)
+        val otherScope = MarketCheckoutScope(8, 81)
+        val selected = cart().copy(id = scope.cartId)
+        val other = cart().copy(id = otherScope.cartId)
+        val remaining = Cart(null, other.items, BigDecimal.ZERO,
+            listOf(MarketCartGroup(otherScope, "Pantry", "INR", other)))
+        val grouped = remaining.copy(marketGroups = listOf(MarketCartGroup(scope, "Fresh", "INR", selected)) +
+            requireNotNull(remaining.marketGroups))
+        val checkoutSession = mockk<MarketCheckoutSession>(relaxed = true)
+        coEvery { checkoutSession.marketCheckout(session) } returnsMany listOf(null, null, scope)
+        coEvery { checkoutSession.beginMarketCheckout(session, scope) } returns true
+        every { addressRepository.addresses } returns addressFlow
+        coEvery { addressRepository.getAddresses() } returns ApiResult.Success(addressFlow.value)
+        coEvery { cartRepository.getCart(OrderChannel.MARKET) } returnsMany
+            listOf(ApiResult.Success(grouped), ApiResult.Success(remaining))
+        coEvery { orderRepository.previewMarket(scope, 3L, "", null, PaymentMethod.SANDBOX) } returns
+            ApiResult.Success(preview().copy(availablePaymentMethods = listOf("SANDBOX"), quoteVersion = "scope-quote"))
+        coEvery { orderRepository.checkoutMarket(scope, 3L, null, BigDecimal("40.00"),
+            PaymentMethod.SANDBOX, null, "scope-quote") } returns ApiResult.Error("Response lost")
+        coEvery { orderRepository.marketCheckoutReceipt(scope) } returns
+            ApiResult.Success(order().copy(storeId = 7, orderChannel = OrderChannel.MARKET, paymentMethod = PaymentMethod.SANDBOX))
+        val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository, accountSession,
+            SavedStateHandle(mapOf(MarketCheckoutScope.STORE_ARGUMENT to 7L, MarketCheckoutScope.CART_ARGUMENT to 71L,
+                MarketCheckoutScope.SESSION_ARGUMENT to session.id)),
+            configuration = FixedAppConfiguration("Fixture", marketBasketEnabled = true, marketBasketSandbox = true),
+            checkoutSession = checkoutSession)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(selected, viewModel.uiState.value.cart)
+        viewModel.placeOrder()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(7L, viewModel.uiState.value.existingOrderId)
+        assertNull(viewModel.uiState.value.cart)
+        assertNull(viewModel.navigationEvent.value)
+        coVerify(exactly = 1) { orderRepository.marketCheckoutReceipt(scope) }
+        coVerify(exactly = 0) { orderRepository.marketCheckoutReceipt(otherScope) }
+        coVerify(exactly = 1) { checkoutSession.bindMarketOrder(session, scope, 7L) }
+        viewModel.viewModelScope.cancel()
+    }
+
+    @Test
+    fun `a Market checkout route owned by another session performs no requests`() = runTest {
+        val viewModel = CheckoutViewModel(cartRepository, orderRepository, addressRepository, accountSession,
+            SavedStateHandle(mapOf(MarketCheckoutScope.STORE_ARGUMENT to 7L, MarketCheckoutScope.CART_ARGUMENT to 71L,
+                MarketCheckoutScope.SESSION_ARGUMENT to "earlier-session")),
+            configuration = FixedAppConfiguration("Fixture", marketBasketEnabled = true))
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.isLoading)
+        coVerify(exactly = 0) { cartRepository.getCart(any()) }
+        coVerify(exactly = 0) { orderRepository.marketCheckoutReceipt(any()) }
+    }
 
     @Test
     fun `initial state loads latest backend cart`() = runTest {

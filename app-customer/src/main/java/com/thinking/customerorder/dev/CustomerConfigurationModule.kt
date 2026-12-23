@@ -15,7 +15,11 @@ import javax.inject.Singleton
 @InstallIn(SingletonComponent::class)
 object CustomerConfigurationModule {
     @Provides @Singleton
-    fun provideAppConfiguration(): AppConfiguration = FixedAppConfiguration(BuildConfig.APPLICATION_NAME)
+    fun provideAppConfiguration(): AppConfiguration = FixedAppConfiguration(
+        applicationName = BuildConfig.APPLICATION_NAME,
+        marketBasketEnabled = BuildConfig.MARKET_BASKET_ENABLED,
+        marketBasketSandbox = BuildConfig.MARKET_BASKET_SANDBOX,
+    )
 
     @Provides @Singleton @ApiBaseUrl
     fun provideApiBaseUrl(): String = BuildConfig.API_BASE_URL

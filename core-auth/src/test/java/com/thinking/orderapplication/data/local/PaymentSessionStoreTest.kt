@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.thinking.orderapplication.config.OrderChannel
+import com.thinking.orderapplication.domain.model.MarketCheckoutScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
@@ -12,12 +13,39 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 class PaymentSessionStoreTest {
     @get:Rule val folder = TemporaryFolder()
+
+    @Test fun `the owned store checkout survives restart and releases only the matching payment`() = runTest {
+        val auth = PreferenceDataStoreFactory.create(scope = backgroundScope) { folder.root.resolve("auth.preferences_pb") }
+        val payments = PreferenceDataStoreFactory.create(scope = backgroundScope) { folder.root.resolve("payments.preferences_pb") }
+        val tokens = TokenManager(auth)
+        tokens.replaceSession("synthetic") {}
+        val generation = checkNotNull(tokens.currentGeneration())
+        val first = MarketCheckoutScope(4, 41)
+        val second = MarketCheckoutScope(5, 51)
+        val store = PaymentSessionStore(payments, tokens)
+        assertTrue(store.beginMarketCheckout(generation, first))
+        assertFalse(store.beginMarketCheckout(generation, second))
+        val restored = PaymentSessionStore(payments, TokenManager(auth))
+        assertEquals(first, restored.marketCheckout(generation))
+        restored.bindMarketOrder(generation, first, 201)
+        restored.save(generation, 10, 201, OrderChannel.MARKET)
+        restored.clear(generation, 10, 201, OrderChannel.FOOD)
+        assertEquals(first, restored.marketCheckout(generation))
+        restored.clear(generation, 10, 201, OrderChannel.MARKET)
+        assertNull(restored.marketCheckout(generation))
+        assertTrue(restored.beginMarketCheckout(generation, second))
+        tokens.replaceSession("replacement") { store.clear() }
+        assertNull(store.marketCheckout(generation))
+        assertNull(store.marketCheckout(checkNotNull(tokens.currentGeneration())))
+    }
 
     @Test fun `a previous reference and timestamp acknowledgment still matches the verified reference`() = runTest {
         val tokens = TokenManager(PreferenceDataStoreFactory.create(scope = backgroundScope) { folder.root.resolve("auth.preferences_pb") })

@@ -20,10 +20,14 @@ interface OrderChannelProvider {
 
 interface AppConfiguration {
     val applicationName: String
+    val marketBasketEnabled: Boolean get() = false
+    val marketBasketSandbox: Boolean get() = false
 }
 
 data class FixedAppConfiguration(
     override val applicationName: String,
+    override val marketBasketEnabled: Boolean = false,
+    override val marketBasketSandbox: Boolean = false,
 ) : AppConfiguration
 
 data class FixedOrderChannelProvider(

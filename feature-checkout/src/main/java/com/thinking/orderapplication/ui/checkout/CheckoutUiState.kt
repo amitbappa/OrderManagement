@@ -28,6 +28,7 @@ data class CheckoutUiState(
     val storeUnavailable: Boolean = false,
     val existingOrderId: Long? = null,
     val existingPaymentMethod: PaymentMethod? = null,
+    val existingOrderCanResume: Boolean = true,
 )
 
 data class CheckoutNavigationEvent(

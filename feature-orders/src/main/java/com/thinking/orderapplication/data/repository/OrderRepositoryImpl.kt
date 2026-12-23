@@ -54,6 +54,52 @@ class OrderRepositoryImpl @Inject constructor(
         defaultMessage = ::checkoutDefaultMessage,
     )
 
+    override suspend fun previewMarket(scope: MarketCheckoutScope, addressId: Long, deliveryInstructions: String?,
+                                       couponCode: String?, paymentMethod: PaymentMethod) = execute(
+        request = {
+            orderApi.previewMarket(scope.storeId, marketRequest(scope, addressId, deliveryInstructions,
+                couponCode, paymentMethod), coroutineContext[SessionGeneration])
+        },
+        transform = { dto ->
+            if (dto.store?.id != scope.storeId) throw ChannelMismatchException()
+            dto.toDomain()
+        },
+        defaultMessage = ::checkoutDefaultMessage,
+    )
+
+    override suspend fun checkoutMarket(scope: MarketCheckoutScope, addressId: Long, deliveryInstructions: String?,
+                                        expectedPayableAmount: java.math.BigDecimal, paymentMethod: PaymentMethod,
+                                        couponCode: String?, quoteVersion: String) = execute(
+        request = {
+            val request = marketRequest(scope, addressId, deliveryInstructions, couponCode, paymentMethod)
+                .copy(expectedPayableAmount = expectedPayableAmount, quoteVersion = quoteVersion)
+            orderApi.checkoutMarket(scope.storeId, request, coroutineContext[SessionGeneration])
+        },
+        transform = { it.toDomain().requireMarketStore(scope) },
+        defaultMessage = ::checkoutDefaultMessage,
+    )
+
+    override suspend fun marketCheckoutReceipt(scope: MarketCheckoutScope) = execute(
+        request = { orderApi.marketCheckoutReceipt(scope.storeId, scope.cartId, coroutineContext[SessionGeneration]) },
+        transform = { it.toDomain().requireMarketStore(scope) },
+        defaultMessage = ::detailsDefaultMessage,
+    )
+
+    private fun marketRequest(scope: MarketCheckoutScope, addressId: Long, instructions: String?,
+                              couponCode: String?, method: PaymentMethod) = CheckoutRequestDto(
+        addressId = addressId,
+        deliveryInstructions = instructions.normalized(),
+        paymentMethod = method.name,
+        couponCode = couponCode.normalized(),
+        merchandiseTaxVerification = true.takeIf { method != PaymentMethod.RAZORPAY },
+        cartId = scope.cartId,
+    )
+
+    private fun Order.requireMarketStore(scope: MarketCheckoutScope): Order {
+        if (orderChannel != OrderChannel.MARKET || storeId != scope.storeId) throw ChannelMismatchException()
+        return this
+    }
+
     override suspend fun getMyOrders(channel: OrderChannel?, page: Int, size: Int) = execute(
         request = { orderApi.getMyOrders(page, size, ORDER_SORT, channel?.backendValue, coroutineContext[SessionGeneration]) },
         transform = { dto ->

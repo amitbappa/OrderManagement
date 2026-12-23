@@ -7,6 +7,7 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 import com.thinking.orderapplication.domain.auth.AccountLocalStateReset
 import com.thinking.orderapplication.domain.auth.AccountSession
+import com.thinking.orderapplication.domain.auth.MarketCheckoutSession
 import com.thinking.orderapplication.domain.auth.AccountScopedStateRegistry
 import dagger.Provides
 import dagger.multibindings.Multibinds
@@ -21,6 +22,9 @@ abstract class AuthStorageModule {
 
     @Binds
     abstract fun bindAccountSession(manager: TokenManager): AccountSession
+
+    @Binds
+    abstract fun bindMarketCheckoutSession(store: PaymentSessionStore): MarketCheckoutSession
 
     @Binds
     @Singleton

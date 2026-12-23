@@ -9,4 +9,5 @@ data class CartItemResponseDto(
     val price: BigDecimal,
     val quantity: Int,
     val total: BigDecimal,
+    val variantName: String? = null,
 )

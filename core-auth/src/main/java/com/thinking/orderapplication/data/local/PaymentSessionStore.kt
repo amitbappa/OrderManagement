@@ -10,6 +10,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.domain.auth.SessionGeneration
+import com.thinking.orderapplication.domain.auth.MarketCheckoutSession
+import com.thinking.orderapplication.domain.model.MarketCheckoutScope
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -42,7 +44,7 @@ sealed interface LegacyPaymentVerification {
 class PaymentSessionStore internal constructor(
     private val dataStore: DataStore<Preferences>,
     private val tokens: TokenManager,
-) {
+) : MarketCheckoutSession {
     @Inject
     constructor(@ApplicationContext context: Context, tokens: TokenManager) :
         this(context.paymentDataStore, tokens)
@@ -59,6 +61,44 @@ class PaymentSessionStore internal constructor(
 
     suspend fun current(generation: SessionGeneration): PendingPaymentIds? =
         tokens.withCurrentSession(generation) { dataStore.data.first().ownedBy(generation) }
+
+    override val pendingMarketCheckout = combine(dataStore.data, sessionGenerations) { _, session ->
+        session?.let { marketCheckout(it) }
+    }.distinctUntilChanged()
+
+    override suspend fun marketCheckout(generation: SessionGeneration): MarketCheckoutScope? =
+        tokens.withCurrentSession(generation) { dataStore.data.first().marketScope(generation) }
+
+    override suspend fun beginMarketCheckout(generation: SessionGeneration, scope: MarketCheckoutScope): Boolean =
+        tokens.withCurrentSession(generation) {
+            var accepted = false
+            dataStore.edit { preferences ->
+                val existing = preferences.marketScope(generation)
+                val payment = preferences.ownedBy(generation) ?: preferences.legacyPending()
+                if (existing == scope) {
+                    accepted = payment == null || payment.orderId == preferences[MARKET_ORDER_ID]
+                } else if (existing == null && payment == null) {
+                    preferences.removeMarketCheckout()
+                    preferences[MARKET_SESSION] = generation.id
+                    preferences[MARKET_STORE_ID] = scope.storeId
+                    preferences[MARKET_CART_ID] = scope.cartId
+                    accepted = true
+                }
+            }
+            accepted
+        } == true
+
+    override suspend fun bindMarketOrder(generation: SessionGeneration, scope: MarketCheckoutScope, orderId: Long) {
+        tokens.withCurrentSession(generation) {
+            dataStore.edit { if (it.marketScope(generation) == scope) it[MARKET_ORDER_ID] = orderId }
+        }
+    }
+
+    override suspend fun clearMarketCheckout(generation: SessionGeneration, scope: MarketCheckoutScope) {
+        tokens.withCurrentSession(generation) {
+            dataStore.edit { if (it.marketScope(generation) == scope) it.removeMarketCheckout() }
+        }
+    }
 
     suspend fun save(
         generation: SessionGeneration,
@@ -121,7 +161,10 @@ class PaymentSessionStore internal constructor(
     suspend fun clearVerified(payment: SessionPendingPayment) {
         tokens.withCurrentSession(payment.generation) {
             dataStore.edit { preferences ->
-                if (preferences.ownedBy(payment.generation) == payment.ids) preferences.removePending()
+                if (preferences.ownedBy(payment.generation) == payment.ids) {
+                    preferences.removePending()
+                    preferences.removeMarketOrder(payment.generation, payment.ids.orderId)
+                }
             }
         }
     }
@@ -131,14 +174,19 @@ class PaymentSessionStore internal constructor(
             dataStore.edit { preferences ->
                 val existing = preferences.ownedBy(generation) ?: preferences.legacyPending()
                 if (existing?.paymentId == paymentId && existing.orderId == orderId &&
-                    (existing.channel == null || existing.channel == channel)
-                ) preferences.removePending()
+                    (existing.channel == null || existing.channel == channel)) {
+                    preferences.removePending()
+                    preferences.removeMarketOrder(generation, orderId)
+                }
             }
         }
     }
 
     internal suspend fun clear() {
-        dataStore.edit { it.removePending() }
+        dataStore.edit {
+            it.removePending()
+            it.removeMarketCheckout()
+        }
     }
 
     /** Returns true only when the same unverified record is still eligible for another attempt. */
@@ -178,6 +226,24 @@ class PaymentSessionStore internal constructor(
     private fun Preferences.ownedBy(generation: SessionGeneration) =
         pendingIds().takeIf { this[SESSION_GENERATION] == generation.id }
 
+    private fun Preferences.marketScope(generation: SessionGeneration): MarketCheckoutScope? {
+        if (this[MARKET_SESSION] != generation.id) return null
+        val storeId = this[MARKET_STORE_ID]?.takeIf { it > 0 } ?: return null
+        val cartId = this[MARKET_CART_ID]?.takeIf { it > 0 } ?: return null
+        return MarketCheckoutScope(storeId, cartId)
+    }
+
+    private fun MutablePreferences.removeMarketOrder(generation: SessionGeneration, orderId: Long) {
+        if (this[MARKET_SESSION] == generation.id && this[MARKET_ORDER_ID] == orderId) removeMarketCheckout()
+    }
+
+    private fun MutablePreferences.removeMarketCheckout() {
+        remove(MARKET_SESSION)
+        remove(MARKET_STORE_ID)
+        remove(MARKET_CART_ID)
+        remove(MARKET_ORDER_ID)
+    }
+
     private fun Preferences.legacyPending() = pendingIds().takeIf { this[SESSION_GENERATION] == null }
 
     private fun Preferences.pendingIds(): PendingPaymentIds? {
@@ -215,5 +281,9 @@ class PaymentSessionStore internal constructor(
         val ORDER_CHANNEL = stringPreferencesKey("order_channel")
         val PROVIDER_ORDER_ID = stringPreferencesKey("provider_order_id")
         val ACKNOWLEDGED_FAILURE = stringPreferencesKey("acknowledged_failure")
+        val MARKET_SESSION = stringPreferencesKey("market_checkout_session")
+        val MARKET_STORE_ID = longPreferencesKey("market_checkout_store_id")
+        val MARKET_CART_ID = longPreferencesKey("market_checkout_cart_id")
+        val MARKET_ORDER_ID = longPreferencesKey("market_checkout_order_id")
     }
 }
