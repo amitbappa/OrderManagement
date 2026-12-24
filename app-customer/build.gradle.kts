@@ -31,6 +31,16 @@ val sandboxPaymentAllowed = providers.environmentVariable("ORDER_SANDBOX_PAYMENT
     .map(String::toBooleanStrict)
     .orElse(false)
     .get()
+val marketBasketEnabled = providers.environmentVariable("ORDER_MARKET_BASKET_ENABLED")
+    .orElse(providers.gradleProperty("ORDER_MARKET_BASKET_ENABLED"))
+    .map(String::toBooleanStrict).orElse(false).get()
+if (marketBasketEnabled) {
+    val isolatedOrigin = URI(debugApiBaseUrl)
+    require(isolatedOrigin.host in setOf("127.0.0.1", "localhost", "10.0.2.2") &&
+        isolatedOrigin.port in 1024..65535 && isolatedOrigin.port != 8080) {
+        "MARKET basket Debug requires an explicit isolated desktop loopback origin and port"
+    }
+}
 val sellerOnboardingUrl = providers.environmentVariable("SELLER_ONBOARDING_URL")
     .orElse(providers.gradleProperty("SELLER_ONBOARDING_URL"))
     .orElse("")
@@ -74,6 +84,8 @@ android {
         debug {
             buildConfigField("String", "API_BASE_URL", buildConfigString(debugApiBaseUrl))
             buildConfigField("boolean", "SANDBOX_PAYMENT_ALLOWED", sandboxPaymentAllowed.toString())
+            buildConfigField("boolean", "MARKET_BASKET_ENABLED", marketBasketEnabled.toString())
+            buildConfigField("boolean", "MARKET_BASKET_SANDBOX", (marketBasketEnabled && sandboxPaymentAllowed).toString())
             buildConfigField("boolean", "SUPPLY_TAX_QA", supplyTaxQa.toString())
             if (supplyTaxQa) applicationIdSuffix = if (billingQa) ".billingqa" else ".supplytaxqa"
             buildConfigField("String", "SELLER_ONBOARDING_URL", buildConfigString(sellerOnboardingUrl))
@@ -87,6 +99,8 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), rootProject.file("proguard-rules.pro"))
             buildConfigField("String", "API_BASE_URL", buildConfigString(releaseApiBaseUrl))
             buildConfigField("boolean", "SANDBOX_PAYMENT_ALLOWED", "false")
+            buildConfigField("boolean", "MARKET_BASKET_ENABLED", "false")
+            buildConfigField("boolean", "MARKET_BASKET_SANDBOX", "false")
             buildConfigField("boolean", "SUPPLY_TAX_QA", "false")
             buildConfigField("String", "SELLER_ONBOARDING_URL", buildConfigString(sellerOnboardingUrl))
             manifestPlaceholders["usesCleartextTraffic"] = false

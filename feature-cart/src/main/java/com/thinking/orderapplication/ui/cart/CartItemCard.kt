@@ -30,6 +30,10 @@ fun CartItemCard(
     BazaarillaPanel(modifier = modifier.fillMaxWidth()) {
         Column(Modifier.padding(BazaarillaDesign.screenInset)) {
             Text(item.productName, style = MaterialTheme.typography.titleMedium)
+            item.variantName?.takeIf { it.isNotBlank() }?.let { variant ->
+                Text(variant, style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Text(
                 text = "Unit price: ${item.price.toPlainString()}",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

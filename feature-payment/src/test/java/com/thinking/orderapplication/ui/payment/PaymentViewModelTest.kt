@@ -5,6 +5,7 @@ import com.thinking.orderapplication.domain.auth.AccountSession
 import com.thinking.orderapplication.domain.auth.SessionGeneration
 import androidx.lifecycle.viewModelScope
 import com.thinking.orderapplication.config.OrderChannel
+import com.thinking.orderapplication.config.FixedAppConfiguration
 import com.thinking.orderapplication.data.local.PaymentSessionStore
 import com.thinking.orderapplication.data.local.PendingPaymentIds
 import com.thinking.orderapplication.domain.model.*
@@ -48,6 +49,27 @@ class PaymentViewModelTest {
     }
 
     @After fun tearDown() = Dispatchers.resetMain()
+
+    @Test fun `Market Debug uses the existing scoped supply payment and never initializes a replacement`() = runTest(dispatcher) {
+        val pending = payment(PaymentStatus.PENDING).copy(method = PaymentMethod.SANDBOX)
+        val paid = pending.copy(status = PaymentStatus.SUCCESS)
+        coEvery { payments.getForOrder(30) } returnsMany listOf(ApiResult.Success(pending), ApiResult.Success(paid))
+        coEvery { payments.processSyntheticSupply(10, SandboxPaymentScenario.SANDBOX_SUCCESS) } returns ApiResult.Success(paid)
+        val vm = PaymentViewModel(SavedStateHandle(mapOf(PaymentViewModel.ORDER_ID_KEY to 30L)),
+            payments, orders, store, razorpayResults, accountSession,
+            configuration = FixedAppConfiguration("Fixture", marketBasketEnabled = true, marketBasketSandbox = true))
+        vm.start(allowNewPayment = true)
+        advanceUntilIdle()
+        vm.select(SandboxPaymentScenario.SANDBOX_SUCCESS)
+        vm.process()
+        advanceUntilIdle()
+
+        Assert.assertEquals(PaymentStatus.SUCCESS, vm.state.value.payment?.status)
+        coVerify(exactly = 1) { payments.processSyntheticSupply(10, SandboxPaymentScenario.SANDBOX_SUCCESS) }
+        coVerify(exactly = 0) { payments.process(any(), any()) }
+        coVerify(exactly = 0) { payments.initialize(any()) }
+        vm.viewModelScope.cancel()
+    }
 
     @Test fun `initial backend payment remains pending with no selected outcome`() = runTest(dispatcher) {
         coEvery { payments.getForOrder(30) } returns ApiResult.Success(payment(PaymentStatus.PENDING))

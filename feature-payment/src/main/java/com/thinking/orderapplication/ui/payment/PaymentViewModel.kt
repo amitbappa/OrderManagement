@@ -3,6 +3,8 @@ package com.thinking.orderapplication.ui.payment
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.thinking.orderapplication.config.AppConfiguration
+import com.thinking.orderapplication.config.LegacyMarketAppConfiguration
 import com.thinking.orderapplication.config.OrderChannel
 import com.thinking.orderapplication.data.local.PaymentSessionStore
 import com.thinking.orderapplication.domain.auth.AccountSession
@@ -13,6 +15,7 @@ import com.thinking.orderapplication.domain.channel.ScreenOrderChannelResolver
 import com.thinking.orderapplication.domain.common.ApiResult
 import com.thinking.orderapplication.domain.model.Order
 import com.thinking.orderapplication.domain.model.Payment
+import com.thinking.orderapplication.domain.model.PaymentMethod
 import com.thinking.orderapplication.domain.model.PaymentStatus
 import com.thinking.orderapplication.domain.model.RazorpayCheckout
 import com.thinking.orderapplication.domain.model.SandboxPaymentScenario
@@ -39,13 +42,16 @@ class PaymentViewModel @Inject constructor(
     private val razorpayResults: RazorpayResultRouter,
     private val accountSession: AccountSession,
     channelResolver: ScreenOrderChannelResolver = LegacyMarketScreenOrderChannelResolver,
+    configuration: AppConfiguration = LegacyMarketAppConfiguration,
 ) : ViewModel() {
     private val channel = channelResolver.resolve(savedStateHandle[ORDER_CHANNEL_ROUTE_ARGUMENT])
+    private val marketSandbox = channel == OrderChannel.MARKET && configuration.marketBasketSandbox
     private val orderId: Long = checkNotNull(savedStateHandle[ORDER_ID_KEY])
     private var expectedPaymentId = savedStateHandle.get<Long>(RECOVERED_PAYMENT_ID_KEY)?.takeIf { it > 0 }
         ?: savedStateHandle.get<Long>(VERIFIED_PAYMENT_ID_KEY)
     private val _state = MutableStateFlow(PaymentUiState(
-        existingPaymentRequired = expectedPaymentId != null || savedStateHandle.get<Boolean>(RECOVERED_KEY) == true,
+        existingPaymentRequired = marketSandbox ||
+            expectedPaymentId != null || savedStateHandle.get<Boolean>(RECOVERED_KEY) == true,
     ))
     val state: StateFlow<PaymentUiState> = _state.asStateFlow()
     private var orderValidated = false
@@ -142,7 +148,10 @@ class PaymentViewModel @Inject constructor(
         if (!orderValidated || _state.value.isProcessing || payment.status != PaymentStatus.PENDING) return
         launchOperation { session ->
             if (!update(session) { it.copy(isProcessing = true, errorMessage = null) }) return@launchOperation
-            when (val result = payments.process(payment.id, scenario)) {
+            val result = if (marketSandbox && payment.method == PaymentMethod.SANDBOX) {
+                payments.processSyntheticSupply(payment.id, scenario)
+            } else payments.process(payment.id, scenario)
+            when (result) {
                 is ApiResult.Success -> refreshAuthoritative(session)
                 is ApiResult.Error -> finishWithError(session, result.message)
             }
@@ -225,7 +234,10 @@ class PaymentViewModel @Inject constructor(
         if (!orderValidated || _state.value.isProcessing || payment.status != PaymentStatus.FAILED) return
         launchOperation { session ->
             if (!update(session) { it.copy(isProcessing = true, errorMessage = null) }) return@launchOperation
-            when (val result = payments.retry(payment.id)) {
+            val result = if (marketSandbox && payment.method == PaymentMethod.SANDBOX) {
+                payments.retrySyntheticSupply(payment.id)
+            } else payments.retry(payment.id)
+            when (result) {
                 is ApiResult.Success -> accept(session, result.data, newAttempt = true)
                 is ApiResult.Error -> finishWithError(session, result.message)
             }

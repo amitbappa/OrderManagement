@@ -149,7 +149,7 @@ fun CheckoutScreen(
             ) {
                 Text("Your order has been created.", style = MaterialTheme.typography.titleLarge)
                 state.submissionError?.let { ErrorContent(it, Modifier.padding(top = 16.dp)) }
-                if (state.existingPaymentMethod != PaymentMethod.CASH_ON_DELIVERY) {
+                if (state.existingOrderCanResume && state.existingPaymentMethod != PaymentMethod.CASH_ON_DELIVERY) {
                     BazaarillaPrimaryButton(
                         onClick = { onResumePayment(state.existingOrderId) },
                         modifier = Modifier.fillMaxWidth().padding(top = 20.dp),

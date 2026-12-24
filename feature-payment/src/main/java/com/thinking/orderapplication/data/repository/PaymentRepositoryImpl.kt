@@ -17,13 +17,17 @@ class PaymentRepositoryImpl @Inject constructor(private val api: PaymentApi, pri
     @javax.inject.Named("syntheticSupplyCheckout") private val supplyTaxQa: Boolean = false,
 ) : PaymentRepository {
     override suspend fun initialize(orderId: Long) = if (supplyTaxQa) ApiResult.Error("Synthetic payment was not created.") else execute { api.initialize(orderId, InitializePaymentRequestDto(), coroutineContext[SessionGeneration]) }
-    override suspend fun process(paymentId: Long, scenario: SandboxPaymentScenario) = execute {
-        val body = SandboxPaymentRequestDto(scenario.name)
-        if (supplyTaxQa) api.processSupply(paymentId, body, coroutineContext[SessionGeneration])
-        else api.process(paymentId, body, coroutineContext[SessionGeneration])
-    }
+    override suspend fun process(paymentId: Long, scenario: SandboxPaymentScenario) =
+        if (supplyTaxQa) processSyntheticSupply(paymentId, scenario) else execute {
+            api.process(paymentId, SandboxPaymentRequestDto(scenario.name), coroutineContext[SessionGeneration])
+        }
+    override suspend fun processSyntheticSupply(paymentId: Long, scenario: SandboxPaymentScenario) =
+        execute { api.processSupply(paymentId, SandboxPaymentRequestDto(scenario.name), coroutineContext[SessionGeneration]) }
     override suspend fun getForOrder(orderId: Long) = execute { api.getForOrder(orderId, coroutineContext[SessionGeneration]) }
-    override suspend fun retry(paymentId: Long) = execute { if (supplyTaxQa) api.retrySupply(paymentId, coroutineContext[SessionGeneration]) else api.retry(paymentId, coroutineContext[SessionGeneration]) }
+    override suspend fun retry(paymentId: Long) =
+        if (supplyTaxQa) retrySyntheticSupply(paymentId) else execute { api.retry(paymentId, coroutineContext[SessionGeneration]) }
+    override suspend fun retrySyntheticSupply(paymentId: Long) =
+        execute { api.retrySupply(paymentId, coroutineContext[SessionGeneration]) }
     override suspend fun initializeRazorpay(orderId: Long) = if (supplyTaxQa)
         ApiResult.Error("Live payment is unavailable in supply tax QA.") else try {
         val response = api.initializeRazorpay(orderId, coroutineContext[SessionGeneration]); val body = response.body()
